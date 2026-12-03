@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { useEffect, useLayoutEffect, useMemo } from 'react';
 import type { SteelFinish } from '../../store/configStore';
-import { sectionCreases, sectionPerimeter, takesFuller } from '../../presets/bladeSections';
+import { sectionAtHilt, sectionCreases, sectionPerimeter, takesFuller } from '../../presets/bladeSections';
 import type { ProfilePoint } from '../../presets/bladeProfiles';
 import { RICASSO, flameOffset, halfWidths, type BladeSpec } from '../../lib/bladeSpec';
 import { surface } from './surface';
-import { BLUNT, TIP_THICK_T, fullerBlend } from './bladeFace';
+import { BLUNT, TIP_THICK_T, fullerBlend, hiltBlend, withHilt } from './bladeFace';
 import { steelMaterial, updateSteel } from './steel';
 
 // The blade is built ring by ring along its length from a cross-section perimeter (presets/bladeSections.ts)
@@ -93,6 +93,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   const hard = sectionCreases(s.section, takesFuller(s.section) ? s.fuller : 'none', s.grooveAt);
   const plainR = refine(sectionPerimeter(s.section, 'none', s.archetype, s.grooveAt), hard), fullerR = refine(sectionPerimeter(s.section, s.fuller, s.archetype, s.grooveAt), hard);
   const plain = plainR.pts, fullered = fullerR.pts, crease = plainR.crease;
+  const hiltPer = sectionAtHilt(s.section), hilt = hiltPer ? refine(hiltPer, hard).pts : null;
   const N = plain.length;
 
   const rings: THREE.Vector3[][] = [];
@@ -113,7 +114,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
     fullerAt.push(ft);
     const recess: number[] = [];
     recesses.push(recess);
-    rings.push(plain.map(([px, pz], j) => {
+    rings.push(withHilt(plain, hilt, hiltBlend(t, s)).map(([px, pz], j) => {
       const nx = ft > 0 ? px + (fullered[j][0] - px) * ft : px;
       let nz = ft > 0 ? pz + (fullered[j][1] - pz) * ft : pz;
       recess.push(Math.min(1, Math.max(0, ((Math.abs(pz) - Math.abs(nz)) / Math.max(Math.abs(pz), 0.05)) * 1.5)));

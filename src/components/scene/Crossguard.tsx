@@ -3,7 +3,7 @@ import { engraveUniforms, setGuardEngraving, surface } from './surface';
 import * as THREE from 'three';
 import { useEffect, useLayoutEffect, useMemo } from 'react';
 import { turnedGeometry } from './turned';
-import { fitToBlade, guardDef, swellAt, GUARDS_BY_TYPE, type GuardDef } from '../../presets/guardShapes';
+import { fitToBlade, guardDef, guardHalfHeight, swellAt, GUARDS_BY_TYPE, type GuardDef } from '../../presets/guardShapes';
 import { guardBlock, type GuardBlock } from '../../presets/archetypeDetails';
 import { ENGRAVE_MIN_LINE, ENGRAVE_ROWS, GUARD_ENGRAVINGS, type EngraveCell } from '../../presets/engravings';
 import { TERMINALS } from '../../presets/forge';
@@ -327,13 +327,15 @@ function quatrefoil(r: number, depth: number): THREE.BufferGeometry {
 // it can be bent to lie on the blade's face (`face`: the face's height at x) — on a ridged blade a flat
 // plate would let the ridge through its middle. The plate is 1.1 mm thick with a rounded rim that runs down
 // into the blade all round (sunk 0.2 mm, so no daylight shows under it); its base lies inside the cross.
+// `faceAt(y)`: the face under the plate's row at y (from its base), so it follows a section that changes along the
+// blade (the estoc's flat forte easing into its hollow faces).
 const ECUSSON = { thick: 0.0011, rim: 0.0016, rows: 48, cols: 24 };
-function ecusson(face: (x: number) => number): THREE.BufferGeometry {
+function ecusson(faceAt: (y: number) => (x: number) => number): THREE.BufferGeometry {
   // The outline's right half: a cubic from the base corner (12 mm out) to the tip, 30 mm up.
   const outline = (t: number) => { const u = 1 - t; return [0.012 * (u * u * u + 3 * u * u * t) + 0.018 * u * t * t, 0.036 * u * u * t + 0.066 * u * t * t + 0.03 * t * t * t]; };
   const { thick, rim, rows, cols } = ECUSSON, positions: number[] = [], index: number[] = [];
   for (let i = 0; i <= rows; i++) {
-    const [w, y] = outline(i / rows);
+    const [w, y] = outline(i / rows), face = faceAt(y);
     for (let j = 0; j <= cols; j++) {
       const s = (j / cols) * 2 - 1, x = s * w, k = Math.min(1, Math.min((1 - Math.abs(s)) * w, y) / rim);
       positions.push(x, y, face(Math.abs(x)) - 0.0002 + thick * Math.sqrt(k * (2 - k)));
@@ -374,8 +376,10 @@ export function Crossguard({ tone, engraved, inlaid, cm, mm, gripEnd, archetype,
   const bar = surface(metal, eng, inlaid ? 'guard' : undefined);
   // The écusson rises from the cross over the blade; a thick blade swells the cross's centre (fitToBlade).
   const bladeKey = JSON.stringify(blade);
+  // Each side's own face (the estoc's triangle has a ridge in front and a flat back), the whole face edge to edge.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const face = useMemo(() => bladeFaceAt(blade, 0.02), [bladeKey]);
+  const faces = useMemo(() => ([1, -1] as const).map((side) => (t: number) => bladeFaceAt(blade, t, side, true)), [bladeKey]);
+  const face = useMemo(() => { const f = faces.map((g) => g(0.02)); return (x: number) => Math.max(f[0](x), f[1](x)); }, [faces]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const def = useMemo(() => fitToBlade(guardDef(style, archetype, cm, mm), bladeDepthAt(blade, 0), gripEnd), [style, archetype, cm, mm, bladeKey, gripEnd?.x, gripEnd?.z]);
   const geo = useMemo(() => buildGuardGeometry(def, terminal), [def, terminal]);
@@ -388,6 +392,8 @@ export function Crossguard({ tone, engraved, inlaid, cm, mm, gripEnd, archetype,
   const knob = useMemo(() => (terminal === 'knob' ? fitKnob(def, terminal, Math.max(0.0068, tipR * 1.45), knobZ) : null), [def, terminal, tipR, knobZ]);
   const block = useMemo(() => guardBlock(archetype, def), [archetype, def]);
   const ecY = useMemo(() => (withEcusson ? ecussonY(def, terminal, face, block) : ECUSSON_Y), [withEcusson, def, terminal, face, block]);
+  // The plate's rows along the blade: the blade starts at the cross's top.
+  const ecFaces = useMemo(() => faces.map((g) => (y: number) => g(Math.max(0, ecY + y - guardHalfHeight(def)) / blade.length)), [faces, ecY, def, blade.length]);
   const motif = GUARD_ENGRAVINGS[archetype], clear = clearCentre(block, withEcusson, rings);
   const boxes = useMemo(() => (engraved ? { left: engraveBox(def, terminal, motif.left, clear), right: engraveBox(def, terminal, motif.right, clear), text: motif.text, relief: !!motif.relief, rows: ENGRAVE_ROWS } : null), [engraved, def, terminal, motif, clear]);
   useLayoutEffect(() => setGuardEngraving(eng, boxes, tone === 'darkIron'), [eng, boxes, tone]);
@@ -395,11 +401,11 @@ export function Crossguard({ tone, engraved, inlaid, cm, mm, gripEnd, archetype,
     knob: knob ? new THREE.SphereGeometry(knob.r, 64, 40) : null,
     finial: finial ? turnedGeometry(FINIAL_PROFILE.map(([r, y]) => [r * finial.scale, y * finial.scale] as [number, number]), { axis: 'x', segments: 64 }) : null,
     foil: terminal === 'quatrefoil' ? quatrefoil(tipR * 2.1, end.sz * 1.6) : null,
-    ecusson: withEcusson ? ecusson(face) : null,
+    ecusson: withEcusson ? ecFaces.map((f) => ecusson(f)) : null,
     ring: rings ? new THREE.TorusGeometry(0.022, 0.0023, 20, 96) : null,
-  }), [terminal, tipR, knob, finial, end.sz, withEcusson, rings, face]);
+  }), [terminal, tipR, knob, finial, end.sz, withEcusson, rings, ecFaces]);
   useEffect(() => () => geo.dispose(), [geo]);
-  useEffect(() => () => Object.values(parts).forEach((g) => g?.dispose()), [parts]);
+  useEffect(() => () => Object.values(parts).flat().forEach((g) => g?.dispose()), [parts]);
 
   const mat = <meshStandardMaterial key={fit.key} {...fit.props} color={color} metalness={1.0} roughness={roughness} emissive={emissive} emissiveIntensity={emissiveIntensity} />;
   const ends = [-1, 1] as const;
@@ -419,8 +425,8 @@ export function Crossguard({ tone, engraved, inlaid, cm, mm, gripEnd, archetype,
           {parts.foil && <mesh geometry={parts.foil} position={[side * tipR * 1.7, 0, 0]}>{mat}</mesh>}
         </group>
       ))}
-      {parts.ecusson && [1, -1].map((side) => (
-        <mesh key={side} geometry={parts.ecusson!} position={[0, ecY, 0]} rotation={[0, side < 0 ? Math.PI : 0, 0]}>{mat}</mesh>
+      {parts.ecusson && [1, -1].map((side, i) => (
+        <mesh key={side} geometry={parts.ecusson![i]} position={[0, ecY, 0]} rotation={[0, side < 0 ? Math.PI : 0, 0]}>{mat}</mesh>
       ))}
       {parts.ring && ([1, -1] as const).slice(0, rings).map((side) => (
         <mesh key={side} geometry={parts.ring!} position={ringC(side)} rotation={[side * tilt, 0, 0]}>{mat}</mesh>
