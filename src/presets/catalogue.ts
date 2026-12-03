@@ -256,7 +256,7 @@ export const FORMS: Record<ArchetypeKey, Form[]> = {
       anchorUrl: 'https://clevelandart.org/art/1916.686',
       note: 'A very long rigid blade, a 30 cm grip, a cross curled at the tips and a small cap pommel.',
       story: 'A German estoc of the early 1500s with a blade of 125.3 cm, three-sided for strength, and a grip 30 cm long. The long cross curls down at its ends into small hooks. Cleveland notes that such swords were sometimes carried from the saddle.',
-      blade: 'saddle', guard: 'longBar', pommel: 'disc', grip: 'leather', steel: 'satin', fittings: 'darkIron', terminal: 'hooked', gripCm: 30, guardCm: 26.2 },
+      blade: 'saddle', guard: 'longBar', pommel: 'disc', grip: 'leather', steel: 'satin', fittings: 'darkIron', terminal: 'hooked', gripCm: 30, guardCm: 26.2, ecusson: true },
     { id: 'gothicStiff', name: 'Gothic stiff sword', era: 'late 14th c.', years: [1375, 1400],
       anchor: 'After Kunsthistorisches Museum A 2058',
       anchorUrl: 'https://www.khm.at/en/artworks/gotisches-stossschwert-zu-anderthalb-hand-539422',
@@ -268,7 +268,7 @@ export const FORMS: Record<ArchetypeKey, Form[]> = {
       anchorUrl: 'https://www.khm.at/en/artworks/panzerstecher-373635-1',
       note: 'An all-gilt hilt: a short arched cross, a pear pommel and a sheathed grip.',
       story: 'A Hungarian thrusting sword of about 1550, now in Vienna. The hilt is fire-gilt silver with granulation: a short arched cross, a pear-shaped pommel and a metal-sheathed grip. Its wooden scabbard is covered in what may be fish leather.',
-      blade: 'panzerstecher', guard: 'arched', pommel: 'scentStopper', grip: 'wire', steel: 'polished', fittings: 'gilt' },
+      blade: 'panzerstecher', guard: 'arched', pommel: 'scentStopper', grip: 'wire', steel: 'polished', fittings: 'gilt', ecusson: true },
   ],
 };
 

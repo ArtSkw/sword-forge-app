@@ -14,11 +14,20 @@ const hollowZ = (x: number) => (Math.abs(x) >= 1 ? 0 : Math.abs(x) >= 0.97 ? 0.0
 const HOLLOW: ProfilePoint[] = buildFullProfile(X15.map((x) => [x, hollowZ(x)]));
 
 // Triangular (estoc): a hollow-faced ridge over a flat, slightly hollowed back face. Three arrises.
-const TRI_BASE = -0.34;
-const TRIANGULAR: ProfilePoint[] = [
-  ...X15.map((x): ProfilePoint => [x, TRI_BASE + (1 - TRI_BASE) * hollowZ(x)]),
-  ...X15.slice(1, -1).reverse().map((x): ProfilePoint => [x, TRI_BASE + 0.08 * (1 - x * x)]),
+// Centred front to back (ridge and back equally far from the blade's axis), as the other sections are: the cross
+// is fitted to the deeper face on both sides, so an off-centre ridge swelled it around the blade.
+const TRI_BASE = -0.34, TRI_MID = (1 + TRI_BASE) / 2;
+const triangular = (faceZ: (x: number) => number): ProfilePoint[] => [
+  ...X15.map((x): ProfilePoint => [x, TRI_BASE + (1 - TRI_BASE) * faceZ(x) - TRI_MID]),
+  ...X15.slice(1, -1).reverse().map((x): ProfilePoint => [x, TRI_BASE + 0.08 * (1 - x * x) - TRI_MID]),
 ];
+const TRIANGULAR = triangular(hollowZ);
+// The hollows run out before the hilt: the forte is ground with flat faces (same points, so the blade blends from
+// one to the other), so the blade meets the cross along straight lines, not a curved cut to a sharp ridge.
+const TRIANGULAR_FLAT = triangular((x) => 1 - Math.abs(x));
+
+/** The section at the hilt, where it differs from the blade's own (the estoc's flat forte); else null. */
+export const sectionAtHilt = (section: Section): ProfilePoint[] | null => (section === 'triangular' ? TRIANGULAR_FLAT : null);
 
 // Single-edged wedge (falchion): faces rise from the edge to a thick, squared back at +1.
 // A distinct edge bevel (to x = −0.88) gives the edge its own line of light against the broad face.

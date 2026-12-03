@@ -22,6 +22,6 @@ export const HILT_OPTIONS: Record<ArchetypeKey, { terminals: boolean; ecusson: b
   bastardSword: { terminals: true, ecusson: true, rings: true },
   vikingSword: { terminals: false, ecusson: false, rings: false },
   falchion: { terminals: true, ecusson: false, rings: false },
-  estoc: { terminals: true, ecusson: false, rings: true },
+  estoc: { terminals: true, ecusson: true, rings: true },
   greatsword: { terminals: true, ecusson: true, rings: true },
 };
