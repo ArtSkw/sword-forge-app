@@ -47,12 +47,16 @@ const forgeSound = (voice: StrikeVoice = 'reforge') => playStrike(voice);
 // ── Tooltips: styled, delayed, shared by every element with data-tip ──────────
 // Usage: data-tip="Title" (+ optional data-tip-body="One line"). Shows above the element, or below it near the top edge.
 // The text is read from the element on every render, so a label that changes (Copied, Sound off) stays true.
+// Tips are a hover aid: a mouse resting on an element, or keyboard focus. A tap or a click is an action, so it
+// closes the tip and the element stays quiet until the pointer leaves it. On touch only the "i" badges answer a tap
+// (their note has no other place on screen).
 function Tooltip({ mode }: { mode: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [tip, setTip] = useState<{ el: HTMLElement; x: number; top: number; bottom: number } | null>(null);
   const hideRef = useRef<() => void>(() => {});
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined, current: HTMLElement | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined, current: HTMLElement | null = null, quiet: HTMLElement | null = null;
+    const tipOf = (t: EventTarget | null, sel = '.forge [data-tip]') => (t instanceof Element ? t.closest<HTMLElement>(sel) : null);
     const usable = (el: HTMLElement) => el.isConnected && !el.closest('[inert]');
     const show = (el: HTMLElement, delay: number) => {
       clearTimeout(timer); current = el;
@@ -65,13 +69,26 @@ function Tooltip({ mode }: { mode: string }) {
     };
     const hide = () => { clearTimeout(timer); current?.removeAttribute('aria-describedby'); current = null; setTip(null); };
     hideRef.current = hide;
-    const over = (e: Event) => { const el = (e.target as HTMLElement).closest<HTMLElement>('.forge [data-tip]'); if (el && el !== current) show(el, TIP_DELAY); else if (!el && current) hide(); };
-    const focus = (e: FocusEvent) => { const el = (e.target as HTMLElement).closest<HTMLElement>('.forge [data-tip]'); if (el && el.matches(':focus-visible') && !autoFocusing) show(el, 0); };
-    const down = (e: PointerEvent) => { if (!current || !current.contains(e.target as Node)) hide(); };
+    const over = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;   // a finger "hovers" only as it taps
+      const el = tipOf(e.target);
+      if (el !== quiet) quiet = null;
+      if (el && el !== current && el !== quiet) show(el, TIP_DELAY); else if (!el && current) hide();
+    };
+    const focus = (e: FocusEvent) => { const el = tipOf(e.target); if (el && el.matches(':focus-visible') && !autoFocusing) show(el, 0); };
+    const down = (e: PointerEvent) => {
+      hide();
+      if (e.pointerType === 'mouse') { quiet = tipOf(e.target); return; }
+      const badge = tipOf(e.target, '.forge .badge[data-tip]');
+      if (badge) show(badge, 0);
+    };
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') hide(); };
-    addEventListener('pointerover', over); addEventListener('focusin', focus); addEventListener('focusout', hide);
-    addEventListener('pointerdown', down); addEventListener('keydown', key); addEventListener('wheel', hide, { passive: true });
-    return () => { hide(); removeEventListener('pointerover', over); removeEventListener('focusin', focus); removeEventListener('focusout', hide); removeEventListener('pointerdown', down); removeEventListener('keydown', key); removeEventListener('wheel', hide); };
+    // Only the element that showed the tip closes it on losing focus (a tap moving focus elsewhere must not).
+    const blur = (e: FocusEvent) => { if (current && e.target instanceof Node && current.contains(e.target)) hide(); };
+    addEventListener('pointerover', over); addEventListener('focusin', focus); addEventListener('focusout', blur);
+    // A swipe that starts on a badge becomes a scroll (pointercancel): the note must not stay behind as the badge moves.
+    addEventListener('pointerdown', down); addEventListener('pointercancel', hide); addEventListener('keydown', key); addEventListener('wheel', hide, { passive: true });
+    return () => { hide(); removeEventListener('pointerover', over); removeEventListener('focusin', focus); removeEventListener('focusout', blur); removeEventListener('pointerdown', down); removeEventListener('pointercancel', hide); removeEventListener('keydown', key); removeEventListener('wheel', hide); };
   }, []);
   // Switching between overview, edit and reading moves everything: drop the tooltip.
   useEffect(() => { hideRef.current(); }, [mode]);
@@ -219,9 +236,9 @@ function Inspector({ station, choices, embedded = false }: { station: StationId;
   );
 }
 
-// ── Phones: one sheet at the bottom holds the part steps and its variants; dragged (or tapped) open it adds
-// the part's note and every option, scrolling if they do not fit. Its height follows its content, and is
-// published so the camera frames the sword in the space above it.
+// ── Phones: one sheet at the bottom. Folded it is only the part's name between its two steps; dragged (or
+// tapped) open it adds the part's variants and, under them, its note and every option, scrolling if they do
+// not fit. Its height follows its content, and is published so the camera frames the sword in the space above it.
 // One MediaQueryList per query, made once (a new one per snapshot would be wasted work on every render).
 const queries = new Map<string, MediaQueryList>();
 const mq = (q: string) => { let m = queries.get(q); if (!m) { m = matchMedia(q); queries.set(q, m); } return m; };
@@ -248,8 +265,10 @@ function PhoneSheet({ station, choices, onStep, opens }: { station: StationId; c
   }, [setSheetPx]);
   const i = STATIONS.findIndex((s) => s.id === station);
   const prev = STATIONS[(i + STATIONS.length - 1) % STATIONS.length], next = STATIONS[(i + 1) % STATIONS.length];
-  // Drag the handle: up opens, down closes; a tap toggles.
-  const down = (e: React.PointerEvent) => { drag.current = { y: e.clientY, id: e.pointerId }; e.currentTarget.setPointerCapture(e.pointerId); };
+  // Drag the top of the sheet (handle and name): up opens, down closes; a tap toggles. The steps keep their own taps.
+  const onStepBtn = (e: React.SyntheticEvent) => e.target instanceof Element && !!e.target.closest('.step');
+  // A drag that ends with no click (a finger moved far) must not swallow the next tap: each press starts clean.
+  const down = (e: React.PointerEvent) => { if (onStepBtn(e)) return; dragged.current = false; drag.current = { y: e.clientY, id: e.pointerId }; e.currentTarget.setPointerCapture(e.pointerId); };
   // A drag sets the state from its direction and swallows the click that follows; a plain tap, a key or a
   // screen reader's activation all arrive as the click, which toggles.
   const dragged = useRef(false);
@@ -260,20 +279,32 @@ function PhoneSheet({ station, choices, onStep, opens }: { station: StationId; c
     dragged.current = Math.abs(dy) >= 8;
     if (dragged.current) setOpen(dy < 0);
   };
-  const click = () => { if (dragged.current) { dragged.current = false; return; } setOpen(!open); };
+  const click = (e: React.MouseEvent) => { if (onStepBtn(e)) return; if (dragged.current) { dragged.current = false; return; } setOpen(!open); };
+  // Folding hides the options under `inert`: focus inside them moves to the handle instead of dropping to the page.
+  useEffect(() => {
+    const el = ref.current, a = document.activeElement;
+    if (open || !el || !a || !el.querySelector('.ps-more')?.contains(a)) return;
+    autoFocusing = true; el.querySelector<HTMLElement>('.ps-handle')?.focus({ preventScroll: true }); autoFocusing = false;
+  }, [open]);
+  // The handle is the keyboard and screen-reader control; the name beside it is a larger target for a finger.
   return (
     <div className="psheet glass pane" ref={ref} data-open={open}>
-      <button className="ps-handle" aria-expanded={open} aria-label={open ? 'Show fewer options' : 'Show all options'}
-        onPointerDown={down} onPointerUp={up} onPointerCancel={() => { drag.current = null; }} onClick={click}>
-        <i className="grab" />
-      </button>
-      <div className="ps-head">
-        <button className="step" onClick={() => onStep(-1)} aria-label={`Previous part: ${prev.name}`}>{ICONS.prev}<span>{prev.name}</span></button>
-        <b>{STATIONS[i].name}</b>
-        <button className="step" onClick={() => onStep(1)} aria-label={`Next part: ${next.name}`}><span>{next.name}</span>{ICONS.next}</button>
+      <div className="ps-top" onPointerDown={down} onPointerUp={up} onPointerCancel={() => { drag.current = null; }} onClick={click}>
+        <button className="ps-handle" aria-expanded={open} aria-controls="forge-sheet-more" aria-label={open ? 'Hide the options' : 'Show the options'}>
+          <i className="grab" />
+        </button>
+        <div className="ps-head">
+          <button className="step" onClick={() => onStep(-1)} aria-label={`Previous part: ${prev.name}`}>{ICONS.prev}<span>{prev.name}</span></button>
+          <b>{STATIONS[i].name}</b>
+          <button className="step" onClick={() => onStep(1)} aria-label={`Next part: ${next.name}`}><span>{next.name}</span>{ICONS.next}</button>
+        </div>
       </div>
-      <Chooser key={`${station}-${opens}`} station={station} choices={choices} />
-      <div className="ps-more" inert={!open}><div><Inspector station={station} choices={choices} embedded /></div></div>
+      <div className="ps-more" id="forge-sheet-more" inert={!open}>
+        <div>
+          <Chooser key={`${station}-${opens}`} station={station} choices={choices} />
+          <div className="ps-scroll"><Inspector station={station} choices={choices} embedded /></div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -421,10 +452,12 @@ export function ForgeUI() {
 
   // Pointer position for the hotspot reveal; wheel zoom hides the rings for a moment.
   useEffect(() => {
-    // Mouse: rings follow the pointer. Touch/pen: a tap without a drag shows them for a few seconds.
+    // Mouse: rings follow the pointer. Touch/pen: a tap on the scene without a drag shows them for a few seconds
+    // (a tap on a card, a button or a panel is about that control, not the sword).
     let tap: { x: number; y: number } | null = null;
     const move = (e: PointerEvent) => { if (e.pointerType === 'mouse') { interaction.pointerX = e.clientX; interaction.pointerY = e.clientY; } };
-    const down = (e: PointerEvent) => { if (e.pointerType === 'mouse') move(e); else tap = { x: e.clientX, y: e.clientY }; };
+    const onControl = (t: EventTarget | null) => t instanceof Element && !!t.closest('.forge button, .forge .glass, .forge a');
+    const down = (e: PointerEvent) => { if (e.pointerType === 'mouse') move(e); else tap = onControl(e.target) ? null : { x: e.clientX, y: e.clientY }; };
     const up = (e: PointerEvent) => {
       if (e.pointerType === 'mouse' || !tap) return;
       if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10) interaction.touchUntil = performance.now() + 4000;
@@ -440,8 +473,10 @@ export function ForgeUI() {
   useEffect(() => {
     const a = document.activeElement;
     if (a && a !== document.body && !a.closest('[inert]')) return;
-    const target = station ? '.forge .chooser .item[aria-pressed="true"], .forge .chooser .item' : reading ? null : '.forge .tcard[aria-pressed="true"]';
-    const el = target ? document.querySelector<HTMLElement>(target) : null;
+    // On phones the variants wait in the folded sheet, so focus goes to the sheet's handle.
+    const q = (s: string) => document.querySelector<HTMLElement>(s);
+    const el = station ? q('.forge .ps-handle') ?? q('.forge .chooser .item[aria-pressed="true"]') ?? q('.forge .chooser .item')
+      : reading ? null : q('.forge .tcard[aria-pressed="true"]');
     // Moving focus for the user shouldn't pop a tooltip (the inspector already says the same).
     if (el) { autoFocusing = true; el.focus({ preventScroll: true }); autoFocusing = false; }
   }, [station, reading]);
