@@ -82,7 +82,9 @@ body {
   font-family: var(--font-body);
   color: var(--color-text-primary);
   background: #050302; /* dark fallback while image loads */
-  min-height: 100vh;
+  /* No min-height: 100vh. On iOS 100vh is the screen without the browser's bars, so the stage grew taller
+     than what shows and the bottom row slid under Safari's (and further under Brave's) toolbar. 100% follows
+     the visible area, the same box the fixed frame uses. */
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
