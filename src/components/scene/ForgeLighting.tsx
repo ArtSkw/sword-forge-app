@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { LOW_TIER } from '../../lib/tier';
 import { fireOnScreen, readFire } from '../../lib/forgeFire';
 import { snoise } from '../../lib/noise';
+import { setKeepsakeLightingSync } from '../../lib/keepsakeSource';
 
 // The light of the room in the background plate: the hearth low on the left, cool lancet windows high up,
 // a dark wet floor, the right side without a source. Polished steel is mostly a mirror of its surroundings,
@@ -259,6 +260,38 @@ export function ForgeLighting({ inspect = false }: { inspect?: boolean }) {
   const workshop = getWorkshop();
   // The workshop's share of the room: the environment crossfades its two captures by it (see SplitEnvironment).
   const cover = useRef(0);
+  const getThree = useThree((s) => s.get);
+
+  // Lets the 4K keepsake renderer orient the forge light rig to any export camera without touching live state.
+  useEffect(() => {
+    setKeepsakeLightingSync((cam, mood) => {
+      const { scene } = getThree();
+      scene.environmentRotation.setFromQuaternion(cam.quaternion);
+      scene.environmentIntensity = mood === 'cinema' ? ENV_INTENSITY * 1.05 : mood === 'card' ? ENV_INTENSITY * 1.28 : ENV_INTENSITY * 1.12;
+      const place = (light: THREE.DirectionalLight | null, dir: THREE.Vector3) => {
+        if (light) light.position.copy(tmp.dir.copy(dir).normalize().applyQuaternion(cam.quaternion).multiplyScalar(5));
+      };
+      if (keyRef.current) {
+        place(keyRef.current, hearth);
+        keyRef.current.intensity = mood === 'cinema' ? KEY * 1.38 : mood === 'hilt' ? KEY * 1.28 : mood === 'card' ? KEY * 1.32 : KEY * 1.14;
+        keyRef.current.color.copy(mood === 'cinema' ? FIRE.deep : FIRE.base).lerp(FIRE.base, mood === 'cinema' ? 0.45 : 1);
+      }
+      if (bounceRef.current) {
+        place(bounceRef.current, BOUNCE_DIR);
+        bounceRef.current.intensity = mood === 'hilt' ? BOUNCE * 1.65 : mood === 'card' ? BOUNCE * 1.45 : mood === 'cinema' ? BOUNCE * 1.25 : BOUNCE * 1.08;
+      }
+      if (windowRef.current) {
+        place(windowRef.current, WINDOW_DIR);
+        windowRef.current.intensity = mood === 'cinema' ? WINDOW * 1.15 : mood === 'card' ? WINDOW * 1.35 : WINDOW * 1.08;
+      }
+      if (inspectRef.current) {
+        // Gentle sculpted fill on dark grips/hilts and Armory Card so leather/cord/blued iron read clearly without flattening drama.
+        inspectRef.current.intensity = mood === 'hilt' ? 0.55 : mood === 'card' ? 0.48 : 0.14;
+        inspectRef.current.position.copy(cam.position).add(tmp.lift.copy(cam.up).multiplyScalar(0.55));
+      }
+    });
+    return () => setKeepsakeLightingSync(null);
+  }, [getThree, hearth, tmp]);
 
   useFrame(({ clock, scene, camera }, delta) => {
     const s = state.current, t = clock.elapsedTime;

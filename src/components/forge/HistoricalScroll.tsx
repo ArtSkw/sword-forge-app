@@ -7,6 +7,7 @@ import { ACCOUNT, ageLabel, DYES, FITTINGS, GRIPS, GUARDS, POMMELS, STEELS } fro
 import { currentForm, currentProfile } from '../../lib/forms';
 import { swordPhysics } from '../../lib/physics';
 import { playScroll } from '../../lib/audio';
+import { sanitizeBladeName } from '../../lib/shareUrl';
 
 const UNROLL_MS = 750;
 const ROLL_MS = 380;
@@ -28,6 +29,7 @@ export function HistoricalScroll() {
   const reading = useConfigStore((s) => s.reading);
   const setReading = useConfigStore((s) => s.setReading);
   const config = useConfigStore((s) => s.config);
+  const bladeName = useConfigStore((s) => s.bladeName);
   const scrollRef = useRef<HTMLDivElement>(null), sheetRef = useRef<HTMLDivElement>(null), rodRef = useRef<HTMLDivElement>(null);
   const opened = useRef(false);
   // 0 = rolled up, 1 = open. The sheet's clip and the lower roller are set together in one frame
@@ -85,8 +87,8 @@ export function HistoricalScroll() {
         <button className="close seal" aria-label="Close" data-tip="Close" data-tip-body="Back to the forge (Esc)" onClick={() => setReading(false)}>
           <HugeiconsIcon icon={Cancel01Icon} size={18} strokeWidth={2} />
         </button>
-        <h2>{acc.title}</h2>
-        <div className="era">{form ? `${form.name} · ${form.era}` : content.preset.description}</div>
+        <h2>{sanitizeBladeName(bladeName) || acc.title}</h2>
+        <div className="era">{sanitizeBladeName(bladeName) ? `${acc.title} · ` : ''}{form ? `${form.name} · ${form.era}` : content.preset.description}</div>
         <div className="orn"><i /></div>
         <p className="lead">{acc.lead}</p>
         {form && <><h3>This form</h3><p>{form.story}</p>

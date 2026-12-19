@@ -25,9 +25,9 @@
 /* Shared surface: dark glass, gold hairline, inner rule */
 .forge .glass { position: relative; background: var(--glass); border: 1px solid var(--gold-line); box-shadow: var(--rim-in), 0 8px 24px rgba(0, 0, 0, .45); }
 
-/* Visibility by mode: overview, focus (edit a part), reading (historical account) */
+/* Visibility by mode: overview, focus (edit a part), reading (historical account), claiming (keepsakes) */
 .forge .fade { transition: opacity 360ms var(--ease-out), transform 360ms var(--ease-out); }
-.forge.focus .hide-focus, .forge.reading .hide-reading { opacity: 0; pointer-events: none; }
+.forge.focus .hide-focus, .forge.reading .hide-reading, .forge.claiming .hide-claiming { opacity: 0; pointer-events: none; }
 /* Coming back from the account, the overview waits for the scroll to lift away. */
 .forge:not(.reading):not(.focus) .hide-reading { transition-delay: 280ms; }
 .forge.reading .hide-reading { transition-delay: 0ms; }
@@ -391,6 +391,88 @@
     padding: calc(var(--roll-h) * .5 + env(safe-area-inset-top) + 26px) 24px calc(var(--roll-h) * .5 + env(safe-area-inset-bottom) + 28px); }
   .forge .sheet .close.seal { top: calc(var(--roll-h) * .5 + env(safe-area-inset-top) + 16px); right: 16px; }
   .forge .sheet h2 { padding: 0 44px; }
+}
+
+/* Claim / Export keepsakes modal & molten-gold forge loader */
+.forge .claim-veil { position: fixed; inset: 0; z-index: 35; display: grid; place-items: center; padding: 20px; background: rgba(4, 3, 2, .76); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); animation: forge-fade-in 240ms var(--ease-out); }
+.forge .claim { width: min(740px, 100%); max-height: calc(100dvh - 40px); overflow-y: auto; padding: 22px 24px 22px; border-radius: 10px; background: rgba(16, 11, 7, .94); scrollbar-width: thin; scrollbar-color: var(--gold-dim) transparent; animation: forge-claim-in 300ms var(--ease-out); }
+.forge .claim-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--gold-line); }
+.forge .claim-head h2 { margin: 4px 0 0; font: var(--type-heading); letter-spacing: var(--track-heading); text-transform: uppercase; color: var(--gold-hi); }
+.forge .claim-close { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 6px; color: var(--gold); border: 1px solid rgba(201, 169, 97, .25); background: rgba(12, 8, 5, .5); transition: color 160ms, border-color 160ms, transform 160ms var(--ease-out); }
+.forge .claim-close:hover { color: var(--gold-hi); border-color: var(--gold); }
+.forge .claim-close:active { transform: scale(.94); }
+
+.forge .claim-body { display: flex; flex-direction: column; gap: 16px; padding-top: 16px; }
+.forge .claim-name-row { display: flex; align-items: flex-end; gap: 10px; }
+.forge .claim-field { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.forge .claim-field span { font: var(--type-label-sm); letter-spacing: var(--track-label-sm); text-transform: uppercase; color: var(--gold-meta); }
+.forge .claim-field input { height: 38px; padding: 0 12px; border-radius: 6px; border: 1px solid rgba(201, 169, 97, .3); background: rgba(8, 5, 3, .65); color: var(--gold-hi); font: var(--type-body); font-size: 16px; transition: border-color 160ms, box-shadow 180ms; }
+.forge .claim-field input::placeholder { color: rgba(168, 139, 98, .55); }
+.forge .claim-field input:focus { outline: none; border-color: var(--gold-hi); box-shadow: 0 0 0 2px rgba(201, 169, 97, .16); }
+.forge .claim-toggle { height: 38px; padding: 0 14px; white-space: nowrap; }
+
+.forge .claim-verdict { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 9px 13px; border-radius: 6px; border: 1px solid rgba(201, 169, 97, .22); background: linear-gradient(90deg, rgba(201, 169, 97, .1), rgba(201, 169, 97, .02)); }
+.forge .cv-stamp { font: var(--type-label-sm); letter-spacing: var(--track-label-sm); text-transform: uppercase; color: var(--gold-hi); }
+.forge .cv-stats { font: 500 13px/1.2 "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; color: var(--gold-text); }
+
+.forge .claim-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.forge .ck-card { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 6px; padding: 12px 13px; border-radius: 7px; border: 1px solid rgba(201, 169, 97, .24); background: rgba(10, 7, 4, .58); transition: transform 160ms var(--ease-out), border-color 160ms, background 180ms, box-shadow 200ms; }
+.forge .ck-card:hover { transform: translateY(-1px); border-color: var(--gold); background: rgba(24, 16, 10, .72); }
+.forge .ck-card[aria-checked="true"] { border-color: var(--gold-hi); background: linear-gradient(180deg, rgba(201, 169, 97, .18), rgba(201, 169, 97, .04)); box-shadow: inset 0 1px 0 rgba(255, 236, 200, .2), 0 0 18px rgba(233, 212, 154, .14); }
+.forge .ck-top { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
+.forge .ck-glyph { width: 42px; height: 26px; color: var(--gold); flex: none; }
+.forge .ck-glyph.tall { width: 20px; height: 30px; }
+.forge .ck-glyph.card { width: 25px; height: 30px; }
+.forge .ck-card[aria-checked="true"] .ck-glyph { color: var(--gold-hi); }
+.forge .ck-badge { font: 500 10.5px/1 "JetBrains Mono", monospace; letter-spacing: .04em; color: var(--gold-meta); padding: 3px 6px; border-radius: 4px; border: 1px solid rgba(201, 169, 97, .22); background: rgba(8, 5, 3, .6); }
+.forge .ck-card b { font: var(--type-label); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--gold-hi); margin-top: 2px; }
+.forge .ck-note { font: var(--type-meta); color: var(--gold-text); line-height: 1.32; }
+
+.forge .claim-err { margin: 0; padding: 9px 12px; border-radius: 6px; border: 1px solid rgba(180, 56, 44, .55); background: rgba(120, 24, 18, .22); color: #f2c4ba; font: var(--type-meta); }
+.forge .claim-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--gold-line); }
+.forge .claim-acts { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.forge .claim-link { color: var(--gold); }
+
+/* Forging stage: live converging preview + molten-gold progress bar */
+.forge .claim-stage { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 20px 0 6px; }
+.forge .forge-preview-wrap { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.forge .forge-preview-frame { position: relative; max-width: 100%; max-height: 300px; display: grid; place-items: center; padding: 6px; border-radius: 8px; border: 1px solid rgba(201, 169, 97, .42); background: radial-gradient(ellipse at 30% 60%, rgba(180, 82, 24, .18), rgba(6, 4, 3, .95) 70%); box-shadow: 0 12px 34px rgba(0, 0, 0, .65), inset 0 0 20px rgba(201, 169, 97, .08); overflow: hidden; }
+.forge .forge-preview-canvas { display: block; max-width: 100%; max-height: 286px; width: auto; height: auto; border-radius: 4px; background: #050302; }
+.forge .fp-glow { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 60% 40% at 20% 80%, rgba(255, 140, 52, .14), transparent 70%); animation: forge-hearth-pulse 1800ms ease-in-out infinite; }
+.forge .forge-title-echo { font: var(--type-label-lg); letter-spacing: var(--track-label-lg); text-transform: uppercase; color: var(--gold); opacity: .88; }
+
+.forge .forge-bar-wrap { width: min(520px, 100%); display: flex; flex-direction: column; gap: 10px; }
+.forge .forge-bar-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.forge .fb-stage { font: var(--type-body); color: var(--gold-hi); }
+.forge .fb-pct { font: 500 13px/1 "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; color: var(--gold); }
+.forge .forge-bar { display: flex; align-items: center; gap: 10px; }
+.forge .fb-dia { width: 7px; height: 7px; flex: none; transform: rotate(45deg); background: var(--gold); box-shadow: 0 0 8px rgba(201, 169, 97, .45); }
+.forge .fb-track { position: relative; flex: 1; height: 6px; border-radius: 3px; background: rgba(255, 224, 170, .08); border: 1px solid rgba(201, 169, 97, .28); overflow: visible; }
+.forge .fb-fill { position: relative; height: 100%; border-radius: 2px; background: linear-gradient(90deg, #6d2e12 0%, #c86928 45%, #e8a756 82%, #f7df9f 100%); box-shadow: 0 0 12px rgba(235, 146, 62, .45); transition: width 160ms linear; }
+.forge .fb-spark { position: absolute; right: -4px; top: 50%; width: 10px; height: 10px; border-radius: 50%; transform: translateY(-50%); background: radial-gradient(circle, #fff3cf 0%, #ffad54 48%, rgba(255, 120, 30, 0) 75%); box-shadow: 0 0 12px rgba(255, 180, 90, .85); }
+.forge .claim-stage-foot { padding-top: 4px; }
+
+/* Finished trophy reveal */
+.forge .claim-done { display: flex; flex-direction: column; gap: 16px; padding-top: 16px; }
+.forge .done-preview { display: grid; place-items: center; padding: 8px; border-radius: 8px; border: 1px solid rgba(233, 212, 154, .48); background: #050302; box-shadow: 0 14px 36px rgba(0, 0, 0, .65), 0 0 24px rgba(201, 169, 97, .14); animation: forge-reveal-glow 520ms var(--ease-out); }
+.forge .done-preview img { display: block; max-width: 100%; max-height: 340px; width: auto; height: auto; border-radius: 4px; }
+.forge .done-status { display: flex; align-items: center; gap: 11px; padding: 10px 14px; border-radius: 6px; border: 1px solid rgba(201, 169, 97, .3); background: linear-gradient(90deg, rgba(201, 169, 97, .14), rgba(201, 169, 97, .03)); color: var(--gold-hi); }
+.forge .done-status b { display: block; font: var(--type-label); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--gold-hi); }
+.forge .done-status span { display: block; margin-top: 2px; font: 400 12.5px/1.3 "JetBrains Mono", monospace; color: var(--gold-text); word-break: break-all; }
+
+@keyframes forge-fade-in { from { opacity: 0; } }
+@keyframes forge-claim-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+@keyframes forge-hearth-pulse { 0%, 100% { opacity: .6; } 50% { opacity: 1; } }
+@keyframes forge-reveal-glow { from { opacity: .4; transform: scale(.985); box-shadow: 0 0 36px rgba(255, 178, 92, .4); } }
+
+@media (max-width: 700px) {
+  .forge .claim-veil { padding: 10px; }
+  .forge .claim { padding: 16px; max-height: calc(100dvh - 20px); }
+  .forge .claim-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .forge .claim-name-row { flex-direction: column; align-items: stretch; }
+  .forge .claim-foot { flex-direction: column; align-items: stretch; }
+  .forge .claim-acts { margin-left: 0; display: grid; grid-template-columns: 1fr 1fr; }
+  .forge .claim-foot .btn { justify-content: center; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { Sword } from './Sword';
 import { warmPrograms } from './warmPrograms';
 import { setScreenshotSource } from '../../lib/screenshot';
+import { setKeepsakeScene } from '../../lib/keepsakeSource';
 import { createGovernor, resolutionLadder } from '../../lib/quality';
 import { getSwordLayout } from './swordLayout';
 import { ForgeLighting } from './ForgeLighting';
@@ -172,9 +173,22 @@ function SceneContents() {
   const viewResetTick = useConfigStore((s) => s.viewResetTick);
   const station = useConfigStore((s) => s.station);
   const reading = useConfigStore((s) => s.reading);
-  const { camera, size } = useThree();
+  const claiming = useConfigStore((s) => s.claiming);
+  const { camera, size, gl, scene } = useThree();
   const swordGroupRef = useRef<THREE.Group>(null);
+  const shadowGroupRef = useRef<THREE.Group>(null);
   const introRef = useRef({ done: false });
+
+  useEffect(() => {
+    setKeepsakeScene({
+      gl,
+      scene,
+      camera: camera as THREE.PerspectiveCamera,
+      getSwordGroup: () => swordGroupRef.current,
+      getShadowGroup: () => shadowGroupRef.current,
+    });
+    return () => setKeepsakeScene(null);
+  }, [gl, scene, camera]);
 
   // Camera move state: from/to target, distance and view shift, interpolated in useFrame.
   const move = useRef({ t0: 0, ms: 0, fromTarget: new THREE.Vector3(), toTarget: new THREE.Vector3(), fromDist: OVERVIEW_DISTANCE, toDist: OVERVIEW_DISTANCE, fromShift: 0, toShift: 0, shift: 0, fromShiftY: 0, toShiftY: 0, shiftY: 0, fromSph: new THREE.Spherical(), toSph: new THREE.Spherical(), turn: false, active: false });
@@ -192,14 +206,13 @@ function SceneContents() {
     mq.addEventListener('change', on); return () => mq.removeEventListener('change', on);
   }, []);
   const autoRotateOn = useRef(false);
-  useEffect(() => { autoRotateOn.current = autoRotate && station === null && !reading && !motionReduced.current; });
+  useEffect(() => { autoRotateOn.current = autoRotate && station === null && !reading && !claiming && !motionReduced.current; });
   const lastFramed = useRef<{ station: StationId | null; reading: boolean; reframe: number; geo: string; sheet: number } | null>(null);
   // Edit mode can be turned by hand; a double-click glides back to the part's shot.
   const [reframe, setReframe] = useState(0);
   // Re-frame triggers: double-click (edit mode) or Reset view. In the overview the reset effect below runs
   // first (it is declared first), then the framing effect makes sure the reset view still fits.
   const again = reframe + viewResetTick;
-  const gl = useThree((s) => s.gl);
   useEffect(() => {
     const el = gl.domElement, onDouble = () => { if (useConfigStore.getState().station) setReframe((n) => n + 1); };
     el.addEventListener('dblclick', onDouble);
@@ -401,7 +414,7 @@ function SceneContents() {
       />
       {/* The forge in the background plate lights the sword (see ForgeLighting) */}
       <ForgeLighting inspect={station !== null} />
-      {shadow}
+      <group ref={shadowGroupRef}>{shadow}</group>
       {/* Presentation tilt: ~23° lean so blade reads as diagonal, not vertical */}
       <group ref={swordGroupRef} rotation={SWORD_ROTATION}>
         {sword}
@@ -429,15 +442,16 @@ export function Scene() {
   const [dpr, setDpr] = useState(LADDER[0]);
   // Tablets and phones: History & use takes the whole stage, so the sword fades out behind it.
   const reading = useConfigStore((s) => s.reading);
+  const exporting = useConfigStore((s) => s.exporting);
   const { width } = useViewportSize();
   const hidden = reading && width < 1180;
   // Hidden behind the scroll, the scene stops rendering once its fade-out ends, and resumes as soon as it
-  // is shown again (before the fade-in).
+  // is shown again (before the fade-in). While exporting a 4K keepsake, the keepsake renderer drives gl.render directly.
   const [faded, setFaded] = useState(false);
   return (
     <Canvas
       dpr={dpr}
-      frameloop={hidden && faded ? 'never' : 'always'}
+      frameloop={(hidden && faded) || exporting ? 'never' : 'always'}
       onTransitionEnd={(e) => { if (e.propertyName === 'opacity' && e.target === e.currentTarget) setFaded(hidden); }}
       // The drawing buffer is not preserved (that costs a full-screen copy every frame): a screenshot renders the
       // frame again right before it reads the canvas (lib/screenshot.ts).
