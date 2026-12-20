@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { SWORD_TYPES } from '../presets/swordTypes';
 import { applyForm, formsOf } from '../lib/forms';
+import { decodeSwordFromUrl } from '../lib/shareUrl';
 import type { BladeShape, RicassoCover, StationId } from '../presets/forge';
 import type { Section } from '../presets/bladeSections';
 
@@ -78,6 +79,9 @@ export interface SwordConfig {
 
 interface ConfigStore {
   config: SwordConfig;
+  // Optional custom name inscribed by the user on keepsakes, Armory Card, and shared links.
+  bladeName: string;
+  setBladeName: (name: string) => void;
   setArchetype: (key: ArchetypeKey) => void;
   setForm: (id: string) => void;
   update: <K extends keyof SwordConfig>(key: K, value: Partial<SwordConfig[K]>) => void;
@@ -85,11 +89,19 @@ interface ConfigStore {
   bumpResetTick: () => void;
   // Back to default: the type as it opens (its first Form), and the camera back to its first view.
   resetSword: () => void;
-  // Forge UI state: the part being worked on (edit mode) and the historical account.
+  // Forge UI state: the part being worked on (edit mode), historical account, and keepsake claim modal.
   station: StationId | null;
   setStation: (id: StationId | null) => void;
   reading: boolean;
   setReading: (on: boolean) => void;
+  claiming: boolean;
+  setClaiming: (on: boolean) => void;
+  // True while the 4K keepsake renderer temporarily takes over the WebGL canvas.
+  exporting: boolean;
+  setExporting: (on: boolean) => void;
+  // True while Claim's finished set covers the whole screen: the scene stops rendering and the background video pauses.
+  covered: boolean;
+  setCovered: (on: boolean) => void;
   // Phones: the edit sheet's height in px, so the camera frames the sword in the space above it.
   sheetPx: number;
   setSheetPx: (px: number) => void;
@@ -102,11 +114,15 @@ export function typeConfig(key: ArchetypeKey): SwordConfig {
   return first ? applyForm(base, first) : base;
 }
 
-const DEFAULT_CONFIG = typeConfig('armingSword');
+const SHARED = decodeSwordFromUrl();
+const DEFAULT_CONFIG = SHARED?.config ?? typeConfig('armingSword');
+const DEFAULT_NAME = SHARED?.bladeName ?? '';
 
 export const useConfigStore = create<ConfigStore>((set) => ({
   config: DEFAULT_CONFIG,
-  setArchetype: (key) => set({ config: typeConfig(key), station: null }),
+  bladeName: DEFAULT_NAME,
+  setBladeName: (name) => set({ bladeName: name.slice(0, 40) }),
+  setArchetype: (key) => set({ config: typeConfig(key), bladeName: '', station: null }),
   setForm: (id) => set((state) => {
     const form = formsOf(state.config).find((f) => f.id === id);
     return form ? { config: applyForm(state.config, form) } : {};
@@ -117,11 +133,17 @@ export const useConfigStore = create<ConfigStore>((set) => ({
     })),
   viewResetTick: 0,
   bumpResetTick: () => set((s) => ({ viewResetTick: s.viewResetTick + 1 })),
-  resetSword: () => set((s) => ({ config: typeConfig(s.config.archetype), viewResetTick: s.viewResetTick + 1 })),
+  resetSword: () => set((s) => ({ config: typeConfig(s.config.archetype), bladeName: '', viewResetTick: s.viewResetTick + 1 })),
   station: null,
-  setStation: (id) => set({ station: id, reading: false }),
+  setStation: (id) => set({ station: id, reading: false, claiming: false }),
   reading: false,
-  setReading: (on) => set({ reading: on, station: null }),
+  setReading: (on) => set({ reading: on, station: null, claiming: false }),
+  claiming: false,
+  setClaiming: (on) => set({ claiming: on, station: null, reading: false }),
+  exporting: false,
+  setExporting: (on) => set({ exporting: on }),
+  covered: false,
+  setCovered: (on) => set({ covered: on }),
   sheetPx: 200,
   setSheetPx: (px) => set({ sheetPx: px }),
 }));

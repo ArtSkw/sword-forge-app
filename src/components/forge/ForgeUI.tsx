@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type ComponentType, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react';
-import { ArrowLeft01Icon, ArrowReloadHorizontalIcon, ArrowRight01Icon, Camera01Icon, InformationCircleIcon, MoreHorizontalIcon, ScrollTextIcon, VolumeHighIcon, VolumeMute02Icon } from '@hugeicons/core-free-icons';
+import { ArrowLeft01Icon, ArrowReloadHorizontalIcon, ArrowRight01Icon, Download01Icon, InformationCircleIcon, MoreHorizontalIcon, ScrollTextIcon, VolumeHighIcon, VolumeMute02Icon } from '@hugeicons/core-free-icons';
 import './forge.css';
 import { typeConfig, useConfigStore, type ArchetypeKey } from '../../store/configStore';
 import { SWORD_TYPES, SWORD_TYPE_ORDER } from '../../presets/swordTypes';
@@ -8,10 +8,28 @@ import { ARCHETYPE_ERA, STATIONS, ageLabel, type StationId } from '../../presets
 import { currentForm, formsOf, matchesForm } from '../../lib/forms';
 import { anchors, interaction, onAnchors } from '../../lib/anchors';
 import { audioState, playCling, playStrike, type StrikeVoice } from '../../lib/audio';
-import { takeScreenshot } from '../../lib/screenshot';
+import { sanitizeBladeName } from '../../lib/shareUrl';
 import { useStationChoices, type Choice, type StationChoices } from './choices';
 import { HistoricalScroll } from './HistoricalScroll';
+import { loadClaimDialog, preloadClaim } from '../../lib/keepsakeMeta';
 import { AgeSlider } from './AgeSlider';
+
+// Claim ("Keep this sword") loads on demand: preloadClaim fetches it as the pointer or the focus reaches its button,
+// or the More menu opens, so it is here by the click. openClaim opens it once its code is here (at once after a
+// preload), so the dialog mounts in the same render as `claiming`, with no Suspense fallback. If the person moved on
+// while the code loaded (a station or the reading opened), Claim stays shut; if it cannot load, the next click retries.
+let ClaimModal: ComponentType | null = null;
+const openClaim = (then?: () => void) => {
+  const before = useConfigStore.getState();
+  const from = [before.station, before.reading];
+  loadClaimDialog().then((m) => {
+    ClaimModal = m.ClaimModal;
+    const now = useConfigStore.getState();
+    if (now.station !== from[0] || now.reading !== from[1]) return;
+    now.setClaiming(true);
+    then?.();
+  }, () => undefined);
+};
 
 const ageName = (age: number) => { const l = ageLabel(age); return l.between ? `${l.between[0]} → ${l.between[1]}` : l.stop.name; };
 const BASE = import.meta.env.BASE_URL;
@@ -28,7 +46,7 @@ const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matche
 const icon = (svg: IconSvgElement) => <HugeiconsIcon icon={svg} size={16} strokeWidth={1.5} />;
 const ICONS = {
   scroll: icon(ScrollTextIcon), reset: icon(ArrowReloadHorizontalIcon), sound: icon(VolumeHighIcon), muted: icon(VolumeMute02Icon),
-  shot: icon(Camera01Icon), more: icon(MoreHorizontalIcon), prev: icon(ArrowLeft01Icon), next: icon(ArrowRight01Icon),
+  claim: icon(Download01Icon), more: icon(MoreHorizontalIcon), prev: icon(ArrowLeft01Icon), next: icon(ArrowRight01Icon),
   info: <HugeiconsIcon icon={InformationCircleIcon} size={18} strokeWidth={1.5} />,
 };
 
@@ -75,7 +93,7 @@ function Tooltip({ mode }: { mode: string }) {
       if (el !== quiet) quiet = null;
       if (el && el !== current && el !== quiet) show(el, TIP_DELAY); else if (!el && current) hide();
     };
-    const focus = (e: FocusEvent) => { const el = tipOf(e.target); if (el && el.matches(':focus-visible') && !autoFocusing) show(el, 0); };
+    const focus = (e: FocusEvent) => { const el = tipOf(e.target); if (el && el.matches(':focus-visible') && !autoFocusing && !('quietFocus' in el.dataset)) show(el, 0); };
     const down = (e: PointerEvent) => {
       hide();
       if (e.pointerType === 'mouse') { quiet = tipOf(e.target); return; }
@@ -314,7 +332,7 @@ function PhoneSheet({ station, choices, onStep, opens }: { station: StationId; c
 function FormSwitcher() {
   const config = useConfigStore((s) => s.config);
   const setForm = useConfigStore((s) => s.setForm);
-  const busy = useConfigStore((s) => s.station !== null || s.reading);
+  const busy = useConfigStore((s) => s.station !== null || s.reading || s.claiming);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null), nameRef = useRef<HTMLButtonElement>(null), listRef = useRef<HTMLDivElement>(null);
   const forms = formsOf(config), form = currentForm(config);
@@ -374,8 +392,9 @@ function FormSwitcher() {
 // The menu unfolds from the button, like the Form list; Esc or a tap outside closes it.
 function MoreMenu({ muted }: { muted: boolean }) {
   const config = useConfigStore((s) => s.config);
+  const bladeName = useConfigStore((s) => s.bladeName);
   const resetSword = useConfigStore((s) => s.resetSword);
-  const atDefault = useMemo(() => JSON.stringify(config) === JSON.stringify(typeConfig(config.archetype)), [config]);
+  const atDefault = useMemo(() => !bladeName && JSON.stringify(config) === JSON.stringify(typeConfig(config.archetype)), [config, bladeName]);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null), btn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -388,11 +407,11 @@ function MoreMenu({ muted }: { muted: boolean }) {
   const act = (fn: () => void) => () => { fn(); setOpen(false); };
   return (
     <div className="more phone-only" ref={ref} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false); }}>
-      <button ref={btn} className="btn icon" aria-label="More actions" aria-controls="forge-more" aria-expanded={open} onClick={() => setOpen(!open)}>{ICONS.more}</button>
+      <button ref={btn} className="btn icon" aria-label="More actions" aria-controls="forge-more" aria-expanded={open} data-claim-return onClick={() => { if (!open) preloadClaim(); setOpen(!open); }}>{ICONS.more}</button>
       <div id="forge-more" className="more-list glass pane" data-open={open} inert={!open}>
         <button aria-disabled={atDefault} onClick={act(() => { if (!atDefault) { resetSword(); forgeSound(); } })}>{ICONS.reset}<span>Back to default</span></button>
         <button onClick={act(() => audioState.toggle())}>{muted ? ICONS.muted : ICONS.sound}<span>{muted ? 'Sound off' : 'Sound on'}</span></button>
-        <button onClick={act(() => takeScreenshot())}>{ICONS.shot}<span>Screenshot</span></button>
+        <button onClick={() => openClaim(() => setOpen(false))}>{ICONS.claim}<span>Keep this sword</span></button>
       </div>
     </div>
   );
@@ -402,8 +421,9 @@ function MoreMenu({ muted }: { muted: boolean }) {
 // Disabled (with a tooltip saying why) until something has been changed.
 function ResetButton() {
   const config = useConfigStore((s) => s.config);
+  const bladeName = useConfigStore((s) => s.bladeName);
   const resetSword = useConfigStore((s) => s.resetSword);
-  const atDefault = useMemo(() => JSON.stringify(config) === JSON.stringify(typeConfig(config.archetype)), [config]);
+  const atDefault = useMemo(() => !bladeName && JSON.stringify(config) === JSON.stringify(typeConfig(config.archetype)), [config, bladeName]);
   return (
     <button className="btn icon" aria-label="Back to default" aria-disabled={atDefault} data-tip="Back to default" data-tip-body={atDefault ? 'Nothing to reset: this sword is as it first opens' : 'Undo every change to this sword and return to the first view'}
       onClick={() => { if (!atDefault) { resetSword(); forgeSound(); } }}>{ICONS.reset}</button>
@@ -427,8 +447,10 @@ function Nav({ station, onStep }: { station: StationId | null; onStep: (d: numbe
 
 export function ForgeUI() {
   const config = useConfigStore((s) => s.config);
+  const bladeName = useConfigStore((s) => s.bladeName);
   const station = useConfigStore((s) => s.station);
   const reading = useConfigStore((s) => s.reading);
+  const claiming = useConfigStore((s) => s.claiming);
   const setStation = useConfigStore((s) => s.setStation);
   const setReading = useConfigStore((s) => s.setReading);
   const setArchetype = useConfigStore((s) => s.setArchetype);
@@ -482,12 +504,13 @@ export function ForgeUI() {
   }, [station, reading]);
 
   // Keyboard: ←/→ parts, ↑/↓ variants, Esc back, H History & use (no modifiers, no auto-repeat bursts)
-  const live = useRef({ station, reading, choices, step, open, setReading });
-  useLayoutEffect(() => { live.current = { station, reading, choices, step, open, setReading }; });
+  const live = useRef({ station, reading, claiming, choices, step, open, setReading });
+  useLayoutEffect(() => { live.current = { station, reading, claiming, choices, step, open, setReading }; });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement)?.closest('input, textarea, [role="slider"]')) return;
       const L = live.current;
+      if (L.claiming) return;
       if (e.key === 'Escape') { if (L.reading) L.setReading(false); else L.open(null); return; }
       if (e.repeat) return;
       if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !L.reading) L.step(e.key === 'ArrowRight' ? 1 : -1);
@@ -502,14 +525,15 @@ export function ForgeUI() {
 
   const phone = usePhone(), narrow = useNarrow();
   const preset = SWORD_TYPES[config.archetype];
-  const mode = `forge${station ? ' focus' : ''}${reading ? ' reading' : ''}`;
-  const overviewOff = !!station || reading;
+  const customTitle = sanitizeBladeName(bladeName);
+  const mode = `forge${station ? ' focus' : ''}${reading ? ' reading' : ''}${claiming ? ' claiming' : ''}`;
+  const overviewOff = !!station || reading || claiming;
 
   return (
     <div className={mode} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
       <div style={{ pointerEvents: 'auto' }}>
-        <header className="title fade hide-focus hide-reading" inert={overviewOff}>
-          <h1>{preset.name}</h1>
+        <header className="title fade hide-focus hide-reading hide-claiming" inert={overviewOff}>
+          <h1>{customTitle || preset.name}</h1>
           <FormSwitcher />
         </header>
         <div inert={overviewOff}><Hotspots hidden={overviewOff} onOpen={open} /></div>
@@ -525,7 +549,7 @@ export function ForgeUI() {
         </div>
         {!phone && <Nav station={station} onStep={step} />}
 
-        <div className="arch fade hide-focus hide-reading" inert={overviewOff}>
+        <div className="arch fade hide-focus hide-reading hide-claiming" inert={overviewOff}>
           {SWORD_TYPE_ORDER.map((k) => (
             <button key={k} className="tcard glass" aria-pressed={config.archetype === k} aria-label={SWORD_TYPES[k].name}
               data-tip={SWORD_TYPES[k].name} data-tip-body={`${ARCHETYPE_ERA[k]} · ${SWORD_TYPES[k].description}`}
@@ -535,15 +559,15 @@ export function ForgeUI() {
             </button>
           ))}
         </div>
-        <div className="corner-l fade hide-focus" inert={!!station || (reading && narrow)}>
+        <div className="corner-l fade hide-focus hide-claiming" inert={!!station || claiming || (reading && narrow)}>
           <button className="btn history" aria-label={reading ? 'Close' : 'History & use'} onClick={() => setReading(!reading)} data-tip={reading ? 'Close' : 'History & use'} data-tip-body={reading ? 'Back to the forge (Esc)' : 'Where this sword comes from, how it was fought and how it handles (H)'}>
             {ICONS.scroll}<span>{reading ? 'Close' : 'History & use'}</span>
           </button>
         </div>
-        <div className="corner-r fade hide-focus hide-reading" inert={overviewOff}>
+        <div className="corner-r fade hide-focus hide-reading hide-claiming" inert={overviewOff}>
           <span className="wide-only"><ResetButton /></span>
           <button className="btn icon wide-only" aria-label={muted ? 'Unmute' : 'Mute'} data-tip={muted ? 'Sound off' : 'Sound on'} data-tip-body="Forge ambience, music and the clang of the anvil" onClick={() => audioState.toggle()}>{muted ? ICONS.muted : ICONS.sound}</button>
-          <button className="btn icon wide-only" aria-label="Screenshot" data-tip="Screenshot" data-tip-body="Save a picture of your sword" onClick={() => takeScreenshot()}>{ICONS.shot}</button>
+          <button className="btn primary wide-only" aria-label="Keep this sword" data-claim-return data-tip="Keep this sword" data-tip-body="Three keepsakes of this sword: a close study, a wallpaper and its Armory Card" onPointerEnter={preloadClaim} onFocus={preloadClaim} onClick={() => openClaim()}>{ICONS.claim}<span>Keep this sword</span></button>
           <MoreMenu muted={muted} />
         </div>
         <div className="corner-r focus-only" inert={!station}>
@@ -551,6 +575,7 @@ export function ForgeUI() {
           <button className="btn primary" onClick={() => open(null)} data-tip="Done" data-tip-body="Back to the whole sword (Esc)">Done</button>
         </div>
         <HistoricalScroll />
+        {claiming && ClaimModal && <ClaimModal />}
         <Tooltip mode={mode} />
       </div>
     </div>
