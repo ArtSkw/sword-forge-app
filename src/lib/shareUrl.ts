@@ -107,7 +107,7 @@ export function decodeSwordFromUrl(): { config: SwordConfig; bladeName: string }
   if (!raw) return null;
   try {
     const data = JSON.parse(raw) as Partial<SharedPayload>;
-    if (!data || typeof data.a !== 'string' || !(data.a in SWORD_TYPES)) return null;
+    if (!data || typeof data.a !== 'string' || !Object.hasOwn(SWORD_TYPES, data.a)) return null;
     const arch = data.a as ArchetypeKey;
     const base = baseFor(arch, typeof data.f === 'string' ? data.f : undefined);
     const config: SwordConfig = {

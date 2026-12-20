@@ -165,6 +165,9 @@ export function AppShell({ children }: AppShellProps) {
       {hasEntered && <AtmosphereOverlay />}
       {/* Sparks over the hearth: after the vignette in paint order, before the scene, so the sword covers them. */}
       {hasEntered && <Embers />}
+      {/* Claim draws each keepsake's backdrop here, under the live sword (ClaimModal portals into it). Its own
+          negative layer keeps it under the scene's canvas, which composites above it only from a stacking level. */}
+      {hasEntered && <div id="claim-under" style={{ position: 'absolute', inset: 0, zIndex: -1, pointerEvents: 'none' }} />}
 
       {hasEntered && <div style={{ position: 'absolute', inset: 0 }}>{children}</div>}
 

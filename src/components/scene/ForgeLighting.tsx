@@ -5,7 +5,9 @@ import * as THREE from 'three';
 import { LOW_TIER } from '../../lib/tier';
 import { fireOnScreen, readFire } from '../../lib/forgeFire';
 import { snoise } from '../../lib/noise';
-import { setKeepsakeLightingSync } from '../../lib/keepsakeSource';
+import { getLiveKeepsakeMood, setKeepsakeLightingSync, type KeepsakeMood } from '../../lib/keepsakeSource';
+import { claimCamera } from '../../lib/claimCamera';
+import { useConfigStore, type ArchetypeKey } from '../../store/configStore';
 
 // The light of the room in the background plate: the hearth low on the left, cool lancet windows high up,
 // a dark wet floor, the right side without a source. Polished steel is mostly a mirror of its surroundings,
@@ -52,6 +54,34 @@ const LIVE = {
 const KEY_FLUTTER = 0.5;
 const SWAY_AT = 1.6;         // m: the key's direction is taken toward a flame this far away, so the sway turns it
 const reducedMotion = typeof window !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** The keepsake-only lights stay at zero in the live scene unless Claim is looking through a shot. */
+function darken(lights: (THREE.Light | null)[]) {
+  for (const l of lights) if (l) l.intensity = 0;
+}
+
+// The forge's own light for this frame, kept while a keepsake's is laid over it, so the two can be mixed.
+const held = { q: new THREE.Quaternion(), env: 1, lights: Array.from({ length: 8 }, () => ({ i: 0, c: new THREE.Color(), p: new THREE.Vector3() })) };
+const heldQ = new THREE.Quaternion();
+/** The shot's view, for the keepsake's light while the camera flies to or from it. */
+const shotView = new THREE.Object3D();
+function hold(scene: THREE.Scene, lights: (THREE.Light | null)[]) {
+  held.q.setFromEuler(scene.environmentRotation);
+  held.env = scene.environmentIntensity;
+  lights.forEach((l, i) => { if (l) { held.lights[i].i = l.intensity; held.lights[i].c.copy(l.color); held.lights[i].p.copy(l.position); } });
+}
+/** Back toward the held forge light by `t` (1: all the forge's). */
+function blendBack(scene: THREE.Scene, lights: (THREE.Light | null)[], t: number) {
+  scene.environmentRotation.setFromQuaternion(heldQ.setFromEuler(scene.environmentRotation).slerp(held.q, t));
+  scene.environmentIntensity += (held.env - scene.environmentIntensity) * t;
+  lights.forEach((l, i) => {
+    if (!l) return;
+    const h = held.lights[i];
+    l.intensity += (h.i - l.intensity) * t;
+    l.color.lerp(h.c, t);
+    l.position.lerp(h.p, t);
+  });
+}
 
 /** View-space direction from the sword toward the hearth, for a fire at `ndc` on screen. */
 function hearthDirection(ndc: { x: number; y: number }, aspect: number, fov: number) {
@@ -101,6 +131,41 @@ function card(dir: THREE.Vector3, at = 6) {
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).normalize();
 const BOUNCE_DIR = v(-0.8, -0.45, 0.4);
 const WINDOW_DIR = v(0.8, 0.75, -0.25);
+// Keepsakes: the hearth as a rim, low left and about 35° behind the image plane.
+const HEARTH_RIM_DIR = v(-0.78, -0.25, -0.57);
+// Close Study and Wallpaper: the room's level in each.
+const KEEPSAKE_ENV: Record<Exclude<KeepsakeMood, 'card'>, number> = { study: 1.05, wallpaper: 1.12, phone: 1.12 };
+/**
+ * The keepsakes' steel, from clean silver (0: the room turned so the blade's flats mirror the cool windows, the key
+ * a rim from behind, a strong window) to firelit copper (1: the room as the live view sees it, so the
+ * flats mirror the hearth; the key from the fire, deeper; the window dimmer). Between, the blade takes on the room:
+ * the hearth on one side, the windows on the other, a dimmer base. The Armory Card has its own light (CARD).
+ * 0.25: from 0.5 up the flats take an even copper wash and the steel stops reading as steel.
+ * STEEL_EXPOSURE dims the room the steel reflects (and so the steel), so it does not read as flat bright silver.
+ */
+const STEEL_WARMTH = 0.25;
+const STEEL_EXPOSURE = 0.85;
+// Per type. The Viking blade takes more of the hearth at the same warmth (blade r/b 1.70 against Swiss 1.35): its
+// satin steel is tinted warm (0.95, 0.94, 0.92 against the bastard sword's cool 1.00, 1.01, 1.02), and its broad,
+// shallow fuller mirrors a wider arc of the room, the hearth with it.
+const STEEL_WARMTH_BY_TYPE: Partial<Record<ArchetypeKey, number>> = { vikingSword: 0.1 };
+// The Armory Card: near the silver end, the room turned a little toward the hearth (yaw) and dimmed, so one facet of
+// the blade stays cool silver and the other takes the fire's warmth; a share of each cinematic light (CINE) gives the
+// hilt and the edges a warm rim and a cool one. Quieter than the other keepsakes: a plate, not a scene.
+const CARD = { yaw: 196, env: 0.98, key: 0.9, bounce: 1.3, window: 2.2, fill: 0.4, cine: [0.5, 0.3, 0.6] };
+const SILVER = { yaw: 220, key: 0.9, bounce: 1.1, window: 2.2 };
+const COPPER: Record<'study' | 'wallpaper', { yaw: number; key: number; bounce: number; window: number; keyDeep: number }> = {
+  study: { yaw: 0, key: 1.38, bounce: 1.25, window: 1.15, keyDeep: 0.55 },
+  wallpaper: { yaw: 0, key: 1.14, bounce: 1.08, window: 1.08, keyDeep: 0 },
+};
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+// The keepsakes' cinematic lights, in view space: the firelight's rim from behind on the right, its kick from
+// below on the left, a cool edge from above. Portrait frames take less of the warm two.
+const CINE = [
+  { color: '#ff9a52', intensity: 2.95, dir: v(0.62, 0.38, -0.69), portrait: 0.42 },
+  { color: '#ffb45e', intensity: 1.5, dir: v(-0.55, -0.62, 0.56), portrait: 0.3 },
+  { color: '#a9c0e6', intensity: 0.9, dir: v(-0.5, 0.75, -0.43), portrait: 1 },
+];
 
 // Edit mode's light: a neutral workshop inside the forge room — a soft grey dome, bright overhead, and broad
 // softboxes on both sides and behind the viewer (which the flats mirror when the editor faces them). It is a
@@ -256,42 +321,61 @@ export function ForgeLighting({ inspect = false }: { inspect?: boolean }) {
   const windowRef = useRef<THREE.DirectionalLight>(null), inspectRef = useRef<THREE.DirectionalLight>(null);
   const state = useRef({ mix: 0, level: 1, warmth: 0 });
   const fireGain = useRef(new THREE.Color(1, 1, 1));
-  const tmp = useMemo(() => ({ dir: new THREE.Vector3(), lift: new THREE.Vector3(), sway: new THREE.Vector3(), at: new THREE.Vector3() }), []);
+  const tmp = useMemo(() => ({ dir: new THREE.Vector3(), lift: new THREE.Vector3(), sway: new THREE.Vector3(), at: new THREE.Vector3(), key: new THREE.Vector3(), q: new THREE.Quaternion(), yaw: new THREE.Quaternion(), color: new THREE.Color() }), []);
   const workshop = getWorkshop();
   // The workshop's share of the room: the environment crossfades its two captures by it (see SplitEnvironment).
   const cover = useRef(0);
   const getThree = useThree((s) => s.get);
 
-  // Lets the 4K keepsake renderer orient the forge light rig to any export camera without touching live state.
-  useEffect(() => {
-    setKeepsakeLightingSync((cam, mood) => {
-      const { scene } = getThree();
-      scene.environmentRotation.setFromQuaternion(cam.quaternion);
-      scene.environmentIntensity = mood === 'cinema' ? ENV_INTENSITY * 1.05 : mood === 'card' ? ENV_INTENSITY * 1.28 : ENV_INTENSITY * 1.12;
-      const place = (light: THREE.DirectionalLight | null, dir: THREE.Vector3) => {
-        if (light) light.position.copy(tmp.dir.copy(dir).normalize().applyQuaternion(cam.quaternion).multiplyScalar(5));
-      };
-      if (keyRef.current) {
-        place(keyRef.current, hearth);
-        keyRef.current.intensity = mood === 'cinema' ? KEY * 1.38 : mood === 'hilt' ? KEY * 1.28 : mood === 'card' ? KEY * 1.32 : KEY * 1.14;
-        keyRef.current.color.copy(mood === 'cinema' ? FIRE.deep : FIRE.base).lerp(FIRE.base, mood === 'cinema' ? 0.45 : 1);
-      }
-      if (bounceRef.current) {
-        place(bounceRef.current, BOUNCE_DIR);
-        bounceRef.current.intensity = mood === 'hilt' ? BOUNCE * 1.65 : mood === 'card' ? BOUNCE * 1.45 : mood === 'cinema' ? BOUNCE * 1.25 : BOUNCE * 1.08;
-      }
-      if (windowRef.current) {
-        place(windowRef.current, WINDOW_DIR);
-        windowRef.current.intensity = mood === 'cinema' ? WINDOW * 1.15 : mood === 'card' ? WINDOW * 1.35 : WINDOW * 1.08;
-      }
-      if (inspectRef.current) {
-        // Gentle sculpted fill on dark grips/hilts and Armory Card so leather/cord/blued iron read clearly without flattening drama.
-        inspectRef.current.intensity = mood === 'hilt' ? 0.55 : mood === 'card' ? 0.48 : 0.14;
-        inspectRef.current.position.copy(cam.position).add(tmp.lift.copy(cam.up).multiplyScalar(0.55));
-      }
+  // The keepsakes' light (also shown live while Claim looks through a shot). Polished steel is a mirror, so its colour
+  // is the room it reflects: STEEL_WARMTH sets how far the room is turned from the windows toward the hearth, and the
+  // key, bounce and window go with it. Three more lights (CINE) add the firelight's rim and kick and a cool edge
+  // from above, as in the keepsakes' cinematic pass. `live` carries the fire's life when shown live; `warmth` scales
+  // STEEL_WARMTH on the way into a shot.
+  const cineRefs = useRef<(THREE.DirectionalLight | null)[]>([]);
+  const applyKeepsake = useMemo(() => (cam: THREE.Object3D, mood: KeepsakeMood, scene: THREE.Scene, live = 1, warmth = 1) => {
+    const card = mood === 'card' ? CARD : null;
+    const w = warmth * (card ? 0 : STEEL_WARMTH_BY_TYPE[useConfigStore.getState().config.archetype] ?? STEEL_WARMTH);
+    const to = COPPER[mood === 'study' ? 'study' : 'wallpaper'];
+    const at = (a: number, b: number) => a + (b - a) * w;
+    tmp.q.copy(cam.quaternion).multiply(tmp.yaw.setFromAxisAngle(Y_AXIS, THREE.MathUtils.degToRad(card ? card.yaw : at(SILVER.yaw, to.yaw))));
+    scene.environmentRotation.setFromQuaternion(tmp.q);
+    scene.environmentIntensity = ENV_INTENSITY * (mood === 'card' ? CARD.env : KEEPSAKE_ENV[mood] * STEEL_EXPOSURE);
+    const place = (light: THREE.DirectionalLight | null, dir: THREE.Vector3) => {
+      if (light) light.position.copy(tmp.dir.copy(dir).normalize().applyQuaternion(cam.quaternion).multiplyScalar(5));
+    };
+    if (keyRef.current) {
+      place(keyRef.current, tmp.key.copy(HEARTH_RIM_DIR).lerp(hearth, w));
+      keyRef.current.intensity = KEY * (card ? card.key : at(SILVER.key, to.key)) * live;
+      keyRef.current.color.copy(FIRE.base).lerp(tmp.color.copy(FIRE.base).lerp(FIRE.deep, to.keyDeep), w);
+    }
+    if (bounceRef.current) {
+      place(bounceRef.current, BOUNCE_DIR);
+      bounceRef.current.intensity = BOUNCE * (card ? card.bounce : at(SILVER.bounce, to.bounce)) * live;
+    }
+    if (windowRef.current) {
+      place(windowRef.current, WINDOW_DIR);
+      windowRef.current.intensity = WINDOW * (card ? card.window : at(SILVER.window, to.window));
+    }
+    if (inspectRef.current) {
+      // A soft fill from the lens, so a dark grip or blued iron still reads
+      inspectRef.current.intensity = card ? card.fill : 0.14;
+      inspectRef.current.position.copy(cam.position).add(tmp.lift.copy(cam.up).multiplyScalar(0.55));
+    }
+    const portrait = mood === 'phone';
+    CINE.forEach((c, i) => {
+      const light = cineRefs.current[i];
+      if (!light) return;
+      place(light, c.dir);
+      light.intensity = c.intensity * (card ? card.cine[i] : portrait ? c.portrait : 1) * (i < 2 ? live : 1);
     });
+  }, [tmp, hearth]);
+
+  // Lets the keepsake renderer orient the light rig to any export camera without touching live state.
+  useEffect(() => {
+    setKeepsakeLightingSync((cam, mood) => applyKeepsake(cam, mood, getThree().scene));
     return () => setKeepsakeLightingSync(null);
-  }, [getThree, hearth, tmp]);
+  }, [getThree, applyKeepsake]);
 
   useFrame(({ clock, scene, camera }, delta) => {
     const s = state.current, t = clock.elapsedTime;
@@ -339,10 +423,27 @@ export function ForgeLighting({ inspect = false }: { inspect?: boolean }) {
       bounceRef.current.intensity = BOUNCE * gained(LIVE.bounce, 0) * warm;
     }
     place(windowRef.current, WINDOW_DIR);
+    // Every value applyKeepsake sets is set back here each frame, so the forge's own light returns after Claim.
+    if (windowRef.current) windowRef.current.intensity = WINDOW;
     const light = inspectRef.current;
     if (light) {
       light.intensity = INSPECT * s.mix;
       light.position.copy(camera.position).add(tmp.lift.copy(camera.up).multiplyScalar(0.6));
+    }
+    darken(cineRefs.current);
+    // Claim is looking through a keepsake's shot: show its light, with the fire's life in the warm lights.
+    // On the flights between the forge's view and a shot the two lights are mixed, and the keepsake's is set for the
+    // shot's view rather than the moving camera's (set for the forge's view it mirrors the fire: an orange flash).
+    const mood = getLiveKeepsakeMood(), share = mood ? claimCamera.lightMix() : 0;
+    if (mood && share > 0) {
+      const rig = share < 1 ? [keyRef.current, bounceRef.current, windowRef.current, inspectRef.current, ...cineRefs.current] : null;
+      if (rig) hold(scene, rig);
+      const view = claimCamera.lightView();
+      if (view) { shotView.position.copy(view.position); shotView.quaternion.copy(view.quaternion); }
+      // The hearth comes into the steel only as the camera lands (cubed): turned toward it any earlier, the room sweeps
+      // the fire across the flats on the way, a gold flash.
+      applyKeepsake(view ? shotView : camera, mood, scene, gained(LIVE.key, KEY_FLUTTER), view ? share ** 3 : 1);
+      if (rig) blendBack(scene, rig, 1 - share);
     }
   });
 
@@ -385,6 +486,7 @@ export function ForgeLighting({ inspect = false }: { inspect?: boolean }) {
       <directionalLight ref={windowRef} intensity={WINDOW} color="#cdd5de" />
       {/* Always present (intensity 0 when idle): a change in the light count would recompile every shader */}
       <directionalLight ref={inspectRef} intensity={0} color="#f4f1ec" />
+      {CINE.map((c, i) => <directionalLight key={c.color} ref={(l) => { cineRefs.current[i] = l; }} intensity={0} color={c.color} />)}
     </>
   );
 }

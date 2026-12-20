@@ -6,6 +6,7 @@ import { Sword } from './Sword';
 import { warmPrograms } from './warmPrograms';
 import { setScreenshotSource } from '../../lib/screenshot';
 import { setKeepsakeScene } from '../../lib/keepsakeSource';
+import { claimCamera } from '../../lib/claimCamera';
 import { createGovernor, resolutionLadder } from '../../lib/quality';
 import { getSwordLayout } from './swordLayout';
 import { ForgeLighting } from './ForgeLighting';
@@ -164,6 +165,63 @@ function partFit(radius: number, w: number, h: number) {
   return radius / (tan * Math.min(freeH, freeW * (w / h)));
 }
 
+/**
+ * Claim looks through a keepsake's shot: the orbit controls yield, the camera takes the shot's pose, and the
+ * projection is offset so the shot's frame fills the viewfinder's rectangle of the screen (lib/claimCamera).
+ * When Claim lets go, the camera is back where it was and the controls take it again. Returns whether Claim holds it.
+ */
+function claimFrame(
+  gl: THREE.WebGLRenderer,
+  cam: THREE.PerspectiveCamera,
+  controls: { enabled: boolean; target: THREE.Vector3 } | null,
+  shadow: THREE.Group | null,
+  size: { width: number; height: number; top: number; left: number },
+  shift: { shift: number; shiftY: number },
+  held: boolean,
+): boolean {
+  if (!claimCamera.isActive()) {
+    if (!held) return false;
+    const back = claimCamera.takeRelease();
+    if (back) {
+      cam.position.copy(back.position);
+      cam.quaternion.copy(back.quaternion);
+    }
+    cam.fov = FOV;
+    cam.aspect = size.width / size.height;
+    cam.clearViewOffset();
+    gl.setScissorTest(false);
+    if (controls) controls.enabled = true;
+    if (shadow) shadow.visible = true;
+    return false;
+  }
+  if (controls) controls.enabled = false;
+  if (shadow) shadow.visible = false;
+  if (!claimCamera.getHome()) {
+    claimCamera.setHome({
+      position: cam.position.clone(),
+      quaternion: cam.quaternion.clone(),
+      fov: cam.fov,
+      rect: { x: size.left - shift.shift * size.width, y: size.top - shift.shiftY * size.height, w: size.width, h: size.height },
+      target: controls ? controls.target.clone() : new THREE.Vector3(),
+    });
+  }
+  const p = claimCamera.frame(performance.now());
+  if (!p) return true;
+  cam.position.copy(p.position);
+  cam.quaternion.copy(p.quaternion);
+  cam.fov = p.fov;
+  cam.aspect = p.rect.w / p.rect.h;
+  cam.setViewOffset(p.rect.w, p.rect.h, size.left - p.rect.x, size.top - p.rect.y, size.width, size.height);
+  cam.updateMatrixWorld();
+  // Only the frame shows the sword; around it the forge stays empty, as in a viewfinder. The flight home widens the
+  // frame to the whole screen. Cleared whole first, so nothing of an earlier frame lingers outside it.
+  gl.setScissorTest(false);
+  gl.clear();
+  gl.setScissor(p.rect.x - size.left, size.height - (p.rect.y - size.top) - p.rect.h, Math.max(0, p.rect.w), Math.max(0, p.rect.h));
+  gl.setScissorTest(true);
+  return true;
+}
+
 function SceneContents() {
   const [autoRotate, setAutoRotate] = useState(true);
   const timerRef  = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -175,6 +233,7 @@ function SceneContents() {
   const reading = useConfigStore((s) => s.reading);
   const claiming = useConfigStore((s) => s.claiming);
   const { camera, size, gl, scene } = useThree();
+  const getThree = useThree((s) => s.get);
   const swordGroupRef = useRef<THREE.Group>(null);
   const shadowGroupRef = useRef<THREE.Group>(null);
   const introRef = useRef({ done: false });
@@ -186,9 +245,10 @@ function SceneContents() {
       camera: camera as THREE.PerspectiveCamera,
       getSwordGroup: () => swordGroupRef.current,
       getShadowGroup: () => shadowGroupRef.current,
+      getView: () => { const { size: sz, viewport } = getThree(); return { width: sz.width, height: sz.height, dpr: viewport.dpr }; },
     });
     return () => setKeepsakeScene(null);
-  }, [gl, scene, camera]);
+  }, [gl, scene, camera, getThree]);
 
   // Camera move state: from/to target, distance and view shift, interpolated in useFrame.
   const move = useRef({ t0: 0, ms: 0, fromTarget: new THREE.Vector3(), toTarget: new THREE.Vector3(), fromDist: OVERVIEW_DISTANCE, toDist: OVERVIEW_DISTANCE, fromShift: 0, toShift: 0, shift: 0, fromShiftY: 0, toShiftY: 0, shiftY: 0, fromSph: new THREE.Spherical(), toSph: new THREE.Spherical(), turn: false, active: false });
@@ -330,6 +390,7 @@ function SceneContents() {
   const sph = useRef(new THREE.Spherical());
   useFrame(() => {
     const m = move.current, controls = orbitRef.current, cam = camera as THREE.PerspectiveCamera;
+    if (claimCamera.isActive()) return;   // Claim holds the camera (below)
     interaction.gliding = m.active;
     if (m.active && controls) {
       const now = frameTime();
@@ -352,6 +413,12 @@ function SceneContents() {
     if (controls) controls.autoRotate = autoRotateOn.current && !interaction.rings;
     if (Math.abs(m.shift) > 1e-4 || Math.abs(m.shiftY) > 1e-4) cam.setViewOffset(size.width, size.height, m.shift * size.width, m.shiftY * size.height, size.width, size.height);
     else if (cam.view?.enabled) cam.clearViewOffset();
+  });
+
+  // Claim looks through a keepsake's shot (see claimFrame).
+  const claimHeld = useRef(false);
+  useFrame(() => {
+    claimHeld.current = claimFrame(gl, camera as THREE.PerspectiveCamera, orbitRef.current, shadowGroupRef.current, size, move.current, claimHeld.current);
   });
 
   // Project each part to screen for the DOM overlay
@@ -463,7 +530,9 @@ export function Scene() {
         gl.outputColorSpace = THREE.SRGBColorSpace;
         setScreenshotSource(() => gl.render(scene, camera));
       }}
-      style={{ background: 'transparent', opacity: hidden ? 0 : 1, transition: `opacity ${hidden ? 260 : 420}ms cubic-bezier(.2, 0, 0, 1)` }}
+      // While a keepsake renders, the canvas holds frames at the keepsake's size: it is hidden at once (Claim shows the
+      // render's own preview where the sword stood).
+      style={{ background: 'transparent', opacity: hidden || exporting ? 0 : 1, transition: exporting ? 'none' : `opacity ${hidden ? 260 : 420}ms cubic-bezier(.2, 0, 0, 1)` }}
     >
       <AdaptiveResolution onChange={setDpr} />
       <SceneContents />

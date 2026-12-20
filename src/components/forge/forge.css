@@ -393,86 +393,282 @@
   .forge .sheet h2 { padding: 0 44px; }
 }
 
-/* Claim / Export keepsakes modal & molten-gold forge loader */
-.forge .claim-veil { position: fixed; inset: 0; z-index: 35; display: grid; place-items: center; padding: 20px; background: rgba(4, 3, 2, .76); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); animation: forge-fade-in 240ms var(--ease-out); }
-.forge .claim { width: min(740px, 100%); max-height: calc(100dvh - 40px); overflow-y: auto; padding: 22px 24px 22px; border-radius: 10px; background: rgba(16, 11, 7, .94); scrollbar-width: thin; scrollbar-color: var(--gold-dim) transparent; animation: forge-claim-in 300ms var(--ease-out); }
-.forge .claim-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--gold-line); }
-.forge .claim-head h2 { margin: 4px 0 0; font: var(--type-heading); letter-spacing: var(--track-heading); text-transform: uppercase; color: var(--gold-hi); }
-.forge .claim-close { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 6px; color: var(--gold); border: 1px solid rgba(201, 169, 97, .25); background: rgba(12, 8, 5, .5); transition: color 160ms, border-color 160ms, transform 160ms var(--ease-out); }
-.forge .claim-close:hover { color: var(--gold-hi); border-color: var(--gold); }
-.forge .claim-close:active { transform: scale(.94); }
+/* Claim: "Through the Smith's Eye" (ClaimModal.tsx). A viewfinder on the live sword, one strike, the lit set.
+   Motion classes: chrome snaps, pieces settle, the camera is slow (900 ms --ease-io, kept in step by lib/claimCamera). */
+.forge .claim { --ease-reveal: cubic-bezier(.22, 1, .36, 1); --ease-leave: cubic-bezier(.45, 0, .55, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --line: rgba(201, 169, 97, .34);
+  position: fixed; inset: 0; z-index: 35; overflow: hidden; pointer-events: auto; color: var(--gold-text); font-family: var(--text); -webkit-tap-highlight-color: transparent; }
+.forge .claim > * { position: absolute; }
 
-.forge .claim-body { display: flex; flex-direction: column; gap: 16px; padding-top: 16px; }
-.forge .claim-name-row { display: flex; align-items: flex-end; gap: 10px; }
-.forge .claim-field { flex: 1; display: flex; flex-direction: column; gap: 6px; }
-.forge .claim-field span { font: var(--type-label-sm); letter-spacing: var(--track-label-sm); text-transform: uppercase; color: var(--gold-meta); }
-.forge .claim-field input { height: 38px; padding: 0 12px; border-radius: 6px; border: 1px solid rgba(201, 169, 97, .3); background: rgba(8, 5, 3, .65); color: var(--gold-hi); font: var(--type-body); font-size: 16px; transition: border-color 160ms, box-shadow 180ms; }
-.forge .claim-field input::placeholder { color: rgba(168, 139, 98, .55); }
-.forge .claim-field input:focus { outline: none; border-color: var(--gold-hi); box-shadow: 0 0 0 2px rgba(201, 169, 97, .16); }
-.forge .claim-toggle { height: 38px; padding: 0 14px; white-space: nowrap; }
+/* The mask: four panels around the frame, moved by transform only */
+.forge .cl-mask { inset: 0; pointer-events: none; transition: opacity 500ms var(--ease-leave); }
+.forge .cl-mask i { position: absolute; left: 0; top: 0; background: #030201; transform-origin: 0 0; transition: transform 900ms var(--ease-io); will-change: transform; }
+.forge .claim[data-state=closed] .cl-mask i { transition-duration: 700ms; }
+/* The card's mat: plain vellum between the hole and the camera's frame, clipped to that ring (ClaimModal sets it).
+   Its two edges move on the flight's clock, so the vellum closes in onto the sword as the camera settles on the card. */
+.forge .cl-mat { inset: 0; pointer-events: none; background: #121210; transition: clip-path 900ms var(--ease-io), opacity 160ms var(--ease-in); will-change: clip-path; }
+/* Closing, it is gone at once (the card's own vellum fades with the stage) */
+.forge .claim[data-state=closed] .cl-mat { transition: none; }
+.forge .cl-chapel { inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(70% 62% at 50% 44%, rgb(16, 10, 5), rgb(3, 2, 1)); transition: opacity 600ms var(--ease-leave); }
+.forge .claim[data-state=done] .cl-chapel { opacity: 1; }
 
-.forge .claim-verdict { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 9px 13px; border-radius: 6px; border: 1px solid rgba(201, 169, 97, .22); background: linear-gradient(90deg, rgba(201, 169, 97, .1), rgba(201, 169, 97, .02)); }
-.forge .cv-stamp { font: var(--type-label-sm); letter-spacing: var(--track-label-sm); text-transform: uppercase; color: var(--gold-hi); }
-.forge .cv-stats { font: 500 13px/1.2 "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; color: var(--gold-text); }
+/* Embers and a hearth glow behind the set */
+.forge .cl-hearth { left: 0; right: 0; bottom: 0; height: 52%; opacity: 0; pointer-events: none; transition: opacity 1100ms var(--ease-leave); }
+.forge .cl-hearth i { position: absolute; inset: 0; background: radial-gradient(62% 100% at 50% 104%, rgba(255, 122, 40, .21), rgba(176, 70, 22, .08) 46%, rgba(120, 50, 20, 0) 76%); animation: cl-hearth 2.9s ease-in-out infinite alternate; }
+.forge .cl-hearth i::after { content: ''; position: absolute; inset: 0; background: radial-gradient(34% 60% at 46% 108%, rgba(255, 170, 80, .14), rgba(255, 150, 60, 0) 70%); animation: cl-hearth 1.7s ease-in-out -.6s infinite alternate; }
+@keyframes cl-hearth { from { opacity: .78; } to { opacity: 1; } }
+.forge .cl-embers { left: 0; top: 0; pointer-events: none; }
 
-.forge .claim-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.forge .ck-card { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 6px; padding: 12px 13px; border-radius: 7px; border: 1px solid rgba(201, 169, 97, .24); background: rgba(10, 7, 4, .58); transition: transform 160ms var(--ease-out), border-color 160ms, background 180ms, box-shadow 200ms; }
-.forge .ck-card:hover { transform: translateY(-1px); border-color: var(--gold); background: rgba(24, 16, 10, .72); }
-.forge .ck-card[aria-checked="true"] { border-color: var(--gold-hi); background: linear-gradient(180deg, rgba(201, 169, 97, .18), rgba(201, 169, 97, .04)); box-shadow: inset 0 1px 0 rgba(255, 236, 200, .2), 0 0 18px rgba(233, 212, 154, .14); }
-.forge .ck-top { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
-.forge .ck-glyph { width: 42px; height: 26px; color: var(--gold); flex: none; }
-.forge .ck-glyph.tall { width: 20px; height: 30px; }
-.forge .ck-glyph.card { width: 25px; height: 30px; }
-.forge .ck-card[aria-checked="true"] .ck-glyph { color: var(--gold-hi); }
-.forge .ck-badge { font: 500 10.5px/1 "JetBrains Mono", monospace; letter-spacing: .04em; color: var(--gold-meta); padding: 3px 6px; border-radius: 4px; border: 1px solid rgba(201, 169, 97, .22); background: rgba(8, 5, 3, .6); }
-.forge .ck-card b { font: var(--type-label); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--gold-hi); margin-top: 2px; }
-.forge .ck-note { font: var(--type-meta); color: var(--gold-text); line-height: 1.32; }
+/* The set's ledge and names */
+.forge .cl-ledge { height: 1px; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(233, 212, 154, .5) 16%, rgba(233, 212, 154, .5) 84%, transparent); animation: cl-ledge 900ms var(--ease-reveal) 200ms backwards; transition: opacity 200ms var(--ease-in); }
+.forge .claim[data-state=closed] .cl-ledge { opacity: 0; }
+.forge .cl-ledge::after { content: ''; position: absolute; left: 6%; right: 6%; top: 1px; height: 46px; background: linear-gradient(180deg, rgba(0, 0, 0, .5), transparent); }
+@keyframes cl-ledge { from { transform: scaleX(0); opacity: 0; } }
+.forge .cl-label { left: 0; top: 0; pointer-events: none; transition: opacity 300ms var(--ease-leave), transform 620ms var(--ease-io); }
+.forge .cl-label > span { display: block; transform: translateX(-50%); text-align: center; white-space: nowrap; }
+.forge .cl-label b { display: block; font: 600 12px/1.2 var(--display); letter-spacing: .16em; text-transform: uppercase; color: var(--gold-hi); }
+.forge .cl-label em { display: block; margin-top: 6px; font: italic 400 14px/1.2 var(--text); color: var(--gold-meta); }
 
-.forge .claim-err { margin: 0; padding: 9px 12px; border-radius: 6px; border: 1px solid rgba(180, 56, 44, .55); background: rgba(120, 24, 18, .22); color: #f2c4ba; font: var(--type-meta); }
-.forge .claim-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--gold-line); }
-.forge .claim-acts { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-.forge .claim-link { color: var(--gold); }
+/* Pieces: the keepsakes, one element each, moved between places by transform only */
+.forge .cl-stage { inset: 0; pointer-events: none; transition: opacity 400ms var(--ease-out) 620ms; }
+.forge .claim[data-state=closed] .cl-stage { opacity: 0; transition: opacity 200ms var(--ease-in); }
+/* --s is the piece's scale, for what must keep its own size on it (frame line, shadows, corner mounts). Registered
+   as a number so it moves with the transform, on the same clock: unregistered it would jump to its end value. */
+@property --s { syntax: '<number>'; inherits: true; initial-value: 1; }
+.forge .cl-piece { position: absolute; left: 0; top: 0; --s: 1; transform-origin: 0 0; will-change: transform, opacity; pointer-events: auto; transition: transform 620ms var(--ease-io), --s 620ms var(--ease-io), opacity 320ms var(--ease-leave); }
+.forge .claim[data-state=choose] .cl-piece, .forge .claim[data-state=forging] .cl-piece { transition-duration: 900ms, 900ms, 320ms; }
+/* To and from the card the dress is staged: the outgoing one lifts off at once, the incoming one inks in as the flight lands */
+.forge .claim[data-staged] .cl-piece { transition: transform 900ms var(--ease-io), --s 900ms var(--ease-io), opacity 160ms var(--ease-in); }
+.forge .claim[data-staged] .cl-piece[data-in] { transition: transform 900ms var(--ease-io), --s 900ms var(--ease-io), opacity 300ms var(--ease-out) 600ms; }
+.forge .claim[data-state=forging] .cl-piece.docked { transition-duration: 420ms, 420ms, 320ms; }
+.forge .cl-pf { position: absolute; inset: 0; overflow: hidden; transition: filter 480ms var(--ease-leave), box-shadow 500ms var(--ease-out);
+  box-shadow: 0 0 0 calc(1px / var(--s)) rgba(201, 169, 97, .42), 0 calc(18px / var(--s)) calc(44px / var(--s)) rgba(0, 0, 0, .6); }
+/* In the viewfinder the line around a piece is the frame's (.cl-frame); docked and in the finished set it is its own */
+.forge .claim[data-state=choose] .cl-pf, .forge .claim[data-state=forging] .cl-piece:not(.docked) .cl-pf { box-shadow: 0 0 0 calc(1px / var(--s)) rgba(201, 169, 97, 0), 0 calc(18px / var(--s)) calc(44px / var(--s)) rgba(0, 0, 0, .6); }
+.forge .cl-cook, .forge .cl-still, .forge .cl-pv, .forge .cl-pv canvas, .forge .cl-dark, .forge .cl-front, .forge .cl-piece img, .forge .cl-heat { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.forge .cl-dark { opacity: 0; background: #080503; pointer-events: none; transition: opacity 240ms linear; }
+.forge .cl-still, .forge .cl-pv { opacity: 0; }
+.forge .cl-piece[data-show=still] .cl-still, .forge .cl-piece[data-show=still] .cl-pv { opacity: 1; }
+.forge .cl-front, .forge .cl-plate { transition: opacity 200ms linear; }
+.forge .cl-piece[data-show=image] .cl-front, .forge .cl-piece[data-show=image] .cl-plate { opacity: 0; visibility: hidden; transition: opacity 200ms linear, visibility 0s 200ms; }
+.forge .cl-piece[data-baked] .cl-front, .forge .cl-piece[data-baked] .cl-plate { opacity: 0; visibility: hidden; transition: none !important; }
+.forge .cl-piece img { object-fit: cover; user-select: none; animation: cl-in 200ms linear both; }
+@keyframes cl-in { from { opacity: 0; } }
+.forge .cl-heat { opacity: 0; pointer-events: none; background: radial-gradient(70% 55% at 25% 85%, rgba(255, 140, 52, .3), transparent 70%); mix-blend-mode: screen; transition: opacity 300ms linear; }
+.forge .cl-piece.lit .cl-pf { box-shadow: 0 0 0 calc(1px / var(--s)) rgba(233, 212, 154, .85), 0 calc(22px / var(--s)) calc(60px / var(--s)) rgba(0, 0, 0, .7), 0 0 calc(46px / var(--s)) rgba(233, 180, 110, .13); }
+.forge .cl-piece.hotframe .cl-pf { box-shadow: 0 0 0 calc(1.5px / var(--s)) #ffc27a, 0 calc(22px / var(--s)) calc(60px / var(--s)) rgba(0, 0, 0, .7), 0 0 calc(60px / var(--s)) rgba(255, 150, 60, .38); transition-duration: 120ms; }
+.forge .cl-piece.pick { cursor: pointer; }
+.forge .cl-piece.pick:focus-visible { outline: none; }
+.forge .cl-piece.pick:focus-visible .cl-pf { outline: calc(1px / var(--s)) solid var(--gold-hi); outline-offset: calc(5px / var(--s)); }
+@media (hover: hover) and (pointer: fine) { .forge .cl-piece.pick:hover .cl-pf { filter: brightness(1.06); } }
 
-/* Forging stage: live converging preview + molten-gold progress bar */
-.forge .claim-stage { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 20px 0 6px; }
-.forge .forge-preview-wrap { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.forge .forge-preview-frame { position: relative; max-width: 100%; max-height: 300px; display: grid; place-items: center; padding: 6px; border-radius: 8px; border: 1px solid rgba(201, 169, 97, .42); background: radial-gradient(ellipse at 30% 60%, rgba(180, 82, 24, .18), rgba(6, 4, 3, .95) 70%); box-shadow: 0 12px 34px rgba(0, 0, 0, .65), inset 0 0 20px rgba(201, 169, 97, .08); overflow: hidden; }
-.forge .forge-preview-canvas { display: block; max-width: 100%; max-height: 286px; width: auto; height: auto; border-radius: 4px; background: #050302; }
-.forge .fp-glow { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 60% 40% at 20% 80%, rgba(255, 140, 52, .14), transparent 70%); animation: forge-hearth-pulse 1800ms ease-in-out infinite; }
-.forge .forge-title-echo { font: var(--type-label-lg); letter-spacing: var(--track-label-lg); text-transform: uppercase; color: var(--gold); opacity: .88; }
+/* The plate: the name where the renderer will set it, editable in place (sizes come from the piece). Its two type
+   sizes are registered lengths, so a plate that rests small and is read large while edited grows and settles
+   instead of snapping. */
+@property --t { syntax: '<length>'; inherits: true; initial-value: 12px; }
+@property --sub { syntax: '<length>'; inherits: true; initial-value: 10px; }
+.forge .cl-piece .cl-plate { transition: opacity 200ms linear, --t 160ms var(--ease-out), --sub 160ms var(--ease-out); }
+.forge .cl-plate { position: absolute; display: flex; flex-direction: column; align-items: flex-start; pointer-events: none; }
+.forge .cl-pr { display: block; width: var(--rule); height: 1px; margin-bottom: calc(var(--t) * .42); background: rgba(201, 169, 97, .45); }
+.forge .cl-nmw { display: inline-grid; padding: 14px 10px; margin: -14px -10px; pointer-events: auto; }
+.forge .cl-nmw::after, .forge .cl-nm { grid-area: 1 / 1; padding: 0 0 3px; font: 500 var(--t)/1.1 var(--display); letter-spacing: .14em; text-transform: uppercase; white-space: pre; }
+.forge .cl-nmw::after { content: attr(data-v) ' '; visibility: hidden; }
+.forge .cl-nm { width: 100%; min-width: 3ch; margin: 0; border: 0; border-bottom: 1px dashed transparent; border-radius: 0; background: none; color: #E9D49A; caret-color: var(--gold-hi); outline: none; text-shadow: 0 0 var(--shadow) rgba(0, 0, 0, .88); transition: border-color 200ms; }
+.forge .cl-nm::placeholder { color: rgba(216, 192, 138, .5); font-style: italic; font-family: var(--text); text-transform: none; letter-spacing: .02em; }
+.forge .cl-piece.editable .cl-nm { border-bottom-color: rgba(233, 212, 154, .42); cursor: text; }
+.forge .cl-piece.editable .cl-nm:focus { border-bottom-style: solid; border-bottom-color: var(--gold-hi); }
+.forge .cl-nm:read-only { pointer-events: none; }
+/* A long name breaks in two as the file sets it; while it is typed in, it runs on one line under the same rule */
+.forge .cl-nm2 { grid-area: 1 / 1; align-self: end; padding: 0 0 3px; font: 500 var(--t)/1.22 var(--display); letter-spacing: .14em; color: #E9D49A; white-space: pre; text-shadow: 0 0 var(--shadow) rgba(0, 0, 0, .88); pointer-events: none; }
+.forge .cl-nmw[data-two] .cl-nm { align-self: end; }
+.forge .cl-nmw[data-two]:not(:focus-within) .cl-nm { color: transparent; }
+.forge .cl-nmw[data-two]:not(:focus-within)::after { content: attr(data-l) ' '; }
+.forge .cl-nmw[data-two]:focus-within .cl-nm2 { visibility: hidden; }
+.forge .cl-psub { margin-top: calc(var(--sub) * .5); font: 400 var(--sub)/1 var(--text); color: rgba(216, 192, 138, .78); white-space: nowrap; text-shadow: 0 0 calc(var(--shadow) * .6) rgba(0, 0, 0, .88); }
+.forge .cl-ph { position: absolute; left: 0; bottom: calc(100% + 9px); font: italic 400 12px/1 var(--text); color: rgba(216, 192, 138, .62); white-space: nowrap; opacity: 0; transition: opacity 200ms; }
+.forge .cl-piece.editable .cl-ph { opacity: 1; }
+.forge .claim[data-dev=phone] .cl-piece.editable .cl-ph { opacity: 0; }
+.forge .claim[data-dev=phone] .cl-piece.editable .cl-plate:focus-within .cl-ph { opacity: 1; }
+/* A phone's small landscape preview: the plate as the file sets it, clear of the hilt; readable while it is edited */
+.forge .cl-plate[data-exact]:not(:focus-within) { --t: var(--t0) !important; --sub: var(--sub0) !important; }
+/* On a phone the name is small in every frame: a finger still gets 44 px of it */
+.forge .claim[data-dev=phone] .cl-nmw { padding: 22px 18px; margin: -22px -18px; }
+.forge .cl-plate[data-exact]:not(:focus-within) .cl-nm { padding-bottom: 1px; }
+.forge .cl-plate[data-empty] .cl-pr, .forge .cl-plate[data-empty] .cl-psub { visibility: hidden; }
 
-.forge .forge-bar-wrap { width: min(520px, 100%); display: flex; flex-direction: column; gap: 10px; }
-.forge .forge-bar-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.forge .fb-stage { font: var(--type-body); color: var(--gold-hi); }
-.forge .fb-pct { font: 500 13px/1 "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; color: var(--gold); }
-.forge .forge-bar { display: flex; align-items: center; gap: 10px; }
-.forge .fb-dia { width: 7px; height: 7px; flex: none; transform: rotate(45deg); background: var(--gold); box-shadow: 0 0 8px rgba(201, 169, 97, .45); }
-.forge .fb-track { position: relative; flex: 1; height: 6px; border-radius: 3px; background: rgba(255, 224, 170, .08); border: 1px solid rgba(201, 169, 97, .28); overflow: visible; }
-.forge .fb-fill { position: relative; height: 100%; border-radius: 2px; background: linear-gradient(90deg, #6d2e12 0%, #c86928 45%, #e8a756 82%, #f7df9f 100%); box-shadow: 0 0 12px rgba(235, 146, 62, .45); transition: width 160ms linear; }
-.forge .fb-spark { position: absolute; right: -4px; top: 50%; width: 10px; height: 10px; border-radius: 50%; transform: translateY(-50%); background: radial-gradient(circle, #fff3cf 0%, #ffad54 48%, rgba(255, 120, 30, 0) 75%); box-shadow: 0 0 12px rgba(255, 180, 90, .85); }
-.forge .claim-stage-foot { padding-top: 4px; }
+/* The strike flare, the viewfinder's frame (its line and corner mounts) and the keepsake's size */
+.forge .cl-flare { inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(60% 60% at 30% 80%, rgba(255, 170, 90, .55), rgba(255, 140, 60, .12) 60%, transparent 80%); mix-blend-mode: screen; }
+.forge .cl-frame { position: absolute; inset: 0; z-index: 5; pointer-events: none; opacity: 0; transition: opacity 400ms var(--ease-leave); }
+.forge .cl-frame[data-on] { opacity: 1; }
+/* Its line and its mounts sit on the hole's edge and move as the mask's panels do: same transform, curve and time */
+.forge .cl-frame > i { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform 900ms var(--ease-io), background-color 200ms; will-change: transform; }
+.forge .claim[data-state=closed] .cl-frame > i { transition-duration: 700ms, 200ms; }
+/* As the set is laid out the frame leaves with the card, on the card's own clock */
+.forge .claim[data-state=done] .cl-frame > i { transition-duration: 620ms, 200ms; }
+.forge .cl-frame .h { width: 100%; height: 1px; background: rgba(201, 169, 97, .42); }
+.forge .cl-frame .v { width: 1px; height: 100%; background: rgba(201, 169, 97, .42); }
+.forge .cl-frame[data-flash] .h, .forge .cl-frame[data-flash] .v { background: #ffc27a; transition-duration: 900ms, 120ms; }
+.forge .cl-frame > i b { position: absolute; left: 0; top: 0; color: var(--gold-hi); transition: transform 500ms var(--ease-reveal) 300ms, color 200ms; }
+.forge .cl-frame svg { position: absolute; left: -.5px; top: -.5px; overflow: visible; fill: currentColor; transform-origin: 0 0; }
+.forge .cl-frame svg .foil { fill: #0b0806; stroke: currentColor; stroke-width: 1; }
+.forge .cl-frame svg .eye { fill: #0b0806; }
+.forge .cl-frame .tr svg { left: .5px; transform: scaleX(-1); }
+.forge .cl-frame .bl svg { top: .5px; transform: scaleY(-1); }
+.forge .cl-frame .br svg { left: .5px; top: .5px; transform: scale(-1); }
+/* The mounts step out to the corners once, as Claim opens; a change of keepsake never replays it */
+.forge .claim[data-state=closed] .cl-frame .tl b { transform: translate(14px, 14px); }
+.forge .claim[data-state=closed] .cl-frame .tr b { transform: translate(-14px, 14px); }
+.forge .claim[data-state=closed] .cl-frame .bl b { transform: translate(14px, -14px); }
+.forge .claim[data-state=closed] .cl-frame .br b { transform: translate(-14px, -14px); }
+.forge .cl-frame[data-hot] > i b { color: #ffd39a; }
+.forge .cl-dims { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: scale(calc(1 / var(--s))) translate(14px, 12px); font: 600 11px/1 var(--display); letter-spacing: .18em; color: rgba(233, 212, 154, .7); white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 200ms; }
+.forge .cl-dims[data-on] { opacity: 1; }
+.forge .cl-dims > span { display: block; font-variant-numeric: lining-nums tabular-nums; }
+/* A phone's frames are small (so is any frame too narrow to hold it), and on the card the size would sit on the gilt
+   band; the line under the button gives it */
+.forge .claim[data-dev=phone] .cl-dims, .forge .cl-piece[data-k=card] .cl-dims, .forge .cl-dims[data-off] { display: none; }
 
-/* Finished trophy reveal */
-.forge .claim-done { display: flex; flex-direction: column; gap: 16px; padding-top: 16px; }
-.forge .done-preview { display: grid; place-items: center; padding: 8px; border-radius: 8px; border: 1px solid rgba(233, 212, 154, .48); background: #050302; box-shadow: 0 14px 36px rgba(0, 0, 0, .65), 0 0 24px rgba(201, 169, 97, .14); animation: forge-reveal-glow 520ms var(--ease-out); }
-.forge .done-preview img { display: block; max-width: 100%; max-height: 340px; width: auto; height: auto; border-radius: 4px; }
-.forge .done-status { display: flex; align-items: center; gap: 11px; padding: 10px 14px; border-radius: 6px; border: 1px solid rgba(201, 169, 97, .3); background: linear-gradient(90deg, rgba(201, 169, 97, .14), rgba(201, 169, 97, .03)); color: var(--gold-hi); }
-.forge .done-status b { display: block; font: var(--type-label); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--gold-hi); }
-.forge .done-status span { display: block; margin-top: 2px; font: 400 12.5px/1.3 "JetBrains Mono", monospace; color: var(--gold-text); word-break: break-all; }
+/* The name over the finished set */
+.forge .cl-title { left: 0; right: 0; text-align: center; pointer-events: none; opacity: 0; transform: translateY(-14px); transition: opacity 300ms var(--ease-leave), transform 300ms var(--ease-leave); }
+.forge .cl-title[data-on] { opacity: 1; transform: none; transition: opacity 700ms var(--ease-reveal) 320ms, transform 900ms var(--ease-reveal) 320ms; }
+.forge .cl-name { margin: 0; padding: 0 16px 0 calc(16px + .12em); overflow: hidden; font: 500 44px/1.15 var(--display); letter-spacing: .12em; text-transform: uppercase; color: #F1E2B8; text-shadow: 0 2px 18px rgba(0, 0, 0, .7); white-space: nowrap; text-overflow: ellipsis; }
+.forge .cl-title[data-long] .cl-name { font-size: 32px; }
+.forge .claim[data-dev=phone] .cl-name { font-size: 26px; letter-spacing: .1em; }
+.forge .claim[data-dev=phone] .cl-title[data-long] .cl-name { font-size: 19px; }
+.forge .cl-rule { width: 300px; max-width: 80%; height: 3px; margin: 8px auto 0; border-radius: 50%; background: radial-gradient(ellipse at center, #F4E4B4 0, var(--gold-hi) 14%, var(--gold) 40%, rgba(201, 169, 97, 0) 72%); transform: scaleX(0); transition: transform 900ms var(--ease-reveal) 200ms; }
+.forge .cl-title[data-on] .cl-rule { transform: none; transition-delay: 520ms; }
+.forge .cl-sub { height: 30px; margin: 9px 0 0; }
+.forge .cl-yours { font: italic 400 25px/1.15 var(--text); color: var(--gold-hi); }
 
-@keyframes forge-fade-in { from { opacity: 0; } }
-@keyframes forge-claim-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
-@keyframes forge-hearth-pulse { 0%, 100% { opacity: .6; } 50% { opacity: 1; } }
-@keyframes forge-reveal-glow { from { opacity: .4; transform: scale(.985); box-shadow: 0 0 36px rgba(255, 178, 92, .4); } }
+/* Show and hide by state: entrances stagger with --d, exits are quick and together */
+.forge .claim .ui { opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity 200ms var(--ease-leave), transform 200ms var(--ease-leave); }
+.forge .claim[data-state=choose] .in-choose, .forge .claim[data-state=forging] .in-forging, .forge .claim[data-state=done] .in-done {
+  opacity: 1; transform: none; pointer-events: auto; transition: opacity 420ms var(--ease-reveal) var(--d, 0ms), transform 520ms var(--ease-reveal) var(--d, 0ms); }
 
-@media (max-width: 700px) {
-  .forge .claim-veil { padding: 10px; }
-  .forge .claim { padding: 16px; max-height: calc(100dvh - 20px); }
-  .forge .claim-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
-  .forge .claim-name-row { flex-direction: column; align-items: stretch; }
-  .forge .claim-foot { flex-direction: column; align-items: stretch; }
-  .forge .claim-acts { margin-left: 0; display: grid; grid-template-columns: 1fr 1fr; }
-  .forge .claim-foot .btn { justify-content: center; }
+/* The contact strip under the frame while the set is forged */
+.forge .cl-strip { left: 0; right: 0; display: flex; gap: 10px; justify-content: center; align-items: flex-end; pointer-events: none; }
+.forge .cl-slot { box-sizing: border-box; border: 1px dashed rgba(201, 169, 97, .28); border-radius: 2px; transition: border-color 300ms, background 300ms; }
+.forge .cl-slot[data-active] { border-style: solid; border-color: rgba(233, 212, 154, .7); background: radial-gradient(circle at 50% 70%, rgba(255, 140, 52, .2), transparent 70%); }
+.forge .cl-slot[data-full] { border-color: transparent; }
+
+/* The three names: tabs while choosing, the run's stations while forging. The accent is a tapered stroke. */
+.forge .cl-segs { display: grid; grid-template-columns: repeat(3, 1fr); height: 44px; align-items: center; }
+.forge .cl-segs button { position: relative; height: 44px; text-align: center; font: 600 12px/1 var(--display); letter-spacing: .16em; text-transform: uppercase; color: rgba(216, 192, 138, .42); white-space: nowrap; transition: color 260ms, text-shadow 260ms; }
+.forge .cl-segs .on { color: var(--gold-hi); text-shadow: 0 0 12px rgba(233, 212, 154, .35); }
+.forge .cl-segs .done { color: var(--gold); }
+@media (hover: hover) and (pointer: fine) { .forge .cl-segs button:hover { color: var(--gold-hi); } }
+.forge .cl-tabline { position: absolute; left: 0; bottom: 2px; width: 100px; height: 3px; margin-left: -50px; border-radius: 50%; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse at center, #F4E4B4 0, var(--gold-hi) 18%, var(--gold) 46%, rgba(201, 169, 97, 0) 72%); filter: drop-shadow(0 0 5px rgba(233, 212, 154, .55));
+  transform: translateX(var(--tx, 0px)) scaleX(var(--sx, .88)); transition: transform 560ms var(--ease-io), opacity 300ms; }
+.forge .cl-tabline[data-show] { opacity: 1; }
+
+/* The strike bar: the plate is hammered flat into the bar, and the quenched bar rises into Save */
+.forge .cl-sb { height: 56px; }
+.forge .cl-dia { position: absolute; top: 50%; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; transform: rotate(45deg); background: var(--gold); box-shadow: 0 0 8px rgba(201, 169, 97, .45); opacity: 0; transition: opacity 200ms linear, background 400ms, box-shadow 400ms; }
+.forge .cl-dia.l { left: 4px; }
+.forge .cl-dia.r { left: calc(100% - 4px); }
+.forge .cl-sb[data-mode=bar] .cl-dia { opacity: 1; transition-delay: 200ms; }
+.forge .cl-sb.quenched .cl-dia { background: var(--gold-hi); box-shadow: 0 0 12px rgba(233, 212, 154, .9); }
+.forge .cl-plates { position: absolute; top: 0; bottom: 0; left: 50%; display: flex; transform: translateX(-50%); transform-origin: 50% 50%; transition: transform 340ms var(--ease-reveal), opacity 260ms var(--ease-out); }
+.forge .claim[data-dev=phone] .cl-plates { width: calc(100% - 28px); }
+.forge .cl-sb[data-mode=bar] .cl-plates { transform: translateX(-50%) scale(var(--widen, 1.4), .1); opacity: 0; pointer-events: none; transition: transform 200ms var(--ease-in), opacity 90ms linear 120ms; }
+.forge .cl-btn { position: relative; flex: 1; height: 100%; display: flex; align-items: center; justify-content: center; gap: 11px; padding: 0 38px; border-radius: 6px; font: 600 13px/1 var(--display); letter-spacing: .16em; text-transform: uppercase; color: var(--gold-hi); white-space: nowrap;
+  border: 1px solid rgba(233, 212, 154, .55); background: linear-gradient(180deg, rgba(201, 169, 97, .26), rgba(201, 169, 97, .07)), rgba(14, 9, 5, .72);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 205, .26), inset 0 0 22px rgba(233, 212, 154, 0), 0 10px 26px rgba(0, 0, 0, .4), 0 0 26px rgba(233, 212, 154, 0);
+  transition: box-shadow 150ms, text-shadow 150ms, border-color 150ms, transform 160ms var(--ease-out), opacity 200ms; }
+.forge .claim[data-dev=phone] .cl-btn { padding: 0 16px; gap: 8px; letter-spacing: .12em; }
+.forge .cl-btn svg { width: 19px; height: 19px; flex: none; }
+.forge .cl-btn span, .forge .cl-btn svg { transition: opacity 80ms; }
+/* The download button's labels share one place, as wide as the longest: the button keeps its size as they change */
+.forge .cl-lbl { display: inline-grid; justify-items: center; }
+.forge .cl-lbl > span { grid-area: 1 / 1; opacity: 0; transition: opacity 120ms linear; }
+.forge .cl-lbl > span[data-on] { opacity: 1; }
+@media (hover: hover) { .forge .cl-btn:hover { border-color: rgba(246, 228, 178, .9); text-shadow: 0 0 10px rgba(233, 212, 154, .5); box-shadow: inset 0 1px 0 rgba(255, 240, 205, .3), inset 0 0 26px rgba(233, 212, 154, .14), 0 10px 26px rgba(0, 0, 0, .4), 0 0 30px rgba(233, 212, 154, .16); } }
+.forge .cl-btn:focus-visible { outline: 1px solid var(--gold-hi); outline-offset: 4px; border-color: rgba(246, 228, 178, .9); text-shadow: 0 0 10px rgba(233, 212, 154, .5); }
+.forge .cl-btn:active { transform: scale(.975); transition-duration: 70ms; border-color: #ffd9a0; box-shadow: inset 0 1px 0 rgba(255, 240, 205, .3), inset 0 0 30px rgba(255, 170, 90, .34), 0 10px 26px rgba(0, 0, 0, .4), 0 0 36px rgba(255, 160, 80, .3); }
+.forge .cl-btn.quiet { color: var(--gold); border-color: var(--line); background: rgba(12, 8, 5, .55); }
+.forge .cl-btn:disabled { cursor: default; }
+.forge .cl-sb[data-mode=bar] .cl-btn span, .forge .cl-sb[data-mode=bar] .cl-btn svg { opacity: 0; }
+.forge .cl-track { position: absolute; left: 14px; right: 14px; top: 50%; box-sizing: border-box; height: 6px; margin-top: -3px; border-radius: 3px; background: rgba(255, 224, 170, .08); border: 1px solid rgba(201, 169, 97, .28); opacity: 0; transform: scaleX(.55); transition: opacity 160ms linear, transform 300ms var(--ease-in); }
+.forge .cl-sb[data-mode=bar] .cl-track { opacity: 1; transform: none; transition: opacity 140ms linear 130ms, transform 420ms var(--ease-reveal) 110ms; }
+.forge .cl-clip { position: absolute; inset: 0; border-radius: 2px; overflow: hidden; }
+.forge .cl-fill { position: absolute; inset: 0; transform: translateX(-100%); will-change: transform; background: linear-gradient(90deg, #6d2e12 0%, #a04a1c 40%, #c86928 70%, #e8a756 90%, #f7df9f 100%); }
+.forge .cl-fill::before { content: ''; position: absolute; inset: 0; opacity: 0; background: linear-gradient(90deg, #8B6F47, #C9A961 50%, #E9D49A); transition: opacity 500ms var(--ease-out); }
+.forge .cl-fill::after { content: ''; position: absolute; top: 0; bottom: 0; left: -100%; width: 200%; background: repeating-linear-gradient(100deg, transparent 0 22px, rgba(255, 240, 200, .34) 30px, transparent 42px); mix-blend-mode: screen; opacity: .5; animation: cl-flow 1600ms linear infinite; transition: opacity 400ms; }
+@keyframes cl-flow { to { transform: translateX(42px); } }
+.forge .cl-glow { position: absolute; left: 0; right: 0; top: -1px; bottom: -1px; border-radius: 3px; box-shadow: 0 0 12px rgba(235, 146, 62, .45); opacity: 0; transition: opacity 300ms; }
+.forge .cl-spark { position: absolute; left: -7px; top: 50%; width: 14px; height: 14px; margin-top: -7px; opacity: 0; will-change: transform; transition: opacity 200ms; }
+.forge .cl-spark b { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, #fff3cf 0%, #ffad54 45%, rgba(255, 120, 30, 0) 72%); box-shadow: 0 0 14px 4px rgba(255, 160, 70, .55); }
+.forge .cl-spark i { position: absolute; inset: 0; border-radius: 50%; background: inherit; animation: cl-breathe 900ms ease-in-out infinite alternate; }
+@keyframes cl-breathe { from { transform: scale(.9); } to { transform: scale(1.18); } }
+.forge .cl-sb.running .cl-spark, .forge .cl-sb.running .cl-glow { opacity: 1; }
+.forge .cl-notch { position: absolute; top: 50%; z-index: 2; width: 6px; height: 6px; margin: -3px 0 0 -3px; transform: rotate(45deg); background: #3b2c18; box-shadow: 0 0 0 1px rgba(201, 169, 97, .4); transition: background 200ms, box-shadow 200ms; }
+.forge .cl-notch[data-lit] { background: var(--gold-hi); box-shadow: 0 0 9px rgba(233, 212, 154, .95); animation: cl-notch 300ms var(--ease-out); }
+@keyframes cl-notch { 45% { transform: rotate(45deg) scale(1.7); } }
+.forge .cl-sb.quenched .cl-fill::before { opacity: 1; }
+.forge .cl-sb.quenched .cl-fill::after { opacity: 0; }
+.forge .cl-sb.quenched .cl-glow { opacity: 1; box-shadow: 0 0 12px rgba(233, 212, 154, .5); }
+
+/* The line under the bar (facts, or the stage verb) and the links */
+.forge .cl-line { left: 0; right: 0; height: 20px; margin: 0; pointer-events: none; }
+.forge .cl-line > span { position: absolute; left: 0; right: 0; top: 0; text-align: center; white-space: nowrap; }
+.forge .cl-meta { font: 400 14px/1.35 var(--text); color: var(--gold-meta); font-variant-numeric: lining-nums tabular-nums; }
+.forge .cl-verb { font: italic 400 14px/1.35 var(--text); color: rgba(216, 192, 138, .72); }
+.forge .cl-swap { display: inline-block; animation: cl-swap 180ms var(--ease-out) both; }
+@keyframes cl-swap { from { opacity: 0; transform: translateY(4px); } }
+.forge .cl-links { left: 0; right: 0; display: flex; gap: 26px; align-items: center; justify-content: center; }
+.forge .cl-linkset { position: relative; display: flex; gap: 26px; align-items: center; }
+.forge .cl-links .cl-back { position: absolute; right: calc(100% + 26px); top: 0; opacity: 0; visibility: hidden; transition: color 200ms, opacity 160ms var(--ease-in), visibility 0s 160ms; }
+.forge .cl-links .cl-back[data-on] { opacity: 1; visibility: visible; transition: color 200ms, opacity 260ms var(--ease-out) 120ms; }
+.forge .cl-link { position: relative; padding: 6px 1px 7px; border-radius: 2px; font: 400 15px/1 var(--text); color: var(--gold); white-space: nowrap; transition: color 200ms; }
+.forge .cl-link::before { content: ''; position: absolute; inset: -9px -10px; }
+.forge .cl-link::after { content: ''; position: absolute; left: 0; right: 0; bottom: 2px; height: 1px; background: linear-gradient(90deg, var(--gold), var(--gold-hi)); transform: scaleX(0); transform-origin: 100% 50%; transition: transform 280ms var(--ease-out); }
+@media (hover: hover) and (pointer: fine) { .forge .cl-link:hover { color: var(--gold-hi); } .forge .cl-link:hover::after { transform: scaleX(1); transform-origin: 0 50%; } }
+.forge .cl-link:focus-visible { outline: 1px solid rgba(233, 212, 154, .75); outline-offset: 5px; color: var(--gold-hi); }
+.forge .cl-link:focus-visible::after { transform: scaleX(1); transform-origin: 0 50%; }
+
+.forge .cl-x { right: 24px; top: 20px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: var(--gold); transition: color 150ms, background 150ms, transform 160ms var(--ease-out), opacity 300ms; }
+.forge .claim[data-dev=phone] .cl-x { right: 8px; top: 6px; }
+.forge .cl-x svg { width: 16px; height: 16px; }
+@media (hover: hover) { .forge .cl-x:hover { color: var(--gold-hi); background: rgba(201, 169, 97, .09); } }
+.forge .cl-x:active { transform: scale(.94); }
+.forge .claim[data-state=closed] .cl-x { opacity: 0; pointer-events: none; }
+.forge .cl-toast { left: 50%; bottom: 22px; z-index: 50; padding: 11px 18px; border-radius: 6px; border: 1px solid var(--line); background: rgba(14, 9, 5, .9); font: italic 400 15px/1 var(--text); color: var(--gold-hi); white-space: nowrap; pointer-events: none; opacity: 0; transform: translate(-50%, 8px); transition: opacity 200ms, transform 200ms var(--ease-out); }
+.forge .cl-toast[data-on] { opacity: 1; transform: translate(-50%, 0); }
+.forge .cl-sr { width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* While the viewfinder is open, the page's own vignette (globals.css body::after) steps aside: it paints over the
+   underlay, and would dim each keepsake's backdrop to a fraction of what the file has. It leaves and returns in step
+   with the underlay; outside the frame the mask does the darkening (its level in ClaimModal makes up for it). */
+body::after { transition: opacity 200ms cubic-bezier(.4, 0, 1, 1); }
+body:has(.claim[data-state=choose], .claim[data-state=forging])::after { opacity: 0; transition: opacity 400ms cubic-bezier(.2, 0, 0, 1) 620ms; }
+
+/* Under the live sword (AppShell's #claim-under): each keepsake's backdrop, in step with its piece */
+.cl-underlay { position: absolute; inset: 0; pointer-events: none; transition: opacity 400ms cubic-bezier(.2, 0, 0, 1) 620ms; }
+.cl-underlay[data-state=closed] { opacity: 0; transition: opacity 200ms cubic-bezier(.4, 0, 1, 1); }
+.cl-under { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform, opacity; transition: transform 900ms cubic-bezier(.65, 0, .35, 1), opacity 320ms cubic-bezier(.45, 0, .55, 1); }
+/* To and from the card: the other backdrop holds under the whole flight (it is there almost at once on the way back,
+   and leaves only once the card has covered it: softly, as it still shows faintly through the mask beside the card),
+   and the chamber's comes and goes with the card's ornament */
+.cl-underlay[data-staged=in] .cl-under:not([data-k=card]) { transition: transform 900ms cubic-bezier(.65, 0, .35, 1), opacity 400ms cubic-bezier(.45, 0, .55, 1) 900ms; }
+.cl-underlay[data-staged=out] .cl-under:not([data-k=card]) { transition: transform 900ms cubic-bezier(.65, 0, .35, 1), opacity 120ms linear; }
+.cl-underlay[data-staged=in] .cl-under[data-k=card] { transition: transform 900ms cubic-bezier(.65, 0, .35, 1), opacity 300ms cubic-bezier(.2, 0, 0, 1) 600ms; }
+.cl-underlay[data-staged=out] .cl-under[data-k=card] { transition: transform 900ms cubic-bezier(.65, 0, .35, 1), opacity 160ms cubic-bezier(.4, 0, 1, 1) 60ms; }
+.cl-under canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* Reduced motion: light and opacity only; the bar still fills and quenches, because that is progress. */
+@media (prefers-reduced-motion: reduce) {
+  .forge .claim .cl-piece, .forge .claim .cl-stage, .forge .claim .cl-mask, .forge .claim .cl-frame, .forge .claim .cl-title, .forge .claim .ui, .forge .claim .cl-chapel,
+  .forge .claim .cl-hearth, .forge .claim .cl-toast, .forge .claim .cl-front, .forge .claim .cl-plate, .forge .claim .cl-label, .forge .claim .cl-dark, .forge .claim .cl-heat, .forge .claim .cl-ledge { transition: opacity 200ms linear !important; }
+  .forge .claim .cl-mask i, .forge .claim .cl-frame > i, .forge .claim .cl-frame > i b, .forge .claim .cl-dims, .forge .claim .cl-tabline, .forge .claim .cl-plates, .forge .claim .cl-track, .forge .claim .cl-dia, .forge .claim .cl-fill::before { transition: opacity 150ms linear !important; }
+  .forge .claim .ui, .forge .claim .cl-title, .forge .claim .cl-toast[data-on], .forge .claim .cl-toast { transform: none; }
+  .forge .claim .cl-toast { transform: translateX(-50%) !important; }
+  .forge .claim .cl-sb[data-mode=bar] .cl-plates { transform: translateX(-50%); }
+  .forge .claim .cl-fill, .forge .claim .cl-spark { transition-duration: 180ms !important; }
+  /* The camera cuts: so do the backdrops under it (a fade would show the raw forge between two of them) */
+  .cl-underlay { transition: opacity 150ms linear; }
+  .cl-underlay .cl-under { transition: none !important; }
+  .forge .claim .cl-mat { transition: none !important; }
+  body::after, body:has(.claim[data-state=choose], .claim[data-state=forging])::after { transition: opacity 150ms linear; }
 }
 
 @media (prefers-reduced-motion: reduce) {

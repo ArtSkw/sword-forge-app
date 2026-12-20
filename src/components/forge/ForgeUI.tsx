@@ -12,6 +12,7 @@ import { sanitizeBladeName } from '../../lib/shareUrl';
 import { useStationChoices, type Choice, type StationChoices } from './choices';
 import { HistoricalScroll } from './HistoricalScroll';
 import { ClaimModal } from './ClaimModal';
+import { preloadClaim } from '../../lib/keepsakeMeta';
 import { AgeSlider } from './AgeSlider';
 
 const ageName = (age: number) => { const l = ageLabel(age); return l.between ? `${l.between[0]} → ${l.between[1]}` : l.stop.name; };
@@ -76,7 +77,7 @@ function Tooltip({ mode }: { mode: string }) {
       if (el !== quiet) quiet = null;
       if (el && el !== current && el !== quiet) show(el, TIP_DELAY); else if (!el && current) hide();
     };
-    const focus = (e: FocusEvent) => { const el = tipOf(e.target); if (el && el.matches(':focus-visible') && !autoFocusing) show(el, 0); };
+    const focus = (e: FocusEvent) => { const el = tipOf(e.target); if (el && el.matches(':focus-visible') && !autoFocusing && !('quietFocus' in el.dataset)) show(el, 0); };
     const down = (e: PointerEvent) => {
       hide();
       if (e.pointerType === 'mouse') { quiet = tipOf(e.target); return; }
@@ -391,11 +392,11 @@ function MoreMenu({ muted }: { muted: boolean }) {
   const act = (fn: () => void) => () => { fn(); setOpen(false); };
   return (
     <div className="more phone-only" ref={ref} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false); }}>
-      <button ref={btn} className="btn icon" aria-label="More actions" aria-controls="forge-more" aria-expanded={open} onClick={() => setOpen(!open)}>{ICONS.more}</button>
+      <button ref={btn} className="btn icon" aria-label="More actions" aria-controls="forge-more" aria-expanded={open} data-claim-return onClick={() => { if (!open) preloadClaim(); setOpen(!open); }}>{ICONS.more}</button>
       <div id="forge-more" className="more-list glass pane" data-open={open} inert={!open}>
         <button aria-disabled={atDefault} onClick={act(() => { if (!atDefault) { resetSword(); forgeSound(); } })}>{ICONS.reset}<span>Back to default</span></button>
         <button onClick={act(() => audioState.toggle())}>{muted ? ICONS.muted : ICONS.sound}<span>{muted ? 'Sound off' : 'Sound on'}</span></button>
-        <button onClick={act(() => setClaiming(true))}>{ICONS.claim}<span>Claim sword</span></button>
+        <button onClick={act(() => setClaiming(true))}>{ICONS.claim}<span>Keep this sword</span></button>
       </div>
     </div>
   );
@@ -552,7 +553,7 @@ export function ForgeUI() {
         <div className="corner-r fade hide-focus hide-reading hide-claiming" inert={overviewOff}>
           <span className="wide-only"><ResetButton /></span>
           <button className="btn icon wide-only" aria-label={muted ? 'Unmute' : 'Mute'} data-tip={muted ? 'Sound off' : 'Sound on'} data-tip-body="Forge ambience, music and the clang of the anvil" onClick={() => audioState.toggle()}>{muted ? ICONS.muted : ICONS.sound}</button>
-          <button className="btn primary wide-only" aria-label="Claim sword" data-tip="Claim sword" data-tip-body="Forge 4K macro wallpapers, phone lockscreen, Armory Card or share link" onClick={() => setClaiming(true)}>{ICONS.claim}<span>Claim sword</span></button>
+          <button className="btn primary wide-only" aria-label="Keep this sword" data-claim-return data-tip="Keep this sword" data-tip-body="Three keepsakes of this sword: a close study, a wallpaper and its Armory Card" onPointerEnter={preloadClaim} onFocus={preloadClaim} onClick={() => setClaiming(true)}>{ICONS.claim}<span>Keep this sword</span></button>
           <MoreMenu muted={muted} />
         </div>
         <div className="corner-r focus-only" inert={!station}>
