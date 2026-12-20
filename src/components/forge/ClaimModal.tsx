@@ -11,6 +11,8 @@ import { currentForm } from '../../lib/forms';
 import { SWORD_TYPES } from '../../presets/swordTypes';
 import { getKeepsakeScene, setLiveKeepsakeMood } from '../../lib/keepsakeSource';
 import {
+  KEEPSAKE_EXT,
+  KEEPSAKE_MIME,
   KEEPSAKES,
   PHONE_KEEPSAKES,
   RESOLUTION_LABEL,
@@ -292,6 +294,7 @@ export function ClaimModal() {
 
 function ClaimDialog() {
   const setClaiming = useConfigStore((s) => s.setClaiming);
+  const setCovered = useConfigStore((s) => s.setCovered);
   const config = useConfigStore((s) => s.config);
   const bladeName = useConfigStore((s) => s.bladeName);
   const setBladeName = useConfigStore((s) => s.setBladeName);
@@ -302,7 +305,7 @@ function ClaimDialog() {
   const [RM] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [shareFiles] = useState(() => {
     try {
-      return PHONE_KEEPSAKES && !!navigator.canShare?.({ files: [new File([new Uint8Array(1)], 'k.png', { type: 'image/png' })] });
+      return PHONE_KEEPSAKES && !!navigator.canShare?.({ files: [new File([new Uint8Array(1)], `k.${KEEPSAKE_EXT}`, { type: KEEPSAKE_MIME })] });
     } catch { return false; }
   });
   const [canShare] = useState(() => typeof navigator.share === 'function');
@@ -371,6 +374,8 @@ function ClaimDialog() {
   const toastTimer = useRef(0);
   const savedTimer = useRef(0);
   const pvMounted = useRef<Partial<Record<KeepsakeId, boolean>>>({});
+  /** The renderer's live previews (one per keepsake), let go of once the finished images stand in for them */
+  const pvCanvases = useRef<Partial<Record<KeepsakeId, HTMLCanvasElement>>>({});
   const idxRef = useRef(0);
 
   // The pieces' own size: their frame in the viewfinder. Every other place is a scale of it.
@@ -435,6 +440,7 @@ function ClaimDialog() {
     const ownUrls = urls.current;
     return () => {
       alive.current = false;
+      useConfigStore.getState().setCovered(false);
       dip.current?.cancel();
       abortRef.current?.abort();
       clearInterval(tickTimer.current);
@@ -639,14 +645,24 @@ function ClaimDialog() {
     toastTimer.current = window.setTimeout(() => setToast(''), 2400);
   };
 
+  /** Takes the live previews out of the pieces and frees their pixels. */
+  const dropPreviews = () => {
+    for (const k of ORDER) {
+      pvRefs.current[k]?.replaceChildren();
+      const c = pvCanvases.current[k];
+      if (c) { c.width = 0; c.height = 0; }
+    }
+    pvCanvases.current = {};
+  };
+
   const clearRenders = () => {
     for (const u of urls.current) URL.revokeObjectURL(u);
     urls.current.length = 0;
     setItems({});
     setResult(null);
     pvMounted.current = {};
+    dropPreviews();
     for (const k of ORDER) {
-      pvRefs.current[k]?.replaceChildren();
       const piece = pfRefs.current[k]?.parentElement;
       if (piece) delete piece.dataset.baked;
       const st = stillRefs.current[k];
@@ -696,10 +712,13 @@ function ClaimDialog() {
         config: s.config,
         bladeName: s.plate,
         signal: sig,
-        previewPx: Math.round(Math.max(base.study.w, base.wallpaper.h, base.card.h) * DPR),
+        // The previews stand in for the files in the dialog: as large as a piece is in the viewfinder, or in the inspect
+        // view at the screen's own density (up to 3×), whichever is larger.
+        previewPx: Math.round(Math.max(Math.max(base.study.w, base.wallpaper.h, base.card.h) * DPR, Math.max(G.solo.w, G.solo.h) * Math.min(3, window.devicePixelRatio || 1))),
         paceMs: (id) => DUR[id] * 0.92,
         onProgress: (p: RenderProgress) => {
           real.current = p.progress;
+          if (p.previewCanvas) pvCanvases.current[p.id] = p.previewCanvas;
           if (p.id !== 'card' && p.previewCanvas && p.progress > 0 && !pvMounted.current[p.id]) {
             pvMounted.current[p.id] = true;
             pvRefs.current[p.id]?.replaceChildren(p.previewCanvas);
@@ -763,7 +782,8 @@ function ClaimDialog() {
       setResult(set);
       setDoneN(n); setPhase('done'); setInspect(''); setSaved(0); setBarMode(false);
       setAnnounce(`${S.current.title} is yours.`);
-      for (const k of ORDER) { pvRefs.current[k]?.replaceChildren(); const st = stillRefs.current[k]; if (st) st.width = 0; }
+      dropPreviews();
+      for (const k of ORDER) { const st = stillRefs.current[k]; if (st) st.width = 0; }
       // The set is made: from here a close is a close, not a cancel.
       abortRef.current = null;
       await sleep(RM ? 250 : 820);
@@ -773,6 +793,9 @@ function ClaimDialog() {
       setLiveKeepsakeMood(null);
       const home = claimCamera.getHome();
       if (home) claimCamera.flyTo(home, 0, 0);
+      // Once the scene has drawn the forge's own view (the next frame), it stops: nothing of it shows under the chapel.
+      // close() starts it again first thing.
+      void nextFrame().then(nextFrame).then(() => { if (alive.current && !closingRef.current) setCovered(true); });
       // The set is struck: the card settles into its place.
       const card = pfRefs.current.card, sc = Number(card?.parentElement?.style.getPropertyValue('--s')) || 1;
       if (!RM) card?.animate([{ transform: 'none' }, { transform: `translateY(${(-4 / sc).toFixed(2)}px)`, offset: 0.3 }, { transform: 'none' }], { duration: 560, easing: 'cubic-bezier(.2, 0, 0, 1)' });
@@ -806,6 +829,7 @@ function ClaimDialog() {
   const close = () => {
     if (closingRef.current) return;
     closingRef.current = true;
+    setCovered(false); // the scene runs again before anything moves or fades
     abortRef.current?.abort();
     setClosing(true);
     dipLive(); // a cut under way: the picture is back at once, for the flight home
@@ -819,16 +843,20 @@ function ClaimDialog() {
   const save = async () => {
     const set = S.current.result;
     if (!set) return;
+    // The zip is built here, on the click (a few ms for three JPEGs): the anchor's click after the await still
+    // downloads (a download needs no user activation; Safari 15+ honours `download` on a script's click).
+    const download = async () => R?.triggerDownload(await set.zip(), set.zipName);
     if (shareFiles) {
-      // The share sheet takes the three images (Photos); if it cannot, the zip downloads.
-      const files = set.items.map((it) => new File([it.blob], it.filename, { type: 'image/png' }));
+      // The share sheet takes the three images (Photos); if it cannot, the zip downloads. share() is called before any
+      // await, inside the click's activation.
+      const files = set.items.map((it) => new File([it.blob], it.filename, { type: KEEPSAKE_MIME }));
       try {
         await navigator.share({ files, title: S.current.title });
       } catch (e) {
         if (isAbort(e)) return;
-        R?.triggerDownload(set.zip, set.zipName);
+        await download();
       }
-    } else R?.triggerDownload(set.zip, set.zipName);
+    } else await download();
     snd('strike-finish', 1.1, 0.16);
     setSaved(1);
     clearTimeout(savedTimer.current);
@@ -858,7 +886,7 @@ function ClaimDialog() {
     const data: ShareData = { title: `${s.title} · Gustav’s Forge`, url };
     const card = s.result?.items.find((it) => it.id === 'card');
     if (card) {
-      const f = new File([card.blob], card.filename, { type: 'image/png' });
+      const f = new File([card.blob], card.filename, { type: KEEPSAKE_MIME });
       if (navigator.canShare?.({ ...data, files: [f] })) data.files = [f];
     }
     try { await navigator.share(data); } catch { /* dismissed */ }

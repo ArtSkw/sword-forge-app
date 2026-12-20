@@ -1,4 +1,4 @@
-// Minimal zero-dependency ZIP builder (STORE method, no compression — ideal for already-compressed PNGs).
+// Minimal zero-dependency ZIP builder (STORE method, no compression — ideal for already-compressed images).
 
 export type ZipEntry = { name: string; data: Uint8Array };
 

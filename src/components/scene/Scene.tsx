@@ -510,6 +510,8 @@ export function Scene() {
   // Tablets and phones: History & use takes the whole stage, so the sword fades out behind it.
   const reading = useConfigStore((s) => s.reading);
   const exporting = useConfigStore((s) => s.exporting);
+  // Under Claim's finished set, which covers the whole screen, the scene does not render (Claim resumes it on close).
+  const covered = useConfigStore((s) => s.covered);
   const { width } = useViewportSize();
   const hidden = reading && width < 1180;
   // Hidden behind the scroll, the scene stops rendering once its fade-out ends, and resumes as soon as it
@@ -518,7 +520,7 @@ export function Scene() {
   return (
     <Canvas
       dpr={dpr}
-      frameloop={(hidden && faded) || exporting ? 'never' : 'always'}
+      frameloop={(hidden && faded) || exporting || covered ? 'never' : 'always'}
       onTransitionEnd={(e) => { if (e.propertyName === 'opacity' && e.target === e.currentTarget) setFaded(hidden); }}
       // The drawing buffer is not preserved (that costs a full-screen copy every frame): a screenshot renders the
       // frame again right before it reads the canvas (lib/screenshot.ts).

@@ -14,6 +14,8 @@ import { SWORD_TYPES } from '../presets/swordTypes';
 import { useConfigStore, type ArchetypeKey, type SwordConfig } from '../store/configStore';
 import {
   ERA_FRAME_GEO,
+  KEEPSAKE_EXT,
+  KEEPSAKE_MIME,
   KEEPSAKES,
   PHONE_KEEPSAKES,
   eraWindow,
@@ -374,25 +376,55 @@ function drawVignette(ctx: CanvasRenderingContext2D, W: number, H: number, stren
 
 /**
  * A photographic surface, which also breaks up 8-bit banding in the dark gradients: ±1.5/255 of luma noise per
- * pixel and a 2 % film grain about 1.5 px across.
+ * pixel and a 2 % film grain about 1.5 px across. Made once as a tile of whole steps of noise, split into the steps
+ * that lighten and those that darken; drawing it adds the one and subtracts the other (as getImageData's per-pixel
+ * add did, clamped the same way), with no pixel read back. The tile is 510 px: a multiple of 3, so the 1.5 px grain
+ * (cells 2, 1, 2, 1 px wide) wraps seamlessly; each keepsake starts the tile at its own seeded offset.
  */
-function drawGrain(ctx: CanvasRenderingContext2D, W: number, H: number, seed: number) {
-  const img = ctx.getImageData(0, 0, W, H), d = img.data;
-  let s = seed >>> 0 || 1;
+const GRAIN_TILE = 510;
+let grainTiles: [HTMLCanvasElement, HTMLCanvasElement] | null = null;
+
+function makeGrainTiles(): [HTMLCanvasElement, HTMLCanvasElement] {
+  const N = GRAIN_TILE, gw = N / 1.5;
+  let s = 0x2f6b1d35;
   const rnd = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; };
-  // the coarse grain: a field at 1/1.5 resolution, read with nearest sampling
-  const gw = Math.ceil(W / 1.5) + 1, gh = Math.ceil(H / 1.5) + 1;
-  const grain = new Float32Array(gw * gh);
+  const grain = new Float32Array(gw * gw);
   for (let i = 0; i < grain.length; i++) grain[i] = (rnd() - 0.5) * 2 * 255 * 0.02;
-  for (let y = 0; y < H; y++) {
+  const [up, upCtx] = makeCanvas(N, N), [down, downCtx] = makeCanvas(N, N);
+  const u = upCtx.createImageData(N, N), d = downCtx.createImageData(N, N);
+  for (let y = 0; y < N; y++) {
     const row = Math.floor(y / 1.5) * gw;
-    for (let x = 0; x < W; x++) {
-      const n = (rnd() - 0.5) * 3 + grain[row + Math.floor(x / 1.5)];
-      const i = (y * W + x) * 4;
-      d[i] += n; d[i + 1] += n; d[i + 2] += n;
+    for (let x = 0; x < N; x++) {
+      const n = Math.round((rnd() - 0.5) * 3 + grain[row + Math.floor(x / 1.5)]), i = (y * N + x) * 4;
+      u.data[i] = u.data[i + 1] = u.data[i + 2] = Math.max(0, n);
+      d.data[i] = d.data[i + 1] = d.data[i + 2] = Math.max(0, -n);
+      u.data[i + 3] = d.data[i + 3] = 255;
     }
   }
-  ctx.putImageData(img, 0, 0);
+  upCtx.putImageData(u, 0, 0);
+  downCtx.putImageData(d, 0, 0);
+  return [up, down];
+}
+
+/** Lays the grain over an opaque canvas: lighten by the one tile, then darken by the other (invert, lighten, invert). */
+function drawGrain(ctx: CanvasRenderingContext2D, W: number, H: number, seed: number) {
+  const [up, down] = (grainTiles ??= makeGrainTiles());
+  const ox = seed % GRAIN_TILE, oy = Math.floor(seed / GRAIN_TILE) % GRAIN_TILE;
+  const tile = (c: HTMLCanvasElement) => {
+    const p = ctx.createPattern(c, 'repeat')!;
+    p.setTransform(new DOMMatrix([1, 0, 0, 1, -ox, -oy]));
+    return p;
+  };
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.imageSmoothingEnabled = false;
+  for (const [op, fill] of [['lighter', tile(up)], ['difference', '#fff'], ['lighter', tile(down)], ['difference', '#fff']] as const) {
+    ctx.globalCompositeOperation = op;
+    ctx.fillStyle = fill;
+    ctx.fillRect(0, 0, W, H);
+  }
+  ctx.restore();
 }
 
 // ─── Type ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1056,6 +1088,7 @@ async function renderAccumulatedShot(params: {
     }
   }
   outCtx.globalAlpha = 1;
+  release(sample, bucket);
   return out;
 }
 
@@ -1082,10 +1115,34 @@ async function renderTransparentSword(gl: THREE.WebGLRenderer, scene: THREE.Scen
   return out;
 }
 
-function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+/** JPEG (KEEPSAKE_MIME) at 0.92. It has no alpha: see flatten. */
+const KEEPSAKE_QUALITY = 0.92;
+/** The small copy shown in the dialog (thumbnails and the inspect view), sized there for the screen. */
+const PREVIEW_QUALITY = 0.9;
+
+function canvasToBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
   return new Promise((resolve, reject) => {
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Failed to encode PNG'))), 'image/png');
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Failed to encode the keepsake'))), KEEPSAKE_MIME, quality);
   });
+}
+
+/**
+ * Every keepsake is opaque by design; this keeps it so whatever is drawn: any pixel left see-through sits on the
+ * forge's near-black (the chamber's and the plaque's own), never on the encoder's black or white.
+ */
+function flatten(ctx: CanvasRenderingContext2D, W: number, H: number) {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'destination-over';
+  ctx.fillStyle = '#080605';
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
+/** Lets go of a canvas's pixels now (WebKit frees canvas memory only on GC). */
+function release(...canvases: HTMLCanvasElement[]) {
+  for (const c of canvases) { c.width = 0; c.height = 0; }
 }
 
 const FILE_SUFFIX: Record<KeepsakeId, string> = { study: 'close-study', wallpaper: 'wallpaper', card: 'armory-card' };
@@ -1135,7 +1192,9 @@ async function renderOne(index: number, id: KeepsakeId, opts: RenderOptions, bg:
     }
     ctx.drawImage(sword, cx, cy, cw, ch);
     ctx.restore();
+    release(sword);
     drawChamberInset(ctx, cx, cy, cw, ch, W);
+    flatten(ctx, W, H);
     drawGrain(ctx, W, H, seed);
   } else {
     const [backdrop, bCtx] = makeCanvas(W, H);
@@ -1145,20 +1204,27 @@ async function renderOne(index: number, id: KeepsakeId, opts: RenderOptions, bg:
       gl, scene, shot, W, H, backdropCanvas: backdrop, previewCanvas, signal: opts.signal, paceMs: opts.paceMs?.(id),
       onSample: (k) => report(k * 0.9),
     });
+    release(backdrop);
     const ctx = out.getContext('2d')!;
     drawKeepsakeFront(id, ctx, W, H, opts.config, opts.bladeName);
+    flatten(ctx, W, H);
     drawGrain(ctx, W, H, seed);
   }
   if (opts.signal?.aborted) throw abortError();
   pCtx.globalAlpha = 1;
+  pCtx.imageSmoothingEnabled = true;
+  pCtx.imageSmoothingQuality = 'high';
   pCtx.drawImage(out, 0, 0, previewCanvas.width, previewCanvas.height);
   report(1); // in the same task as the draw: the preview now carries the title and finish, which a caller may be overlaying
-  const blob = await canvasToBlob(out);
+  // The dialog shows the preview (the file, scaled to the screen), never the full-size file: a 4K image decoded for a
+  // thumbnail costs ~33 MB.
+  const [blob, preview] = await Promise.all([canvasToBlob(out, KEEPSAKE_QUALITY), canvasToBlob(previewCanvas, PREVIEW_QUALITY)]);
+  release(out);
   return {
     id,
     blob,
-    filename: `${slugify(fileTitle(opts.config, opts.bladeName))}-${FILE_SUFFIX[id]}.png`,
-    previewUrl: URL.createObjectURL(blob),
+    filename: `${slugify(fileTitle(opts.config, opts.bladeName))}-${FILE_SUFFIX[id]}.${KEEPSAKE_EXT}`,
+    previewUrl: URL.createObjectURL(preview),
     width: W,
     height: H,
   };
@@ -1225,7 +1291,7 @@ async function withForgeRenderer<T>(fn: () => Promise<T>): Promise<T> {
 /**
  * Renders the set: Close Study, Wallpaper, Armory Card, one after another, each in its own session on the live
  * renderer so the scene runs between them (the Claim flow flies the camera to the next shot in `beforeItem`).
- * Returns the three PNGs and one zip of them.
+ * Returns the three images, and the zip of them made on demand (on Download, not while forging).
  */
 export async function renderKeepsakeSet(opts: RenderOptions): Promise<RenderedSet> {
   await loadKeepsakeFonts(opts.bladeName);
@@ -1245,9 +1311,12 @@ export async function renderKeepsakeSet(opts: RenderOptions): Promise<RenderedSe
     for (const it of items) URL.revokeObjectURL(it.previewUrl);
     throw e;
   }
-  const entries: ZipEntry[] = [];
-  for (const it of items) entries.push({ name: it.filename, data: new Uint8Array(await it.blob.arrayBuffer()) });
-  return { items, zip: buildZip(entries), zipName: `${slugify(fileTitle(opts.config, opts.bladeName))}-keepsakes.zip` };
+  // Made fresh on each Download and let go after it: it holds every image a second time.
+  const zip = async () => {
+    const entries: ZipEntry[] = await Promise.all(items.map(async (it) => ({ name: it.filename, data: new Uint8Array(await it.blob.arrayBuffer()) })));
+    return buildZip(entries);
+  };
+  return { items, zip, zipName: `${slugify(fileTitle(opts.config, opts.bladeName))}-keepsakes.zip` };
 }
 
 /** Embers: forge fire rising behind Claim's set (one canvas, capped, still under reduced motion). */

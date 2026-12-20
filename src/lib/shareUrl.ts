@@ -1,12 +1,22 @@
 import { SWORD_TYPES } from '../presets/swordTypes';
+import { BLADE_PROFILES, FORMS } from '../presets/catalogue';
+import {
+  FITTINGS, GRIP_SHAPES, GRIP_SHAPE_OFFERED, GRIPS, INLAYS, MESSER_CAPS, POMMELS, RICASSO_CHOICES, SECTION_CHOICES, STEELS, TERMINALS,
+} from '../presets/forge';
+import { GUARDS_BY_TYPE } from '../presets/guardShapes';
+import { offersPatternWelded } from '../presets/finishCharacter';
+import { HILT_OPTIONS } from './hilt';
 import { applyForm, formsOf } from './forms';
 import type { ArchetypeKey, SwordConfig } from '../store/configStore';
 
 // Stateless sword sharing: the sword is 100% parametric, so its full diff against its archetype's
 // default (plus its optional custom blade name) fits inside the URL hash (#s=...) with no backend.
+// A link is outside input: every value it carries is checked against what the forge can make (SCHEMA, below).
 
 const HASH_PREFIX = 's=';
 const MAX_NAME_LEN = 40;
+
+type Group = 'blade' | 'guard' | 'grip' | 'pommel' | 'finish';
 
 type SharedPayload = {
   v: 1;
@@ -53,12 +63,112 @@ function diffGroup<T extends Record<string, unknown>>(cur: T, base: T): Partial<
   return any ? (out as Partial<T>) : undefined;
 }
 
-function mergeGroup<T extends Record<string, unknown>>(base: T, patch?: Partial<T>): T {
-  if (!patch || typeof patch !== 'object') return base;
-  const next: Record<string, unknown> = { ...base };
-  for (const [k, v] of Object.entries(patch)) {
-    if (v === null) delete next[k];
-    else next[k] = v;
+// ─── What a link may set ──────────────────────────────────────────────────────────────────────────────────────
+// Each field's check returns the value to keep, or undefined when the link's value is not one the forge offers on
+// this type (the field then keeps the type's default). Ids come from the presets; numbers the forge only takes from
+// its catalogue are clamped to the catalogue's range, so a hand-edited link always builds a finite, renderable sword.
+
+type Check = (v: unknown, a: ArchetypeKey) => unknown;
+type Field = { check: Check; required?: boolean };
+
+const uniq = <T,>(xs: (T | undefined)[]) => [...new Set(xs.filter((x): x is T => x !== undefined))];
+const profiles = (a: ArchetypeKey) => BLADE_PROFILES[a] ?? [];
+const forms = (a: ArchetypeKey) => FORMS[a] ?? [];
+const oneOf = (ids: (a: ArchetypeKey) => readonly unknown[]): Check => (v, a) => (ids(a).includes(v) ? v : undefined);
+const flag = (offered: (a: ArchetypeKey) => boolean): Check => (v, a) => (typeof v === 'boolean' && offered(a) ? v : undefined);
+const range = (xs: number[]): [number, number] => [Math.min(...xs), Math.max(...xs)];
+const clampTo = ([lo, hi]: [number, number]) => (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : undefined);
+
+const GUARD_CM = range(Object.values(FORMS).flat().flatMap((f) => (f.guardCm === undefined ? [] : [f.guardCm])));
+const GRIP_CM = range([...Object.values(FORMS).flat().flatMap((f) => (f.gripCm === undefined ? [] : [f.gripCm])), ...Object.values(SWORD_TYPES).map((t) => t.gripCm)]);
+const GUARD_MM = range(Object.values(FORMS).flat().flatMap((f) => (f.guardMm ? [...f.guardMm.high, ...f.guardMm.deep, ...(f.guardMm.point === undefined ? [] : [f.guardMm.point])] : [])));
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const mmNum = clampTo(GUARD_MM);
+const mmPair = (v: unknown) => {
+  if (!Array.isArray(v) || v.length !== 2) return undefined;
+  const p = v.map(mmNum);
+  return p.every((x) => x !== undefined) ? (p as [number, number]) : undefined;
+};
+
+/** A blade shape is a profile's own: it must be one of this type's profiles' shapes (the copy kept is the profile's). */
+const bladeShape: Check = (v, a) => {
+  if (!isRecord(v)) return undefined;
+  const same = (s: Record<string, unknown>) => Object.keys(s).length === Object.keys(v).length && Object.keys(s).every((k) => Object.hasOwn(v, k) && v[k] === s[k]);
+  const hit = profiles(a).find((p) => p.shape && same(p.shape))?.shape;
+  return hit ? { ...hit } : undefined;
+};
+
+/** A measured cross section: [centre, ends] in mm for its height and depth, an optional point and holdsGrip. */
+const guardMm: Check = (v) => {
+  if (!isRecord(v)) return undefined;
+  const high = mmPair(v.high), deep = mmPair(v.deep);
+  if (!high || !deep) return undefined;
+  const out: Record<string, unknown> = { high, deep };
+  if (v.point !== undefined) { const p = mmNum(v.point); if (p === undefined) return undefined; out.point = p; }
+  if (v.holdsGrip !== undefined) { if (typeof v.holdsGrip !== 'boolean') return undefined; out.holdsGrip = v.holdsGrip; }
+  return out;
+};
+
+const SCHEMA: Record<Group, Record<string, Field>> = {
+  blade: {
+    length: { required: true, check: oneOf((a) => uniq([SWORD_TYPES[a].defaults.blade.length, ...profiles(a).map((p) => p.length)])) },
+    width: { required: true, check: oneOf((a) => uniq([SWORD_TYPES[a].defaults.blade.width, ...profiles(a).map((p) => p.width)])) },
+    fuller: { required: true, check: oneOf((a) => uniq([SWORD_TYPES[a].defaults.blade.fuller, ...profiles(a).map((p) => p.fuller)])) },
+    profile: { check: oneOf((a) => profiles(a).map((p) => p.id)) },
+    shape: { check: bladeShape },
+    // Offered only on the types whose sections changed with the period (with each profile's own, as the UI does).
+    section: { check: oneOf((a) => (SECTION_CHOICES[a] ? uniq([...SECTION_CHOICES[a]!, SWORD_TYPES[a].section, ...profiles(a).map((p) => p.section)]) : [])) },
+    ricasso: { check: oneOf((a) => (a === 'greatsword' ? RICASSO_CHOICES.map((r) => r.id) : [])) },
+    flame: { check: flag((a) => a === 'greatsword') },
+  },
+  guard: {
+    style: { required: true, check: oneOf((a) => GUARDS_BY_TYPE[a]) },
+    engraved: { check: flag(() => true) },
+    terminal: { check: oneOf((a) => (HILT_OPTIONS[a].terminals ? TERMINALS.map((t) => t.id) : uniq(forms(a).map((f) => f.terminal)))) },
+    ecusson: { check: flag((a) => HILT_OPTIONS[a].ecusson || forms(a).some((f) => f.ecusson !== undefined)) },
+    rings: { check: oneOf((a) => (HILT_OPTIONS[a].rings ? [1, 2] : uniq(forms(a).map((f) => f.rings)))) },
+    wire: { check: oneOf((a) => (a === 'vikingSword' ? INLAYS.flatMap((w) => (w.id === 'none' ? [] : [w.id])) : uniq(forms(a).map((f) => f.wire)))) },
+    cm: { check: clampTo(GUARD_CM) },
+    mm: { check: guardMm },
+  },
+  grip: {
+    length: { required: true, check: oneOf(() => ['short', 'long']) },
+    shape: { check: oneOf((a) => (GRIP_SHAPE_OFFERED.includes(a) ? GRIP_SHAPES.map((g) => g.id) : [])) },
+    hilt: { check: oneOf((a) => (a === 'falchion' ? ['messer'] : [])) },
+    cap: { check: oneOf((a) => (a === 'falchion' ? MESSER_CAPS.map((m) => m.id) : [])) },
+    cm: { check: clampTo(GRIP_CM) },
+  },
+  pommel: {
+    style: { required: true, check: oneOf(() => POMMELS.map((p) => p.id)) },
+    engraved: { check: flag(() => true) },
+    enamel: { check: oneOf(() => ['azure', 'gules']) },
+  },
+  finish: {
+    age: { required: true, check: clampTo([0, 1]) },
+    steelFinish: { required: true, check: oneOf((a) => uniq([...STEELS.filter((s) => s.id !== 'patternWelded' || offersPatternWelded(a)).map((s) => s.id), ...forms(a).map((f) => f.steel)])) },
+    hardwareTone: { required: true, check: oneOf(() => FITTINGS.map((f) => f.id)) },
+    gripMaterial: { required: true, check: oneOf(() => GRIPS.map((g) => g.id)) },
+    gripColor: { required: true, check: (v) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined) },
+  },
+};
+
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/** The base group with the link's valid changes on it: unknown keys are dropped, a bad value keeps the base's. */
+function mergeGroup<T extends object>(group: Group, archetype: ArchetypeKey, base: T, patch: unknown): T {
+  if (!isRecord(patch)) return base;
+  const fields = SCHEMA[group];
+  const next = { ...base } as Record<string, unknown>;
+  for (const k of Object.keys(patch)) {
+    if (UNSAFE_KEYS.has(k) || !Object.hasOwn(fields, k)) continue;
+    const v = patch[k], field = fields[k];
+    if (v === null) {
+      if (!field.required) delete next[k];
+      continue;
+    }
+    const ok = field.check(v, archetype);
+    if (ok !== undefined) next[k] = ok;
   }
   return next as T;
 }
@@ -74,8 +184,8 @@ export function sanitizeBladeName(name: string): string {
   return name.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME_LEN);
 }
 
-/** Encodes a sword config and optional custom name into a shareable URL on the current origin/path. */
-export function encodeSwordUrl(config: SwordConfig, bladeName = ''): string {
+/** The hash (without '#') that carries a sword config and its optional custom name. */
+export function encodeSwordHash(config: SwordConfig, bladeName = ''): string {
   const base = baseFor(config.archetype, config.form);
   const payload: SharedPayload = { v: 1, a: config.archetype };
   if (config.form && config.form !== formsOf(base)[0]?.id) payload.f = config.form;
@@ -91,39 +201,64 @@ export function encodeSwordUrl(config: SwordConfig, bladeName = ''): string {
   if (r) payload.r = r;
   if (p) payload.p = p;
   if (x) payload.x = x;
+  return `${HASH_PREFIX}${toBase64Url(JSON.stringify(payload))}`;
+}
 
-  const encoded = toBase64Url(JSON.stringify(payload));
+/** Encodes a sword config and optional custom name into a shareable URL on the current origin/path. */
+export function encodeSwordUrl(config: SwordConfig, bladeName = ''): string {
   const url = new URL(window.location.href);
-  url.hash = `${HASH_PREFIX}${encoded}`;
+  url.hash = encodeSwordHash(config, bladeName);
   return url.toString();
 }
 
-/** Reads a shared sword from the current URL hash, returning null if none or invalid. */
-export function decodeSwordFromUrl(): { config: SwordConfig; bladeName: string } | null {
-  if (typeof window === 'undefined') return null;
-  const hash = window.location.hash.replace(/^#/, '');
+/** Reads a shared sword from a URL hash ('#s=…' or 's=…'), returning null if none or invalid. */
+export function decodeSwordHash(hashIn: string): { config: SwordConfig; bladeName: string } | null {
+  const hash = hashIn.replace(/^#/, '');
   if (!hash.startsWith(HASH_PREFIX)) return null;
   const raw = fromBase64Url(hash.slice(HASH_PREFIX.length));
   if (!raw) return null;
   try {
-    const data = JSON.parse(raw) as Partial<SharedPayload>;
-    if (!data || typeof data.a !== 'string' || !Object.hasOwn(SWORD_TYPES, data.a)) return null;
+    const data: unknown = JSON.parse(raw);
+    if (!isRecord(data) || typeof data.a !== 'string' || !Object.hasOwn(SWORD_TYPES, data.a)) return null;
     const arch = data.a as ArchetypeKey;
     const base = baseFor(arch, typeof data.f === 'string' ? data.f : undefined);
     const config: SwordConfig = {
       ...base,
-      blade: mergeGroup(base.blade, data.b),
-      guard: mergeGroup(base.guard, data.g),
-      grip: mergeGroup(base.grip, data.r),
-      pommel: mergeGroup(base.pommel, data.p),
-      finish: mergeGroup(base.finish, data.x),
+      blade: mergeGroup('blade', arch, base.blade, data.b),
+      guard: mergeGroup('guard', arch, base.guard, data.g),
+      grip: mergeGroup('grip', arch, base.grip, data.r),
+      pommel: mergeGroup('pommel', arch, base.pommel, data.p),
+      finish: mergeGroup('finish', arch, base.finish, data.x),
     };
-    // Clamp numeric age in case the link was hand-edited.
-    if (typeof config.finish.age !== 'number' || Number.isNaN(config.finish.age)) config.finish.age = base.finish.age;
-    config.finish.age = Math.max(0, Math.min(1, config.finish.age));
     const bladeName = typeof data.n === 'string' ? sanitizeBladeName(data.n) : '';
     return { config, bladeName };
   } catch {
     return null;
   }
+}
+
+/** Reads a shared sword from the current URL hash, returning null if none or invalid. */
+export function decodeSwordFromUrl(): { config: SwordConfig; bladeName: string } | null {
+  if (typeof window === 'undefined') return null;
+  return decodeSwordHash(window.location.hash);
+}
+
+// Self-check (dev only): every Form of every type, and a sword changed away from it, comes back from its link as it
+// went in; a hostile link falls back field by field to the type's default.
+if (import.meta.env.DEV) {
+  const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (isRecord(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
+  for (const a of Object.keys(SWORD_TYPES) as ArchetypeKey[]) {
+    for (const form of FORMS[a] ?? []) {
+      const c = applyForm({ archetype: a, ...SWORD_TYPES[a].defaults }, form);
+      const alt: SwordConfig = { ...c, guard: { ...c.guard, style: GUARDS_BY_TYPE[a].at(-1)!, mm: undefined, engraved: true }, finish: { ...c.finish, age: 0.5, gripColor: '#6b1e19' } };
+      for (const cfg of [c, alt]) {
+        const back = decodeSwordHash(encodeSwordHash(cfg, 'Rùnstafr'));
+        if (canon(back?.config) !== canon(cfg) || back?.bladeName !== 'Rùnstafr') console.error(`[shareUrl] ${a}/${form.id}: the link does not round-trip`, cfg, back);
+      }
+    }
+  }
+  const hostile = toBase64Url('{"v":1,"a":"armingSword","g":{"cm":1e9,"style":"nope","mm":{},"__proto__":{"x":1}},"x":{"gripColor":1,"age":1e999},"b":{"length":"huge"}}');
+  const got = decodeSwordHash(`s=${hostile}`)?.config, def = baseFor('armingSword');
+  if (!got || got.guard.cm !== GUARD_CM[1] || got.guard.style !== def.guard.style || got.guard.mm !== def.guard.mm || got.finish.gripColor !== def.finish.gripColor
+    || got.finish.age !== def.finish.age || got.blade.length !== def.blade.length || Object.hasOwn(got.guard, 'x')) console.error('[shareUrl] a hostile link was not contained', got);
 }

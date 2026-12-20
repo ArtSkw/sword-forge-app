@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type ComponentType, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react';
 import { ArrowLeft01Icon, ArrowReloadHorizontalIcon, ArrowRight01Icon, Download01Icon, InformationCircleIcon, MoreHorizontalIcon, ScrollTextIcon, VolumeHighIcon, VolumeMute02Icon } from '@hugeicons/core-free-icons';
 import './forge.css';
@@ -11,9 +11,25 @@ import { audioState, playCling, playStrike, type StrikeVoice } from '../../lib/a
 import { sanitizeBladeName } from '../../lib/shareUrl';
 import { useStationChoices, type Choice, type StationChoices } from './choices';
 import { HistoricalScroll } from './HistoricalScroll';
-import { ClaimModal } from './ClaimModal';
-import { preloadClaim } from '../../lib/keepsakeMeta';
+import { loadClaimDialog, preloadClaim } from '../../lib/keepsakeMeta';
 import { AgeSlider } from './AgeSlider';
+
+// Claim ("Keep this sword") loads on demand: preloadClaim fetches it as the pointer or the focus reaches its button,
+// or the More menu opens, so it is here by the click. openClaim opens it once its code is here (at once after a
+// preload), so the dialog mounts in the same render as `claiming`, with no Suspense fallback. If the person moved on
+// while the code loaded (a station or the reading opened), Claim stays shut; if it cannot load, the next click retries.
+let ClaimModal: ComponentType | null = null;
+const openClaim = (then?: () => void) => {
+  const before = useConfigStore.getState();
+  const from = [before.station, before.reading];
+  loadClaimDialog().then((m) => {
+    ClaimModal = m.ClaimModal;
+    const now = useConfigStore.getState();
+    if (now.station !== from[0] || now.reading !== from[1]) return;
+    now.setClaiming(true);
+    then?.();
+  }, () => undefined);
+};
 
 const ageName = (age: number) => { const l = ageLabel(age); return l.between ? `${l.between[0]} → ${l.between[1]}` : l.stop.name; };
 const BASE = import.meta.env.BASE_URL;
@@ -378,7 +394,6 @@ function MoreMenu({ muted }: { muted: boolean }) {
   const config = useConfigStore((s) => s.config);
   const bladeName = useConfigStore((s) => s.bladeName);
   const resetSword = useConfigStore((s) => s.resetSword);
-  const setClaiming = useConfigStore((s) => s.setClaiming);
   const atDefault = useMemo(() => !bladeName && JSON.stringify(config) === JSON.stringify(typeConfig(config.archetype)), [config, bladeName]);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null), btn = useRef<HTMLButtonElement>(null);
@@ -396,7 +411,7 @@ function MoreMenu({ muted }: { muted: boolean }) {
       <div id="forge-more" className="more-list glass pane" data-open={open} inert={!open}>
         <button aria-disabled={atDefault} onClick={act(() => { if (!atDefault) { resetSword(); forgeSound(); } })}>{ICONS.reset}<span>Back to default</span></button>
         <button onClick={act(() => audioState.toggle())}>{muted ? ICONS.muted : ICONS.sound}<span>{muted ? 'Sound off' : 'Sound on'}</span></button>
-        <button onClick={act(() => setClaiming(true))}>{ICONS.claim}<span>Keep this sword</span></button>
+        <button onClick={() => openClaim(() => setOpen(false))}>{ICONS.claim}<span>Keep this sword</span></button>
       </div>
     </div>
   );
@@ -438,7 +453,6 @@ export function ForgeUI() {
   const claiming = useConfigStore((s) => s.claiming);
   const setStation = useConfigStore((s) => s.setStation);
   const setReading = useConfigStore((s) => s.setReading);
-  const setClaiming = useConfigStore((s) => s.setClaiming);
   const setArchetype = useConfigStore((s) => s.setArchetype);
   // The last station stays rendered while the edit panels fade out after Done.
   const [last, setLast] = useState<StationId | null>(station);
@@ -553,7 +567,7 @@ export function ForgeUI() {
         <div className="corner-r fade hide-focus hide-reading hide-claiming" inert={overviewOff}>
           <span className="wide-only"><ResetButton /></span>
           <button className="btn icon wide-only" aria-label={muted ? 'Unmute' : 'Mute'} data-tip={muted ? 'Sound off' : 'Sound on'} data-tip-body="Forge ambience, music and the clang of the anvil" onClick={() => audioState.toggle()}>{muted ? ICONS.muted : ICONS.sound}</button>
-          <button className="btn primary wide-only" aria-label="Keep this sword" data-claim-return data-tip="Keep this sword" data-tip-body="Three keepsakes of this sword: a close study, a wallpaper and its Armory Card" onPointerEnter={preloadClaim} onFocus={preloadClaim} onClick={() => setClaiming(true)}>{ICONS.claim}<span>Keep this sword</span></button>
+          <button className="btn primary wide-only" aria-label="Keep this sword" data-claim-return data-tip="Keep this sword" data-tip-body="Three keepsakes of this sword: a close study, a wallpaper and its Armory Card" onPointerEnter={preloadClaim} onFocus={preloadClaim} onClick={() => openClaim()}>{ICONS.claim}<span>Keep this sword</span></button>
           <MoreMenu muted={muted} />
         </div>
         <div className="corner-r focus-only" inert={!station}>
@@ -561,7 +575,7 @@ export function ForgeUI() {
           <button className="btn primary" onClick={() => open(null)} data-tip="Done" data-tip-body="Back to the whole sword (Esc)">Done</button>
         </div>
         <HistoricalScroll />
-        <ClaimModal />
+        {claiming && ClaimModal && <ClaimModal />}
         <Tooltip mode={mode} />
       </div>
     </div>

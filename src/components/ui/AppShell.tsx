@@ -1,4 +1,5 @@
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
+import { useConfigStore } from '../../store/configStore';
 import { tokens } from '../../styles/tokens';
 import { ViewportFrame } from './ViewportFrame';
 import { NoiseOverlay } from './NoiseOverlay';
@@ -109,6 +110,14 @@ function EntryScreen({ exiting, onEnter }: { exiting: boolean; onEnter: () => vo
 // overhang on the right and left a dark band down that edge. Its own component, so a resize re-renders only it.
 function Plate() {
   const { width, height } = useViewportSize();
+  // Under Claim's finished set (opaque) the video pauses, and plays on as the set closes (the same task as the scene).
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => useConfigStore.subscribe((s, prev) => {
+    const v = videoRef.current;
+    if (!v || s.covered === prev.covered) return;
+    if (s.covered) v.pause();
+    else void v.play().catch(() => undefined);
+  }), []);
   const style: CSSProperties = {
     position: 'fixed', inset: '-16px', width: 'calc(100% + 32px)', height: 'calc(100% + 32px)', maxWidth: 'none',
     objectFit: 'cover', objectPosition: `calc(50% + ${plateShift(width, height).toFixed(1)}px) 50%`,
@@ -118,7 +127,7 @@ function Plate() {
     <img src={`${import.meta.env.BASE_URL}background.webp`} alt="" aria-hidden="true" style={style} />
   ) : (
     // The 3D forge light follows the fire in this video (lib/forgeFire.ts).
-    <video ref={setFireVideo} autoPlay muted loop playsInline style={style}>
+    <video ref={(el) => { videoRef.current = el; setFireVideo(el); }} autoPlay muted loop playsInline style={style}>
       <source src={`${import.meta.env.BASE_URL}background.mp4`} type="video/mp4" />
     </video>
   );

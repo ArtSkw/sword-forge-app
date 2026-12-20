@@ -99,6 +99,9 @@ interface ConfigStore {
   // True while the 4K keepsake renderer temporarily takes over the WebGL canvas.
   exporting: boolean;
   setExporting: (on: boolean) => void;
+  // True while Claim's finished set covers the whole screen: the scene stops rendering and the background video pauses.
+  covered: boolean;
+  setCovered: (on: boolean) => void;
   // Phones: the edit sheet's height in px, so the camera frames the sword in the space above it.
   sheetPx: number;
   setSheetPx: (px: number) => void;
@@ -139,6 +142,8 @@ export const useConfigStore = create<ConfigStore>((set) => ({
   setClaiming: (on) => set({ claiming: on, station: null, reading: false }),
   exporting: false,
   setExporting: (on) => set({ exporting: on }),
+  covered: false,
+  setCovered: (on) => set({ covered: on }),
   sheetPx: 200,
   setSheetPx: (px) => set({ sheetPx: px }),
 }));

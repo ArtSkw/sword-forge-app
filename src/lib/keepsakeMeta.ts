@@ -65,6 +65,10 @@ export const KEEPSAKES: KeepsakeMeta[] = [
   meta('card', 'Armory Card', 'Its measure, and Gustav’s word', ['Setting the plate…']),
 ];
 
+/** The keepsakes' file format: JPEG at 0.92, no alpha. */
+export const KEEPSAKE_MIME = 'image/jpeg';
+export const KEEPSAKE_EXT = 'jpg';
+
 /** "4K" only where it is true: low-tier devices make the set at 2560 px. */
 export const RESOLUTION_LABEL = LOW_TIER ? '2.5K' : '4K';
 
@@ -80,8 +84,10 @@ export type RenderProgress = {
 
 export type RenderedKeepsake = {
   id: KeepsakeId;
+  /** The file (JPEG) */
   blob: Blob;
   filename: string;
+  /** A small copy of the file for the dialog (sized by RenderOptions.previewPx), not the file itself */
   previewUrl: string;
   width: number;
   height: number;
@@ -104,11 +110,22 @@ export type RenderOptions = {
 
 export type RenderedSet = {
   items: RenderedKeepsake[];
-  zip: Blob;
+  /** The zip of the three images, built when it is asked for (on Download), not while forging */
+  zip: () => Promise<Blob>;
   zipName: string;
 };
 
-/** The renderer's code and the title plate's type, fetched ahead (as the pointer or the focus reaches "Keep this sword"), so Claim opens at once. */
+let dialogChunk: Promise<typeof import('../components/forge/ClaimModal')> | null = null;
+/** The Claim dialog's code: one fetch, shared by the preload, the lazy component and the buttons that open it. */
+export function loadClaimDialog() {
+  return (dialogChunk ??= import('../components/forge/ClaimModal').catch((e) => { dialogChunk = null; throw e; }));
+}
+
+/**
+ * The dialog's and the renderer's code, the title plate's type and the forge's backdrop, fetched ahead (as the pointer
+ * or the focus reaches "Keep this sword", or the More menu opens), so Claim opens at once.
+ */
 export function preloadClaim() {
-  void import('./keepsakeRenderer').then((m) => m.loadPlateFonts()).catch(() => undefined);
+  void loadClaimDialog().catch(() => undefined);
+  void import('./keepsakeRenderer').then((m) => Promise.all([m.loadPlateFonts(), m.loadForgeBg()])).catch(() => undefined);
 }
