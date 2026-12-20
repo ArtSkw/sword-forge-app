@@ -6,7 +6,7 @@ import { useConfigStore, type SwordConfig } from '../../store/configStore';
 import { useViewportSize } from '../../hooks/useViewportSize';
 import { encodeSwordUrl } from '../../lib/shareUrl';
 import { playCling } from '../../lib/audio';
-import { claimCamera, type ScreenRect } from '../../lib/claimCamera';
+import { claimCamera, CLAIM_CUT, type ScreenRect } from '../../lib/claimCamera';
 import { currentForm } from '../../lib/forms';
 import { SWORD_TYPES } from '../../presets/swordTypes';
 import { getKeepsakeScene, setLiveKeepsakeMood } from '../../lib/keepsakeSource';
@@ -15,7 +15,6 @@ import {
   PHONE_KEEPSAKES,
   RESOLUTION_LABEL,
   eraWindow,
-  triggerDownload,
   type KeepsakeId,
   type KeepsakeMeta,
   type RenderProgress,
@@ -38,6 +37,8 @@ const META = Object.fromEntries(KEEPSAKES.map((k) => [k.id, k])) as Record<Keeps
 const SHORT: Record<KeepsakeId, string> = { study: 'Study', wallpaper: 'Wallpaper', card: 'Card' };
 /** The widest a landscape title may run, as a share of the frame (keepsakeRenderer's TITLE_HARD_MAX; kept here so the dialog needs no three) */
 const TITLE_HARD_MAX = 0.225;
+/** The widest the name runs while it is edited at a readable size (a landscape frame): the Close Study's hilt can still step clear of it */
+const EDIT_MAX = 0.4;
 /** Minimum travel of each keepsake's span of the bar (ms): the bar and the reveal wait for it. */
 const DUR: Record<KeepsakeId, number> = { study: 2800, wallpaper: 2500, card: 2200 };
 const FLIGHT_MS = 900;
@@ -135,31 +136,6 @@ function layout(W: number, H: number): Geo {
   };
 }
 
-/** The finished set. Row (desktop): wings low, the card high, on one ledge. Altar (phone): wallpaper and card above, the study below. */
-function arrangeSet(b: Rect, P: boolean): Record<KeepsakeId, Rect> & { ledge: number[] } {
-  const ar = (k: KeepsakeId) => META[k].aspect;
-  if (!P) {
-    const hC = b.h, hF = hC * 0.6, wS = hF * ar('study'), wC = hC * ar('card'), wW = hF * ar('wallpaper'), gap = b.w > 900 ? 64 : 18;
-    const f = Math.min(1, b.w / (wS + wC + wW + 2 * gap)), bot = b.y + b.h;
-    let x = b.x + (b.w - (wS + wC + wW + 2 * gap) * f) / 2;
-    const study = { x, y: bot - hF * f, w: wS * f, h: hF * f }; x += (wS + gap) * f;
-    const card = { x, y: bot - hC * f, w: wC * f, h: hC * f }; x += (wC + gap) * f;
-    const wallpaper = { x, y: bot - hF * f, w: wW * f, h: hF * f };
-    return { study, card, wallpaper, ledge: [bot] };
-  }
-  const g = 12;
-  let hT = (b.w - g) / (ar('wallpaper') + ar('card')), hS = b.w / ar('study');
-  const f = Math.min(1, b.h / (hT + g + hS)), w = b.w * f, x = b.x + (b.w - w) / 2;
-  hT *= f; hS *= f;
-  const y = b.y + (b.h - (hT + g * f + hS));
-  return {
-    wallpaper: { x, y, w: hT * ar('wallpaper'), h: hT },
-    card: { x: x + hT * ar('wallpaper') + g * f, y, w: hT * ar('card'), h: hT },
-    study: { x, y: y + hT + g * f, w, h: hS },
-    ledge: [y + hT, y + hT + g * f + hS],
-  };
-}
-
 function slotRects(G: Geo): Record<KeepsakeId, Rect> {
   const h = G.strip.h, gap = 10, ws = ORDER.map((k) => h * META[k].aspect);
   let x = (G.W - ws.reduce((a, b) => a + b, 0) - gap * (ORDER.length - 1)) / 2;
@@ -175,90 +151,17 @@ function shotRect(k: KeepsakeId, r: Rect): Rect {
   return { x: r.x + x, y: r.y + y, w, h };
 }
 
-// ─── Embers: forge fire rising behind the set (one canvas, capped, still under reduced motion) ──────────────
+// ─── Embers: forge fire rising behind the set (the renderer's makeEmbers, here once it has loaded) ──────────
 
-function makeEmbers(c: HTMLCanvasElement, W: number, H: number, N: number, still: boolean, hearth: HTMLElement | null) {
-  const x = c.getContext('2d')!, dpr = DPR;
-  c.width = Math.round(W * dpr);
-  c.height = Math.round(H * dpr);
-  let sd = 0x9e3779b9;
-  const rnd = () => { sd |= 0; sd = (sd + 0x6d2b79f5) | 0; let t = Math.imul(sd ^ (sd >>> 15), 1 | sd); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const sprite = (soft: boolean) => {
-    const s = document.createElement('canvas');
-    s.width = s.height = 64;
-    const g = s.getContext('2d')!, gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    if (soft) { gr.addColorStop(0, 'rgba(255,170,90,.9)'); gr.addColorStop(0.6, 'rgba(255,140,60,.7)'); gr.addColorStop(1, 'rgba(255,120,40,0)'); }
-    else { gr.addColorStop(0, 'rgba(255,240,200,1)'); gr.addColorStop(0.18, 'rgba(255,190,110,.95)'); gr.addColorStop(0.45, 'rgba(240,110,40,.35)'); gr.addColorStop(1, 'rgba(200,60,10,0)'); }
-    g.fillStyle = gr;
-    g.fillRect(0, 0, 64, 64);
-    return s;
-  };
-  const SHARP = sprite(false), SOFT = sprite(true);
-  type P = { layer: number; r: number; vy: number; a: number; x: number; y: number; ph: number; fl: number; sw: number; dr: number };
-  // Far 55 %, mid 37 %, near (soft bokeh) 8 %.
-  const mk = (p: P, fresh: boolean) => {
-    const u = rnd();
-    p.layer = u < 0.55 ? 0 : u < 0.92 ? 1 : 2;
-    p.r = [1.2 + rnd() * 1.2, 2 + rnd() * 2, 9 + rnd() * 12][p.layer];
-    p.vy = [8 + rnd() * 8, 15 + rnd() * 16, 26 + rnd() * 18][p.layer];
-    p.a = [0.22 + rnd() * 0.3, 0.5 + rnd() * 0.4, 0.05 + rnd() * 0.06][p.layer];
-    p.x = (0.5 + (rnd() - 0.5) * (0.5 + rnd() * 0.6)) * W;
-    p.y = fresh ? H * (0.25 + rnd() * 0.8) : H + 10 + rnd() * 60;
-    p.ph = rnd() * 6.283; p.fl = 2.5 + rnd() * 6; p.sw = 6 + rnd() * 16; p.dr = (rnd() - 0.4) * 5;
-    return p;
-  };
-  const ps = Array.from({ length: N }, () => mk({} as P, true));
-  let level = 0, target = 0, raf = 0, last = 0;
-  const draw = (t: number, dt: number) => {
-    x.setTransform(dpr, 0, 0, dpr, 0, 0);
-    x.clearRect(0, 0, W, H);
-    x.globalCompositeOperation = 'lighter';
-    for (const p of ps) {
-      p.y -= p.vy * dt;
-      p.x += (Math.sin(t * 0.5 + p.ph) * p.sw * 0.35 + p.dr) * dt;
-      if (p.y < H * 0.12) mk(p, false);
-      // Born at the base, spent as it climbs.
-      const life = Math.min(1, (H - p.y) / 90 + 0.2) * Math.pow(Math.max(0, (p.y - H * 0.12) / (H * 0.88)), 0.7);
-      const a = p.a * life * (0.72 + 0.28 * Math.sin(t * p.fl + p.ph * 7)) * level;
-      if (a < 0.004) continue;
-      x.globalAlpha = a;
-      const d = p.r * (p.layer === 2 ? 2 : 2.6);
-      x.drawImage(p.layer === 2 ? SOFT : SHARP, p.x - d, p.y - d, d * 2, d * 2);
-    }
-  };
-  const loop = (now: number) => {
-    const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
-    last = now;
-    level += (target - level) * Math.min(1, dt * 1.6);
-    draw(now / 1000, dt);
-    raf = level < 0.01 && target === 0 ? 0 : requestAnimationFrame(loop);
-    if (!raf) x.clearRect(0, 0, W, H);
-  };
-  const onVis = () => {
-    if (document.hidden) { cancelAnimationFrame(raf); raf = 0; }
-    else if (target > 0 && !still && !raf) { last = performance.now(); raf = requestAnimationFrame(loop); }
-  };
-  document.addEventListener('visibilitychange', onVis);
-  return {
-    set(v: number) {
-      target = v;
-      if (hearth) hearth.style.opacity = String(v);
-      if (still) { level = v; draw(3.1, 0); return; }
-      if (!raf && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(loop); }
-    },
-    stop() { cancelAnimationFrame(raf); raf = 0; document.removeEventListener('visibilitychange', onVis); },
-  };
-}
-
-function useEmbers(canvas: RefObject<HTMLCanvasElement | null>, hearth: RefObject<HTMLElement | null>, level: number, W: number, H: number, P: boolean, still: boolean) {
-  const engine = useRef<ReturnType<typeof makeEmbers> | null>(null);
+function useEmbers(make: Renderer['makeEmbers'] | undefined, canvas: RefObject<HTMLCanvasElement | null>, hearth: RefObject<HTMLElement | null>, level: number, W: number, H: number, P: boolean, still: boolean) {
+  const engine = useRef<ReturnType<Renderer['makeEmbers']> | null>(null);
   useEffect(() => {
-    if (!canvas.current) return;
-    const e = makeEmbers(canvas.current, W, H, P ? 36 : 64, still, hearth.current);
+    if (!canvas.current || !make) return;
+    const e = make(canvas.current, W, H, P ? 36 : 64, still, hearth.current, DPR);
     engine.current = e;
     return () => { e.stop(); engine.current = null; };
-  }, [canvas, hearth, W, H, P, still]);
-  useEffect(() => { engine.current?.set(level); }, [level, W, H, P, still]);
+  }, [make, canvas, hearth, W, H, P, still]);
+  useEffect(() => { engine.current?.set(level); }, [make, level, W, H, P, still]);
 }
 
 // ─── The plate on a keepsake: the name, typeset where the renderer will set it, and editable there ─────────
@@ -309,6 +212,20 @@ function Plate({ k, b, name, sub, editable, exact, onName, onEnter, onEdit }: {
   const hardMax = b.w * TITLE_HARD_MAX, capped = !portrait && (wide * titlePx) / basePx > hardMax;
   if (capped) titlePx = (basePx * hardMax) / wide;
   const two = lines.length === 2;
+  // The field shows the name as the file breaks it: the space at the break stands as a line break (one character for
+  // one, so the caret keeps its place) and goes back to a space in the name itself.
+  let shown = name;
+  if (two) {
+    const words = [...name.matchAll(/\S+/g)], last = words[lines[0].split(' ').length - 1];
+    const cut = last ? last.index + last[0].length : -1;
+    if (cut > 0 && cut < name.length) shown = `${name.slice(0, cut)}\n${name.slice(cut + 1)}`;
+  }
+  const field = useRef<HTMLTextAreaElement>(null), caret = useRef<[number, number] | null>(null);
+  useLayoutEffect(() => {
+    const el = field.current, c = caret.current;
+    caret.current = null;
+    if (el && c && document.activeElement === el) el.setSelectionRange(c[0], c[1]);
+  }, [shown]);
   // Small previews keep the type readable (11 and 10 px at least). On the portrait Wallpaper the block stays within
   // 30 % of the frame's width, as the file's does, so it keeps clear of the blade beside it.
   const fit = b.w * 0.3;
@@ -319,38 +236,46 @@ function Plate({ k, b, name, sub, editable, exact, onName, onEnter, onEdit }: {
   // Study's camera frames around (which is taken to reach a fifth of the width at least): it rests at the file's size.
   const reach = (t: number, sb: number) => Math.max(0, ...lines.map((l) => trackedWidth(l, t)), clean ? textWidth(sub, sb) : 0);
   const floored = !portrait && reach(tPx, sPx) > Math.max(reach(titlePx, subPx), b.w * (0.2 - 0.048)) + b.w * 0.006;
+  // Grown to a readable size while it is edited, it still ends short of where the Close Study can clear it; two
+  // lines stay the file's two lines, set as large as that width allows.
+  const editMax = b.w * (portrait ? 0.34 : EDIT_MAX), wideEdit = two ? Math.max(...lines.map((l) => trackedWidth(l, tPx))) : 0;
+  const tEdit = wideEdit > editMax * 0.96 ? (tPx * editMax * 0.96) / wideEdit : tPx;
   const style = {
     left: padX,
     bottom: b.h - ySub - subPx * 0.3,
-    '--t': `${shrink(tPx, lines.length ? Math.max(...lines.map((l) => trackedWidth(l, tPx))) : 0)}px`,
+    '--t': `${shrink(tEdit, lines.length ? Math.max(...lines.map((l) => trackedWidth(l, tEdit))) : 0)}px`,
     '--sub': `${shrink(sPx, textWidth(sub, sPx))}px`,
     '--t0': `${titlePx}px`,
     '--sub0': `${subPx}px`,
     '--rule': `${unit * 0.085}px`,
     '--shadow': `${Math.max(4, unit * 0.016)}px`,
+    '--mw': `${editMax}px`,
   } as CSSProperties;
   return (
     <div className="cl-plate" style={style} data-empty={!clean || undefined} data-exact={exact || capped || floored || undefined}>
       <span className="cl-ph" aria-hidden="true">Type to rename · clear for no title</span>
       <i className="cl-pr" />
-      <label className="cl-nmw" data-v={name || 'No title'} data-two={two || undefined} data-l={two ? (at(lines[0]) > at(lines[1]) ? lines[0] : lines[1]) : undefined}>
-        {two && <span className="cl-nm2" aria-hidden="true">{lines[0]}<br />{lines[1]}</span>}
-        <input
+      <label className="cl-nmw" data-v={shown || 'No title'} data-two={two || undefined}>
+        <textarea
+          ref={field}
           className="cl-nm"
-          size={1}
-          value={name}
+          rows={1}
+          cols={1}
+          value={shown}
           maxLength={40}
           spellCheck={false}
           autoComplete="off"
+          enterKeyHint="done"
           placeholder="No title"
           aria-label="Name on the keepsakes (clear it for no title)"
+          aria-multiline="false"
           aria-hidden={!editable || undefined}
           tabIndex={editable ? 0 : -1}
           readOnly={!editable}
-          onChange={(e) => onName(e.target.value)}
+          onChange={(e) => { caret.current = [e.target.selectionStart, e.target.selectionEnd]; onName(e.target.value.replace(/[\r\n]+/g, ' ')); }}
           onFocus={() => onEdit(true)}
           onBlur={() => onEdit(false)}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); onEnter(); } }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); e.currentTarget.blur(); onEnter(); } }}
         />
       </label>
       <span className="cl-psub">{sub}</span>
@@ -424,6 +349,8 @@ function ClaimDialog() {
   const pfRefs = useRef<Partial<Record<KeepsakeId, HTMLDivElement | null>>>({});
   const underRefs = useRef<Partial<Record<KeepsakeId, HTMLCanvasElement | null>>>({});
   const frontRefs = useRef<Partial<Record<KeepsakeId, HTMLCanvasElement | null>>>({});
+  const matRef = useRef<HTMLCanvasElement>(null);
+  const floorRef = useRef<HTMLCanvasElement>(null);
   const stillRefs = useRef<Partial<Record<KeepsakeId, HTMLCanvasElement | null>>>({});
   const pvRefs = useRef<Partial<Record<KeepsakeId, HTMLDivElement | null>>>({});
   const darkRefs = useRef<Partial<Record<KeepsakeId, HTMLElement | null>>>({});
@@ -448,7 +375,8 @@ function ClaimDialog() {
 
   // The pieces' own size: their frame in the viewfinder. Every other place is a scale of it.
   const base = useMemo(() => Object.fromEntries(ORDER.map((k) => [k, fitIn(META[k].aspect, G.vf)])) as Record<KeepsakeId, Rect>, [G]);
-  const SET = useMemo(() => arrangeSet(G.set, P), [G, P]);
+  // The finished set's places (the renderer's arrangeSet: it is here long before the set is)
+  const SET = useMemo(() => R?.arrangeSet(G.set, P), [R, G, P]);
   const slots = useMemo(() => slotRects(G), [G]);
   const vr = useCallback((k: KeepsakeId, forging: boolean) => fitIn(META[k].aspect, forging ? G.vfSet : G.vf), [G]);
 
@@ -468,6 +396,20 @@ function ClaimDialog() {
   // ── Camera ──
   /** While the name is edited: where its plate ends and begins in the Close Study's frame (fractions), as typed. */
   const editBox = useRef<{ right: number; top: number } | null>(null);
+  const dip = useRef<Animation | null>(null);
+  /** The live picture dips out and comes back (dark until `back` ms), or with no `back` just comes back; from however dark it is now. */
+  const dipLive = useCallback((back?: number) => {
+    const el = getKeepsakeScene()?.gl.domElement;
+    if (!el) return;
+    const from = +getComputedStyle(el).opacity, c = CLAIM_CUT, d = (back ?? 0) + c.rise;
+    dip.current?.cancel();
+    dip.current = back ? el.animate([
+      { opacity: from, easing: 'cubic-bezier(.4, 0, 1, 1)' },
+      { opacity: 0, offset: c.out / d },
+      { opacity: 0, offset: back / d, easing: 'cubic-bezier(.2, 0, 0, 1)' },
+      { opacity: 1 },
+    ], d) : from < 1 ? el.animate([{ opacity: from }, { opacity: 1 }], 120) : null;
+  }, []);
   const flyToShot = useCallback((k: KeepsakeId, rect: Rect, ms: number) => {
     const handle = getKeepsakeScene(), group = handle?.getSwordGroup();
     const mod = R;
@@ -475,10 +417,14 @@ function ClaimDialog() {
     const [fw, fh] = mod.shotFrame(k);
     const shot = mod.shotFor(k, S.current.config, group, fw, fh, S.current.plate, S.current.phase === 'choose' ? editBox.current : null);
     setLiveKeepsakeMood(shot.mood);
-    const fly = claimCamera.flyTo(mod.poseLookingAt(shot.camPos, shot.target, shot.up, shot.fov, shotRect(k, rect)), ms);
+    // Between shots that stand the sword opposite ways up the camera cuts instead of rolling over (claimCamera): the
+    // live picture dips out around the cut and comes back in the new pose, inside the frame that is still moving.
+    // Leaving the card it comes back a little later, once the window has opened past the card's plaque.
+    const fly = claimCamera.flyTo(mod.poseLookingAt(shot.camPos, shot.target, shot.up, shot.fov, shotRect(k, rect)), ms, 1,
+      () => dipLive(CLAIM_CUT.back + (k === 'card' ? 0 : 180)));
     // A hidden tab stops the frames that move the camera; never wait on it longer than the flight.
     return Promise.race([fly, sleep(ms + 400)]);
-  }, [R]);
+  }, [R, dipLive]);
 
   // Open: take the camera, load the renderer, fly to the first shot.
   useEffect(() => {
@@ -489,6 +435,7 @@ function ClaimDialog() {
     const ownUrls = urls.current;
     return () => {
       alive.current = false;
+      dip.current?.cancel();
       abortRef.current?.abort();
       clearInterval(tickTimer.current);
       clearTimeout(toastTimer.current);
@@ -503,7 +450,7 @@ function ClaimDialog() {
   }, []);
 
   // The Close Study makes room for the name's plate: as the file sets it at rest, as it is typed while it is edited
-  // (one line, at a readable size). It re-aims as the name takes and loses the focus, and once typing rests.
+  // (at a readable size, on as many lines as it takes). It re-aims as the name takes and loses the focus, and once typing rests.
   const framedFor = useRef({ plate, editing });
   useEffect(() => {
     const was = framedFor.current;
@@ -553,6 +500,15 @@ function ClaimDialog() {
             ctx.save(); ctx.translate(cx, cy);
             R.drawKeepsakeBackdrop('card', ctx, cw, ch, config, bg);
             ctx.restore();
+            const floor = floorRef.current, mat = matRef.current;
+            if (floor) {
+              floor.width = w; floor.height = h;
+              R.drawKeepsakeBackdrop('card', floor.getContext('2d')!, w, h, config, bg);
+            }
+            if (mat) {
+              mat.width = w; mat.height = h;
+              mat.getContext('2d')!.drawImage(under, 0, 0);
+            }
           } else R.drawKeepsakeBackdrop(k, ctx, w, h, config, bg);
         }
         if (front && k !== 'card') {
@@ -581,7 +537,7 @@ function ClaimDialog() {
     return () => { cancelled = true; cancelAnimationFrame(raf); };
   }, [R, base, config, plate]);
 
-  useEmbers(embersRef, hearthRef, closing ? 0 : phase === 'done' ? 1 : 0.32, W, H, P, RM);
+  useEmbers(R?.makeEmbers, embersRef, hearthRef, closing ? 0 : phase === 'done' ? 1 : 0.32, W, H, P, RM);
 
   // The plate's width sets how far it stretches into the bar.
   useLayoutEffect(() => {
@@ -757,7 +713,8 @@ function ClaimDialog() {
           setIdx(i);
           const rect = S.current.vr(id, true);
           await Promise.all([flyToShot(id, rect, RM ? 0 : FLIGHT_MS), i === 0 ? sleep(RM ? 200 : 700, sig) : undefined]);
-          // A cut (reduced motion) reaches the canvas on the scene's next frame: the still is taken after it.
+          // A cut (reduced motion) reaches the canvas on the scene's next frame: the still is taken after it (the
+          // piece that holds it is whole at once, forge.css).
           if (RM) { await nextFrame(); await nextFrame(); }
           if (sig.aborted) throw abortError();
           freeze(id, rect);
@@ -851,6 +808,7 @@ function ClaimDialog() {
     closingRef.current = true;
     abortRef.current?.abort();
     setClosing(true);
+    dipLive(); // a cut under way: the picture is back at once, for the flight home
     homeFlight.current = claimCamera.goHome(RM ? 0 : CLOSE_MS);
     setTimeout(() => {
       setClaiming(false);
@@ -868,9 +826,9 @@ function ClaimDialog() {
         await navigator.share({ files, title: S.current.title });
       } catch (e) {
         if (isAbort(e)) return;
-        triggerDownload(set.zip, set.zipName);
+        R?.triggerDownload(set.zip, set.zipName);
       }
-    } else triggerDownload(set.zip, set.zipName);
+    } else R?.triggerDownload(set.zip, set.zipName);
     snd('strike-finish', 1.1, 0.16);
     setSaved(1);
     clearTimeout(savedTimer.current);
@@ -910,7 +868,7 @@ function ClaimDialog() {
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   useLayoutEffect(() => {
     keys.current = (e: KeyboardEvent) => {
-      const s = S.current, t = e.target as HTMLElement | null, typing = t?.tagName === 'INPUT';
+      const s = S.current, t = e.target as HTMLElement | null, typing = t?.tagName === 'TEXTAREA';
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
@@ -923,7 +881,7 @@ function ClaimDialog() {
       if (e.key === 'Tab') {
         const root = rootRef.current;
         if (!root) return;
-        const list = [...root.querySelectorAll<HTMLElement>('button, input, [tabindex="0"]')].filter((x) => !x.closest('[inert]') && x.tabIndex >= 0 && !(x as HTMLButtonElement).disabled);
+        const list = [...root.querySelectorAll<HTMLElement>('button, textarea, [tabindex="0"]')].filter((x) => !x.closest('[inert]') && x.tabIndex >= 0 && !(x as HTMLButtonElement).disabled);
         if (!list.length) return;
         const i = list.indexOf(document.activeElement as HTMLElement);
         const next = e.shiftKey ? (i <= 0 ? list[list.length - 1] : list[i - 1]) : (i < 0 || i === list.length - 1 ? list[0] : list[i + 1]);
@@ -956,8 +914,8 @@ function ClaimDialog() {
       if (i < doneN) return { r: slots[k], o: 1, z: 3 };
       return { r: vr(k, true), o: 0, z: 2 };
     }
-    if (inspect) return k === inspect ? { r: fitIn(META[k].aspect, G.solo, P ? 'center' : 'bottom'), o: 1, z: 4, lit: true, pick: true } : { r: about(SET[k], 0.96), o: 0, z: 2 };
-    return { r: SET[k], o: 1, z: 2, lit: true, pick: true };
+    if (inspect) return k === inspect ? { r: fitIn(META[k].aspect, G.solo, P ? 'center' : 'bottom'), o: 1, z: 4, lit: true, pick: true } : { r: about(SET![k], 0.96), o: 0, z: 2 };
+    return { r: SET![k], o: 1, z: 2, lit: true, pick: true };
   };
   const places = Object.fromEntries(ORDER.map((k) => [k, place(k)])) as Record<KeepsakeId, Place>;
   const hole = live ? places[cur].r : null;
@@ -986,14 +944,12 @@ function ClaimDialog() {
     { transform: `translate3d(${hr.x + hr.w}px, ${hr.y + hr.h}px, 0)` },
   ];
   const frameOn = live && !(phase === 'forging' && doneN > idx);
-  // The card's mat: plain vellum between the hole and the camera's frame (the card's chamber). Both edges move with
-  // the flight, so on the way to the card it closes in onto the sword, and on the way back it opens out to nothing.
-  const matOn = live && shows[cur] !== 'image';
-  const mi = matOn ? shotRect(cur, hr) : hr;
+  // Where the card's chamber lies outside the hole (a tall card after a wide picture) the mask would darken it until
+  // the hole arrived: the chamber's backdrop is laid there again, over the mask, so the card comes and goes whole.
+  const matAt = vr('card', phase === 'forging');
   const ring = (r: Rect) => `${r.x}px ${r.y}px, ${r.x + r.w}px ${r.y}px, ${r.x + r.w}px ${r.y + r.h}px, ${r.x}px ${r.y + r.h}px, ${r.x}px ${r.y}px`;
-  const matStyle: CSSProperties = { clipPath: `polygon(evenodd, ${ring(hr)}, ${ring(mi)})`, opacity: matOn ? 1 : 0 };
-  // A change to or from the card is staged (the outgoing dress lifts off, the frame and the mat move, the incoming
-  // dress inks in at the end); between the Study and the Wallpaper the two cross-fade.
+  const matStyle: CSSProperties = { clipPath: `polygon(evenodd, 0 0, ${W}px 0, ${W}px ${H}px, 0 ${H}px, 0 0, ${ring(hr)})` };
+  // A change to or from the card goes through the dark, on the flight's clock (forge.css).
   const staged = live && (trail.cur === 'card' || trail.prev === 'card') ? (trail.cur === 'card' ? 'in' : 'out') : undefined;
 
   const segW = G.sb.w - 28;
@@ -1012,16 +968,24 @@ function ClaimDialog() {
   };
 
   const under = underHost && createPortal(
-    <div className="cl-underlay" data-state={stateAttr} data-staged={staged} aria-hidden="true">
+    <div className="cl-underlay" data-state={stateAttr} aria-hidden="true">
+      {/* Under them all, the chamber's dark over the whole card, seen only through the hole, for a change to or from
+          the card: where the window passes beyond the other keepsake's backdrop (a tall card after a wide picture) it
+          finds that, not the bare forge. */}
+      <div className="cl-floor" data-on={(live && staged === 'in') || undefined} data-hold={(live && staged === 'out') || undefined} style={{ clipPath: `polygon(${ring(hr)})` }}>
+        <canvas ref={floorRef} style={{ width: base.card.w, height: base.card.h, transform: `translate3d(${matAt.x}px, ${matAt.y}px, 0) scale(${matAt.w / base.card.w})` }} />
+      </div>
       {ORDER.map((k) => {
         // Each backdrop stays in the viewfinder (it never follows its picture down to the strip).
         const on = live && k === cur, r = phase === 'done' ? places[k].r : vr(k, phase === 'forging');
         return (
-          <div key={k} className="cl-under" data-k={k} data-on={on || undefined} style={{ ...pieceStyle(k, { r, o: 1, z: on ? 1 : 0 }), opacity: on ? 1 : 0 }}>
+          <div key={k} className="cl-under" data-k={k} data-on={on || undefined} data-staged={staged} style={{ ...pieceStyle(k, { r, o: 1, z: k === 'card' && staged ? 3 : on ? 1 : 0 }), opacity: on ? 1 : 0 }}>
             <canvas ref={(c) => { underRefs.current[k] = c; }} />
           </div>
         );
       })}
+      {/* The forge's light lowered over the picture in the hole, under the card and the sword */}
+      <div className="cl-dusk" data-on={(live && cur === 'card') || undefined} style={{ clipPath: `polygon(${ring(hr)})` }} />
     </div>,
     underHost,
   );
@@ -1033,7 +997,6 @@ function ClaimDialog() {
       data-state={stateAttr}
       data-dev={P ? 'phone' : 'desktop'}
       data-inspect={inspect}
-      data-staged={staged}
       role="dialog"
       aria-modal="true"
       aria-label="Keep this sword"
@@ -1042,13 +1005,15 @@ function ClaimDialog() {
       <div className="cl-mask" data-on={(live && !!hole) || undefined} style={{ opacity: !live ? 0 : phase === 'forging' ? 0.87 : 0.8 }} aria-hidden="true">
         {maskPanels.map((st, i) => <i key={i} style={{ ...st, width: W, height: H }} />)}
       </div>
-      <div className="cl-mat" style={matStyle} aria-hidden="true" />
+      <div className="cl-mat" data-on={(live && cur === 'card') || undefined} data-staged={staged} style={matStyle} aria-hidden="true">
+        <canvas ref={matRef} style={{ width: base.card.w, height: base.card.h, transform: `translate3d(${matAt.x}px, ${matAt.y}px, 0) scale(${matAt.w / base.card.w})` }} />
+      </div>
       <div className="cl-chapel" aria-hidden="true" />
       <div className="cl-hearth" ref={hearthRef} aria-hidden="true"><i /></div>
       <canvas className="cl-embers" ref={embersRef} style={{ width: W, height: H }} aria-hidden="true" />
 
       {/* The finished set stands on a ledge; on desktop each keepsake is named under it. */}
-      {(phase === 'done' ? (inspect ? [places[inspect].r.y + places[inspect].r.h] : SET.ledge) : []).map((y, i) => (
+      {(phase === 'done' ? (inspect ? [places[inspect].r.y + places[inspect].r.h] : SET!.ledge) : []).map((y, i) => (
         <i key={i} className="cl-ledge" style={{ left: G.set.x - 20, top: y, width: G.set.w + 40 }} aria-hidden="true" />
       ))}
       {!P && ORDER.map((k) => {
@@ -1072,6 +1037,7 @@ function ClaimDialog() {
               data-ar={k === 'card' ? 'card' : META[k].aspect > 1 ? 'wide' : 'tall'}
               data-show={shows[k]}
               data-in={p.o > 0 || undefined}
+              data-staged={staged}
               style={pieceStyle(k, p)}
               inert={!p.o || closing || undefined}
               role={pick ? 'button' : undefined}

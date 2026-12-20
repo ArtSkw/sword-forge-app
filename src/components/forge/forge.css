@@ -403,9 +403,11 @@
 .forge .cl-mask { inset: 0; pointer-events: none; transition: opacity 500ms var(--ease-leave); }
 .forge .cl-mask i { position: absolute; left: 0; top: 0; background: #030201; transform-origin: 0 0; transition: transform 900ms var(--ease-io); will-change: transform; }
 .forge .claim[data-state=closed] .cl-mask i { transition-duration: 700ms; }
-/* The card's mat: plain vellum between the hole and the camera's frame, clipped to that ring (ClaimModal sets it).
-   Its two edges move on the flight's clock, so the vellum closes in onto the sword as the camera settles on the card. */
-.forge .cl-mat { inset: 0; pointer-events: none; background: #121210; transition: clip-path 900ms var(--ease-io), opacity 160ms var(--ease-in); will-change: clip-path; }
+/* Where the card's chamber lies outside the hole, its backdrop once more over the mask (ClaimModal clips it to
+   outside the hole, on the flight's clock): it comes and goes with the card, so the mask never darkens part of it. */
+.forge .cl-mat canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform 900ms var(--ease-io); }
+.forge .cl-mat { inset: 0; pointer-events: none; opacity: 0; transition: clip-path 900ms var(--ease-io), opacity 200ms cubic-bezier(.45, 0, .55, 1); }
+.forge .cl-mat[data-on] { opacity: 1; }
 /* Closing, it is gone at once (the card's own vellum fades with the stage) */
 .forge .claim[data-state=closed] .cl-mat { transition: none; }
 .forge .cl-chapel { inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(70% 62% at 50% 44%, rgb(16, 10, 5), rgb(3, 2, 1)); transition: opacity 600ms var(--ease-leave); }
@@ -435,10 +437,9 @@
    as a number so it moves with the transform, on the same clock: unregistered it would jump to its end value. */
 @property --s { syntax: '<number>'; inherits: true; initial-value: 1; }
 .forge .cl-piece { position: absolute; left: 0; top: 0; --s: 1; transform-origin: 0 0; will-change: transform, opacity; pointer-events: auto; transition: transform 620ms var(--ease-io), --s 620ms var(--ease-io), opacity 320ms var(--ease-leave); }
-.forge .claim[data-state=choose] .cl-piece, .forge .claim[data-state=forging] .cl-piece { transition-duration: 900ms, 900ms, 320ms; }
-/* To and from the card the dress is staged: the outgoing one lifts off at once, the incoming one inks in as the flight lands */
-.forge .claim[data-staged] .cl-piece { transition: transform 900ms var(--ease-io), --s 900ms var(--ease-io), opacity 160ms var(--ease-in); }
-.forge .claim[data-staged] .cl-piece[data-in] { transition: transform 900ms var(--ease-io), --s 900ms var(--ease-io), opacity 300ms var(--ease-out) 600ms; }
+/* In the viewfinder one keepsake gives way to the next on the flight's clock: its dress (vignette, finish) fades as
+   the next one's comes, on one soft curve. */
+.forge .claim[data-state=choose] .cl-piece, .forge .claim[data-state=forging] .cl-piece { transition: transform 900ms var(--ease-io), --s 900ms var(--ease-io), opacity 900ms cubic-bezier(.45, 0, .55, 1); }
 .forge .claim[data-state=forging] .cl-piece.docked { transition-duration: 420ms, 420ms, 320ms; }
 .forge .cl-pf { position: absolute; inset: 0; overflow: hidden; transition: filter 480ms var(--ease-leave), box-shadow 500ms var(--ease-out);
   box-shadow: 0 0 0 calc(1px / var(--s)) rgba(201, 169, 97, .42), 0 calc(18px / var(--s)) calc(44px / var(--s)) rgba(0, 0, 0, .6); }
@@ -467,22 +468,22 @@
 @property --t { syntax: '<length>'; inherits: true; initial-value: 12px; }
 @property --sub { syntax: '<length>'; inherits: true; initial-value: 10px; }
 .forge .cl-piece .cl-plate { transition: opacity 200ms linear, --t 160ms var(--ease-out), --sub 160ms var(--ease-out); }
+/* Two names are never read at once: the one leaving is gone at once, the one arriving comes as the flight lands */
+.forge .claim[data-state=choose] .cl-piece:not([data-in]) .cl-plate, .forge .claim[data-state=forging] .cl-piece:not([data-in]) .cl-plate { opacity: 0; transition: opacity 160ms var(--ease-in); }
+.forge .claim[data-state=choose] .cl-piece[data-in][data-show=live] .cl-plate, .forge .claim[data-state=forging] .cl-piece[data-in][data-show=live] .cl-plate { transition: opacity 300ms var(--ease-out) 600ms, --t 160ms var(--ease-out), --sub 160ms var(--ease-out); }
 .forge .cl-plate { position: absolute; display: flex; flex-direction: column; align-items: flex-start; pointer-events: none; }
 .forge .cl-pr { display: block; width: var(--rule); height: 1px; margin-bottom: calc(var(--t) * .42); background: rgba(201, 169, 97, .45); }
-.forge .cl-nmw { display: inline-grid; padding: 14px 10px; margin: -14px -10px; pointer-events: auto; }
-.forge .cl-nmw::after, .forge .cl-nm { grid-area: 1 / 1; padding: 0 0 3px; font: 500 var(--t)/1.1 var(--display); letter-spacing: .14em; text-transform: uppercase; white-space: pre; }
+.forge .cl-nmw { display: inline-grid; max-width: calc(var(--mw) + 20px); padding: 14px 10px; margin: -14px -10px; pointer-events: auto; }
+/* The field is a text area laid over a hidden copy of its own text, which gives it its size: a second line makes the
+   plate taller, and since the plate hangs from its foot, it grows upward. */
+.forge .cl-nmw::after, .forge .cl-nm { grid-area: 1 / 1; min-width: 0; padding: 0 0 3px; border: 0; border-bottom: 1px dashed transparent; font: 500 var(--t)/1.1 var(--display); letter-spacing: .14em; text-transform: uppercase; white-space: pre-wrap; overflow-wrap: anywhere; }
+.forge .cl-nmw[data-two]::after, .forge .cl-nmw[data-two] .cl-nm { line-height: 1.22; }
 .forge .cl-nmw::after { content: attr(data-v) ' '; visibility: hidden; }
-.forge .cl-nm { width: 100%; min-width: 3ch; margin: 0; border: 0; border-bottom: 1px dashed transparent; border-radius: 0; background: none; color: #E9D49A; caret-color: var(--gold-hi); outline: none; text-shadow: 0 0 var(--shadow) rgba(0, 0, 0, .88); transition: border-color 200ms; }
+.forge .cl-nm { display: block; width: 100%; height: 100%; min-width: 3ch; margin: 0; border-radius: 0; background: none; color: #E9D49A; caret-color: var(--gold-hi); outline: none; resize: none; overflow: hidden; scrollbar-width: none; appearance: none; text-shadow: 0 0 var(--shadow) rgba(0, 0, 0, .88); transition: border-color 200ms; }
 .forge .cl-nm::placeholder { color: rgba(216, 192, 138, .5); font-style: italic; font-family: var(--text); text-transform: none; letter-spacing: .02em; }
 .forge .cl-piece.editable .cl-nm { border-bottom-color: rgba(233, 212, 154, .42); cursor: text; }
 .forge .cl-piece.editable .cl-nm:focus { border-bottom-style: solid; border-bottom-color: var(--gold-hi); }
 .forge .cl-nm:read-only { pointer-events: none; }
-/* A long name breaks in two as the file sets it; while it is typed in, it runs on one line under the same rule */
-.forge .cl-nm2 { grid-area: 1 / 1; align-self: end; padding: 0 0 3px; font: 500 var(--t)/1.22 var(--display); letter-spacing: .14em; color: #E9D49A; white-space: pre; text-shadow: 0 0 var(--shadow) rgba(0, 0, 0, .88); pointer-events: none; }
-.forge .cl-nmw[data-two] .cl-nm { align-self: end; }
-.forge .cl-nmw[data-two]:not(:focus-within) .cl-nm { color: transparent; }
-.forge .cl-nmw[data-two]:not(:focus-within)::after { content: attr(data-l) ' '; }
-.forge .cl-nmw[data-two]:focus-within .cl-nm2 { visibility: hidden; }
 .forge .cl-psub { margin-top: calc(var(--sub) * .5); font: 400 var(--sub)/1 var(--text); color: rgba(216, 192, 138, .78); white-space: nowrap; text-shadow: 0 0 calc(var(--shadow) * .6) rgba(0, 0, 0, .88); }
 .forge .cl-ph { position: absolute; left: 0; bottom: calc(100% + 9px); font: italic 400 12px/1 var(--text); color: rgba(216, 192, 138, .62); white-space: nowrap; opacity: 0; transition: opacity 200ms; }
 .forge .cl-piece.editable .cl-ph { opacity: 1; }
@@ -491,7 +492,7 @@
 /* A phone's small landscape preview: the plate as the file sets it, clear of the hilt; readable while it is edited */
 .forge .cl-plate[data-exact]:not(:focus-within) { --t: var(--t0) !important; --sub: var(--sub0) !important; }
 /* On a phone the name is small in every frame: a finger still gets 44 px of it */
-.forge .claim[data-dev=phone] .cl-nmw { padding: 22px 18px; margin: -22px -18px; }
+.forge .claim[data-dev=phone] .cl-nmw { max-width: calc(var(--mw) + 36px); padding: 22px 18px; margin: -22px -18px; }
 .forge .cl-plate[data-exact]:not(:focus-within) .cl-nm { padding-bottom: 1px; }
 .forge .cl-plate[data-empty] .cl-pr, .forge .cl-plate[data-empty] .cl-psub { visibility: hidden; }
 
@@ -522,6 +523,7 @@
 .forge .cl-frame[data-hot] > i b { color: #ffd39a; }
 .forge .cl-dims { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: scale(calc(1 / var(--s))) translate(14px, 12px); font: 600 11px/1 var(--display); letter-spacing: .18em; color: rgba(233, 212, 154, .7); white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 200ms; }
 .forge .cl-dims[data-on] { opacity: 1; }
+.forge .claim .cl-piece:not([data-in]) .cl-dims { opacity: 0; transition: opacity 160ms var(--ease-in); }
 .forge .cl-dims > span { display: block; font-variant-numeric: lining-nums tabular-nums; }
 /* A phone's frames are small (so is any frame too narrow to hold it), and on the card the size would sit on the gilt
    band; the line under the button gives it */
@@ -645,15 +647,33 @@ body:has(.claim[data-state=choose], .claim[data-state=forging])::after { opacity
 /* Under the live sword (AppShell's #claim-under): each keepsake's backdrop, in step with its piece */
 .cl-underlay { position: absolute; inset: 0; pointer-events: none; transition: opacity 400ms cubic-bezier(.2, 0, 0, 1) 620ms; }
 .cl-underlay[data-state=closed] { opacity: 0; transition: opacity 200ms cubic-bezier(.4, 0, 1, 1); }
-.cl-under { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform, opacity; transition: transform 900ms cubic-bezier(.65, 0, .35, 1), opacity 320ms cubic-bezier(.45, 0, .55, 1); }
-/* To and from the card: the other backdrop holds under the whole flight (it is there almost at once on the way back,
-   and leaves only once the card has covered it: softly, as it still shows faintly through the mask beside the card),
-   and the chamber's comes and goes with the card's ornament */
-.cl-underlay[data-staged=in] .cl-under:not([data-k=card]) { transition: transform 900ms cubic-bezier(.65, 0, .35, 1), opacity 400ms cubic-bezier(.45, 0, .55, 1) 900ms; }
-.cl-underlay[data-staged=out] .cl-under:not([data-k=card]) { transition: transform 900ms cubic-bezier(.65, 0, .35, 1), opacity 120ms linear; }
-.cl-underlay[data-staged=in] .cl-under[data-k=card] { transition: transform 900ms cubic-bezier(.65, 0, .35, 1), opacity 300ms cubic-bezier(.2, 0, 0, 1) 600ms; }
-.cl-underlay[data-staged=out] .cl-under[data-k=card] { transition: transform 900ms cubic-bezier(.65, 0, .35, 1), opacity 160ms cubic-bezier(.4, 0, 1, 1) 60ms; }
+/* The backdrop leaving holds whole under the flight and goes once it is covered; the one arriving fades in over it,
+   on the flight's clock and a soft curve: never two half-clear backdrops with the forge showing through. */
+.cl-under { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform, opacity; transition: transform 900ms cubic-bezier(.65, 0, .35, 1), opacity 200ms linear 900ms; }
+.cl-under[data-on] { transition: transform 900ms cubic-bezier(.65, 0, .35, 1), opacity 900ms cubic-bezier(.45, 0, .55, 1); }
+/* Away from the card, the picture arriving is there at once, under the card that is leaving */
+.cl-under[data-staged=out][data-on] { transition: transform 900ms cubic-bezier(.65, 0, .35, 1), opacity 160ms linear; }
+
+/* To and from the card, through the dark. The forge's light lowers over the picture in the hole (.cl-dusk, under
+   the sword) over the first half of the flight; over the second the card rises out of it as one layer at its own
+   place (its ornament over the sword, its chamber under it, .cl-mat where the mask would darken the chamber), by
+   opacity only. Mirrored on the way back. The stage is written on each element that moves by it (data-staged), so
+   its fade starts with its own change. */
+.cl-dusk { position: absolute; inset: 0; z-index: 2; background: #060403; opacity: 0; transition: clip-path 900ms cubic-bezier(.65, 0, .35, 1), opacity 450ms cubic-bezier(.2, 0, 0, 1) 450ms; }
+.cl-dusk[data-on] { opacity: .94; transition: clip-path 900ms cubic-bezier(.65, 0, .35, 1), opacity 450ms cubic-bezier(.4, 0, 1, 1); }
+.forge .claim .cl-piece[data-staged]:not([data-in]):not(.docked) { transition-duration: 900ms, 900ms, 450ms; transition-delay: 0s, 0s, 0ms; transition-timing-function: cubic-bezier(.65, 0, .35, 1), cubic-bezier(.65, 0, .35, 1), cubic-bezier(.4, 0, 1, 1); }
+.forge .claim .cl-mat[data-staged=out] { transition-duration: 900ms, 450ms; transition-delay: 0s, 0ms; transition-timing-function: cubic-bezier(.65, 0, .35, 1), cubic-bezier(.4, 0, 1, 1); }
+.cl-underlay .cl-under[data-staged=out][data-k=card] { transition-duration: 900ms, 450ms; transition-delay: 0s, 0ms; transition-timing-function: cubic-bezier(.65, 0, .35, 1), cubic-bezier(.4, 0, 1, 1); }
+.forge .claim .cl-piece[data-staged][data-in]:not(.docked) { transition-duration: 900ms, 900ms, 450ms; transition-delay: 0s, 0s, 450ms; transition-timing-function: cubic-bezier(.65, 0, .35, 1), cubic-bezier(.65, 0, .35, 1), cubic-bezier(.45, 0, .55, 1); }
+.forge .claim .cl-mat[data-staged=in] { transition-duration: 900ms, 450ms; transition-delay: 0s, 450ms; transition-timing-function: cubic-bezier(.65, 0, .35, 1), cubic-bezier(.45, 0, .55, 1); }
+.cl-underlay .cl-under[data-staged=in][data-on] { transition-duration: 900ms, 450ms; transition-delay: 0s, 450ms; transition-timing-function: cubic-bezier(.65, 0, .35, 1), cubic-bezier(.45, 0, .55, 1); }
 .cl-under canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* The chamber's dark under the other backdrops, clipped to the hole (ClaimModal sets it, on the flight's clock): there
+   while the card is in the frame, and through the flight away from it */
+.cl-floor { position: absolute; inset: 0; opacity: 0; transition: clip-path 900ms cubic-bezier(.65, 0, .35, 1), opacity 160ms linear; }
+.cl-floor canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform 900ms cubic-bezier(.65, 0, .35, 1); }
+.cl-floor[data-on] { opacity: 1; transition: clip-path 900ms cubic-bezier(.65, 0, .35, 1), opacity 200ms linear; }
+.cl-floor[data-hold] { transition: clip-path 900ms cubic-bezier(.65, 0, .35, 1), opacity 200ms linear 900ms; }
 
 /* Reduced motion: light and opacity only; the bar still fills and quenches, because that is progress. */
 @media (prefers-reduced-motion: reduce) {
@@ -666,8 +686,10 @@ body:has(.claim[data-state=choose], .claim[data-state=forging])::after { opacity
   .forge .claim .cl-fill, .forge .claim .cl-spark { transition-duration: 180ms !important; }
   /* The camera cuts: so do the backdrops under it (a fade would show the raw forge between two of them) */
   .cl-underlay { transition: opacity 150ms linear; }
-  .cl-underlay .cl-under { transition: none !important; }
-  .forge .claim .cl-mat { transition: none !important; }
+  .cl-underlay .cl-under, .cl-underlay .cl-floor, .cl-underlay .cl-floor canvas, .cl-underlay .cl-dusk { transition: none !important; }
+  .forge .claim .cl-mat, .forge .claim .cl-mat canvas { transition: none !important; }
+  /* Forging, the piece in the frame is whole at once: the still of the live sword is laid in it two frames later */
+  .forge .claim[data-state=forging] .cl-piece[data-in] { transition: none !important; }
   body::after, body:has(.claim[data-state=choose], .claim[data-state=forging])::after { transition: opacity 150ms linear; }
 }
 

@@ -1249,3 +1249,111 @@ export async function renderKeepsakeSet(opts: RenderOptions): Promise<RenderedSe
   for (const it of items) entries.push({ name: it.filename, data: new Uint8Array(await it.blob.arrayBuffer()) });
   return { items, zip: buildZip(entries), zipName: `${slugify(fileTitle(opts.config, opts.bladeName))}-keepsakes.zip` };
 }
+
+/** Embers: forge fire rising behind Claim's set (one canvas, capped, still under reduced motion). */
+export function makeEmbers(c: HTMLCanvasElement, W: number, H: number, N: number, still: boolean, hearth: HTMLElement | null, dpr: number) {
+  const x = c.getContext('2d')!;
+  c.width = Math.round(W * dpr);
+  c.height = Math.round(H * dpr);
+  let sd = 0x9e3779b9;
+  const rnd = () => { sd |= 0; sd = (sd + 0x6d2b79f5) | 0; let t = Math.imul(sd ^ (sd >>> 15), 1 | sd); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const sprite = (soft: boolean) => {
+    const s = document.createElement('canvas');
+    s.width = s.height = 64;
+    const g = s.getContext('2d')!, gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    if (soft) { gr.addColorStop(0, 'rgba(255,170,90,.9)'); gr.addColorStop(0.6, 'rgba(255,140,60,.7)'); gr.addColorStop(1, 'rgba(255,120,40,0)'); }
+    else { gr.addColorStop(0, 'rgba(255,240,200,1)'); gr.addColorStop(0.18, 'rgba(255,190,110,.95)'); gr.addColorStop(0.45, 'rgba(240,110,40,.35)'); gr.addColorStop(1, 'rgba(200,60,10,0)'); }
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 64, 64);
+    return s;
+  };
+  const SHARP = sprite(false), SOFT = sprite(true);
+  type P = { layer: number; r: number; vy: number; a: number; x: number; y: number; ph: number; fl: number; sw: number; dr: number };
+  // Far 55 %, mid 37 %, near (soft bokeh) 8 %.
+  const mk = (p: P, fresh: boolean) => {
+    const u = rnd();
+    p.layer = u < 0.55 ? 0 : u < 0.92 ? 1 : 2;
+    p.r = [1.2 + rnd() * 1.2, 2 + rnd() * 2, 9 + rnd() * 12][p.layer];
+    p.vy = [8 + rnd() * 8, 15 + rnd() * 16, 26 + rnd() * 18][p.layer];
+    p.a = [0.22 + rnd() * 0.3, 0.5 + rnd() * 0.4, 0.05 + rnd() * 0.06][p.layer];
+    p.x = (0.5 + (rnd() - 0.5) * (0.5 + rnd() * 0.6)) * W;
+    p.y = fresh ? H * (0.25 + rnd() * 0.8) : H + 10 + rnd() * 60;
+    p.ph = rnd() * 6.283; p.fl = 2.5 + rnd() * 6; p.sw = 6 + rnd() * 16; p.dr = (rnd() - 0.4) * 5;
+    return p;
+  };
+  const ps = Array.from({ length: N }, () => mk({} as P, true));
+  let level = 0, target = 0, raf = 0, last = 0;
+  const draw = (t: number, dt: number) => {
+    x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    x.clearRect(0, 0, W, H);
+    x.globalCompositeOperation = 'lighter';
+    for (const p of ps) {
+      p.y -= p.vy * dt;
+      p.x += (Math.sin(t * 0.5 + p.ph) * p.sw * 0.35 + p.dr) * dt;
+      if (p.y < H * 0.12) mk(p, false);
+      // Born at the base, spent as it climbs.
+      const life = Math.min(1, (H - p.y) / 90 + 0.2) * Math.pow(Math.max(0, (p.y - H * 0.12) / (H * 0.88)), 0.7);
+      const a = p.a * life * (0.72 + 0.28 * Math.sin(t * p.fl + p.ph * 7)) * level;
+      if (a < 0.004) continue;
+      x.globalAlpha = a;
+      const d = p.r * (p.layer === 2 ? 2 : 2.6);
+      x.drawImage(p.layer === 2 ? SOFT : SHARP, p.x - d, p.y - d, d * 2, d * 2);
+    }
+  };
+  const loop = (now: number) => {
+    const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
+    last = now;
+    level += (target - level) * Math.min(1, dt * 1.6);
+    draw(now / 1000, dt);
+    raf = level < 0.01 && target === 0 ? 0 : requestAnimationFrame(loop);
+    if (!raf) x.clearRect(0, 0, W, H);
+  };
+  const onVis = () => {
+    if (document.hidden) { cancelAnimationFrame(raf); raf = 0; }
+    else if (target > 0 && !still && !raf) { last = performance.now(); raf = requestAnimationFrame(loop); }
+  };
+  document.addEventListener('visibilitychange', onVis);
+  return {
+    set(v: number) {
+      target = v;
+      if (hearth) hearth.style.opacity = String(v);
+      if (still) { level = v; draw(3.1, 0); return; }
+      if (!raf && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(loop); }
+    },
+    stop() { cancelAnimationFrame(raf); raf = 0; document.removeEventListener('visibilitychange', onVis); },
+  };
+}
+
+/** Claim's finished set. Row (desktop): wings low, the card high, on one ledge. Altar (phone): wallpaper and card above, the study below. */
+export function arrangeSet(b: ScreenRect, P: boolean): Record<KeepsakeId, ScreenRect> & { ledge: number[] } {
+  const ar = (k: KeepsakeId) => KEEPSAKES.find((m) => m.id === k)!.aspect;
+  if (!P) {
+    const hC = b.h, hF = hC * 0.6, wS = hF * ar('study'), wC = hC * ar('card'), wW = hF * ar('wallpaper'), gap = b.w > 900 ? 64 : 18;
+    const f = Math.min(1, b.w / (wS + wC + wW + 2 * gap)), bot = b.y + b.h;
+    let x = b.x + (b.w - (wS + wC + wW + 2 * gap) * f) / 2;
+    const study = { x, y: bot - hF * f, w: wS * f, h: hF * f }; x += (wS + gap) * f;
+    const card = { x, y: bot - hC * f, w: wC * f, h: hC * f }; x += (wC + gap) * f;
+    const wallpaper = { x, y: bot - hF * f, w: wW * f, h: hF * f };
+    return { study, card, wallpaper, ledge: [bot] };
+  }
+  const g = 12;
+  let hT = (b.w - g) / (ar('wallpaper') + ar('card')), hS = b.w / ar('study');
+  const f = Math.min(1, b.h / (hT + g + hS)), w = b.w * f, x = b.x + (b.w - w) / 2;
+  hT *= f; hS *= f;
+  const y = b.y + (b.h - (hT + g * f + hS));
+  return {
+    wallpaper: { x, y, w: hT * ar('wallpaper'), h: hT },
+    card: { x: x + hT * ar('wallpaper') + g * f, y, w: hT * ar('card'), h: hT },
+    study: { x, y: y + hT + g * f, w, h: hS },
+    ledge: [y + hT, y + hT + g * f + hS],
+  };
+}
+
+export function triggerDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2500);
+}

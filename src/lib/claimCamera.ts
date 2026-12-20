@@ -20,7 +20,15 @@ export type ClaimPose = {
 };
 
 /** `m0`/`m1`: the keepsake light's share at the flight's start and end (see lightMix). */
-type Flight = { from: ClaimPose | null; to: ClaimPose; t0: number; ms: number; done: () => void; m0: number; m1: number };
+type Flight = { from: ClaimPose | null; to: ClaimPose; t0: number; ms: number; done: () => void; m0: number; m1: number; cut: (() => void) | null };
+
+/**
+ * Between two shots that stand the sword opposite ways up, the camera does not roll over (the sword would lie across
+ * the frame halfway): the live picture dips out, the pose is cut in the dark, and it comes back in the new one.
+ * Milliseconds from the flight's first frame: dark from `out` to `back` at the earliest, the cut at `at`, whole again
+ * `rise` later. The picture's dip is its caller's (flyTo's onCut), and runs its own length whatever the flight's.
+ */
+export const CLAIM_CUT = { out: 160, at: 200, back: 240, rise: 300 };
 
 /** CSS cubic-bezier(x1, y1, x2, y2) as a function of time, so a flight keeps step with the DOM that frames it. */
 function cubicBezier(x1: number, y1: number, x2: number, y2: number) {
@@ -74,6 +82,12 @@ function between(a: ClaimPose, b: ClaimPose, k: number): ClaimPose {
   return out;
 }
 
+/** Whether two poses hold the camera more than a quarter turn apart about its own axis. */
+function rolledOver(a: ClaimPose, b: ClaimPose) {
+  const up = (p: ClaimPose) => p.position.clone().set(0, 1, 0).applyQuaternion(p.quaternion);
+  return up(a).dot(up(b)) < 0;
+}
+
 function settle() {
   const f = flight;
   flight = null;
@@ -104,14 +118,17 @@ export const claimCamera = {
   },
   getHome: () => home,
   /** Glides to a pose over `ms` (0: at once). Resolves when it arrives or another move takes over. */
-  flyTo(to: ClaimPose, ms: number, light = 1): Promise<void> {
+  flyTo(to: ClaimPose, ms: number, light = 1, onCut?: () => void): Promise<void> {
     settle();
     if (ms <= 0) {
       pose = to;
       mix = light;
       return Promise.resolve();
     }
-    return new Promise((done) => { flight = { from: null, to, t0: -1, ms, done, m0: mix, m1: light }; });
+    // Only from one shot to another: the flights from and to the forge's own view always glide.
+    // `onCut` is called on the flight's first frame if it is one of these, for the caller to dip the picture.
+    const cut = !!pose && mix === 1 && light === 1 && rolledOver(pose, to) ? onCut ?? (() => {}) : null;
+    return new Promise((done) => { flight = { from: null, to, t0: -1, ms, done, m0: mix, m1: light, cut }; });
   },
   /** Back to the view Claim found; then the orbit controls have the camera again. */
   async goHome(ms: number) {
@@ -159,9 +176,10 @@ export const claimCamera = {
         f.from = pose;
         f.t0 = now;
         f.m0 = mix;
+        f.cut?.();
       }
       const k = Math.min(1, (now - f.t0) / f.ms), e = easeIo(k);
-      pose = between(f.from, f.to, e);
+      pose = f.cut ? (now - f.t0 < CLAIM_CUT.at ? f.from : f.to) : between(f.from, f.to, e);
       mix = f.m0 + (f.m1 - f.m0) * e;
       if (k >= 1) {
         pose = f.to;
