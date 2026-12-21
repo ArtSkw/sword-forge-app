@@ -420,11 +420,7 @@
 @keyframes cl-hearth { from { opacity: .78; } to { opacity: 1; } }
 .forge .cl-embers { left: 0; top: 0; pointer-events: none; }
 
-/* The set's ledge and names */
-.forge .cl-ledge { height: 1px; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(233, 212, 154, .5) 16%, rgba(233, 212, 154, .5) 84%, transparent); animation: cl-ledge 900ms var(--ease-reveal) 200ms backwards; transition: opacity 200ms var(--ease-in); }
-.forge .claim[data-state=closed] .cl-ledge { opacity: 0; }
-.forge .cl-ledge::after { content: ''; position: absolute; left: 6%; right: 6%; top: 1px; height: 46px; background: linear-gradient(180deg, rgba(0, 0, 0, .5), transparent); }
-@keyframes cl-ledge { from { transform: scaleX(0); opacity: 0; } }
+/* The set's names */
 .forge .cl-label { left: 0; top: 0; pointer-events: none; transition: opacity 300ms var(--ease-leave), transform 620ms var(--ease-io); }
 .forge .cl-label > span { display: block; transform: translateX(-50%); text-align: center; white-space: nowrap; }
 .forge .cl-label b { display: block; font: 600 12px/1.2 var(--display); letter-spacing: .16em; text-transform: uppercase; color: var(--gold-hi); }
@@ -678,7 +674,7 @@ body:has(.claim[data-state=choose], .claim[data-state=forging])::after { opacity
 /* Reduced motion: light and opacity only; the bar still fills and quenches, because that is progress. */
 @media (prefers-reduced-motion: reduce) {
   .forge .claim .cl-piece, .forge .claim .cl-stage, .forge .claim .cl-mask, .forge .claim .cl-frame, .forge .claim .cl-title, .forge .claim .ui, .forge .claim .cl-chapel,
-  .forge .claim .cl-hearth, .forge .claim .cl-toast, .forge .claim .cl-front, .forge .claim .cl-plate, .forge .claim .cl-label, .forge .claim .cl-dark, .forge .claim .cl-heat, .forge .claim .cl-ledge { transition: opacity 200ms linear !important; }
+  .forge .claim .cl-hearth, .forge .claim .cl-toast, .forge .claim .cl-front, .forge .claim .cl-plate, .forge .claim .cl-label, .forge .claim .cl-dark, .forge .claim .cl-heat { transition: opacity 200ms linear !important; }
   .forge .claim .cl-mask i, .forge .claim .cl-frame > i, .forge .claim .cl-frame > i b, .forge .claim .cl-dims, .forge .claim .cl-tabline, .forge .claim .cl-plates, .forge .claim .cl-track, .forge .claim .cl-dia, .forge .claim .cl-fill::before { transition: opacity 150ms linear !important; }
   .forge .claim .ui, .forge .claim .cl-title, .forge .claim .cl-toast[data-on], .forge .claim .cl-toast { transform: none; }
   .forge .claim .cl-toast { transform: translateX(-50%) !important; }
