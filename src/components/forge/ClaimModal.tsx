@@ -26,7 +26,8 @@ import {
 
 // Claim: "Through the Smith's Eye". The screen becomes a viewfinder on the live sword, framed as each keepsake will
 // be (Close Study, Wallpaper, Armory Card). One strike forges the set: the camera flies from shot to shot, each
-// image resolves where it stands and drops into the contact strip, and the finished set is laid out lit.
+// image resolves where it stands and gives way to the next shot (its thumbnail develops in the strip), and the finished
+// set is laid out lit.
 // Pieces move by transform only; the camera keeps step with them (lib/claimCamera, same curve and duration).
 
 type Phase = 'choose' | 'forging' | 'done';
@@ -35,6 +36,8 @@ type Rect = ScreenRect;
 type Renderer = typeof import('../../lib/keepsakeRenderer');
 
 const ORDER: KeepsakeId[] = ['study', 'wallpaper', 'card'];
+/** The finished set as it is read, left to right and then down (keepsakeRenderer's arrangeSet): the arrows' order. */
+const SEEN = (P: boolean): KeepsakeId[] => (P ? ['wallpaper', 'card', 'study'] : ['study', 'card', 'wallpaper']);
 const META = Object.fromEntries(KEEPSAKES.map((k) => [k.id, k])) as Record<KeepsakeId, KeepsakeMeta>;
 const SHORT: Record<KeepsakeId, string> = { study: 'Study', wallpaper: 'Wallpaper', card: 'Card' };
 /** The widest a landscape title may run, as a share of the frame (keepsakeRenderer's TITLE_HARD_MAX; kept here so the dialog needs no three) */
@@ -105,7 +108,7 @@ const fitIn = (ar: number, b: Rect, v: 'center' | 'bottom' = 'center'): Rect => 
   if (h > b.h) { h = b.h; w = h * ar; }
   return { x: b.x + (b.w - w) / 2, y: v === 'bottom' ? b.y + b.h - h : b.y + (b.h - h) / 2, w, h };
 };
-const about = (r: Rect, f: number): Rect => ({ x: r.x - (r.w * f - r.w) / 2, y: r.y - (r.h * f - r.h) / 2, w: r.w * f, h: r.h * f });
+const shift = (r: Rect, x: number): Rect => ({ ...r, x: r.x + x });
 
 type Geo = {
   P: boolean; W: number; H: number;
@@ -121,7 +124,7 @@ function layout(W: number, H: number): Geo {
       P: true, W, H,
       vf: { x: 20, y: 54, w, h: H - 274 }, vfSet: { x: 20, y: 54, w, h: H - 324 }, strip: { y: H - 258, h: 36 },
       segs: H - 210, sb: { x: 20, y: H - 162, w }, line: H - 92, links: H - 60,
-      title: 56, set: { x: 28, y: 158, w: W - 56, h: H - 399 }, solo: { x: 30, y: 158, w: W - 60, h: H - 399 }, labels: 0,
+      title: 56, set: { x: 28, y: 158, w: W - 56, h: H - 399 }, solo: { x: 52, y: 158, w: W - 104, h: H - 399 }, labels: 0,
     };
   }
   // The viewfinder is a 16:9 box under the top margin; the tabs, the bar and the line stack under it.
@@ -136,14 +139,6 @@ function layout(W: number, H: number): Geo {
     segs: T + 18, sb: { x: (W - sbw) / 2, y: T + 76, w: sbw }, line: T + 150, links: T + 186,
     title: 52, set: { x: W * 0.062, y: 176, w: W * 0.876, h: T - 202 }, solo: { x: (W - soloW) / 2, y: 172, w: soloW, h: T - 198 }, labels: T - 6,
   };
-}
-
-function slotRects(G: Geo): Record<KeepsakeId, Rect> {
-  const h = G.strip.h, gap = 10, ws = ORDER.map((k) => h * META[k].aspect);
-  let x = (G.W - ws.reduce((a, b) => a + b, 0) - gap * (ORDER.length - 1)) / 2;
-  const out = {} as Record<KeepsakeId, Rect>;
-  ORDER.forEach((k, i) => { out[k] = { x, y: G.strip.y, w: ws[i], h }; x += ws[i] + gap; });
-  return out;
 }
 
 /** Where the camera's frame falls for a piece shown at `r`: the whole piece, or the card's chamber. */
@@ -349,11 +344,11 @@ function ClaimDialog() {
   const saveRef = useRef<HTMLButtonElement>(null);
   const ctaRef = useRef<HTMLButtonElement>(null);
   const tabRefs = useRef<Partial<Record<KeepsakeId, HTMLButtonElement | null>>>({});
+  const navRefs = useRef<Partial<Record<-1 | 1, HTMLButtonElement | null>>>({});
   const pfRefs = useRef<Partial<Record<KeepsakeId, HTMLDivElement | null>>>({});
   const underRefs = useRef<Partial<Record<KeepsakeId, HTMLCanvasElement | null>>>({});
   const frontRefs = useRef<Partial<Record<KeepsakeId, HTMLCanvasElement | null>>>({});
   const matRef = useRef<HTMLCanvasElement>(null);
-  const floorRef = useRef<HTMLCanvasElement>(null);
   const stillRefs = useRef<Partial<Record<KeepsakeId, HTMLCanvasElement | null>>>({});
   const pvRefs = useRef<Partial<Record<KeepsakeId, HTMLDivElement | null>>>({});
   const darkRefs = useRef<Partial<Record<KeepsakeId, HTMLElement | null>>>({});
@@ -377,12 +372,13 @@ function ClaimDialog() {
   /** The renderer's live previews (one per keepsake), let go of once the finished images stand in for them */
   const pvCanvases = useRef<Partial<Record<KeepsakeId, HTMLCanvasElement>>>({});
   const idxRef = useRef(0);
+  /** When a keepsake was last opened from the set */
+  const openedAt = useRef(0);
 
   // The pieces' own size: their frame in the viewfinder. Every other place is a scale of it.
   const base = useMemo(() => Object.fromEntries(ORDER.map((k) => [k, fitIn(META[k].aspect, G.vf)])) as Record<KeepsakeId, Rect>, [G]);
   // The finished set's places (the renderer's arrangeSet: it is here long before the set is)
   const SET = useMemo(() => R?.arrangeSet(G.set, P), [R, G, P]);
-  const slots = useMemo(() => slotRects(G), [G]);
   const vr = useCallback((k: KeepsakeId, forging: boolean) => fitIn(META[k].aspect, forging ? G.vfSet : G.vf), [G]);
 
   const title = R ? R.fileTitle(config, plate) : '';
@@ -392,6 +388,9 @@ function ClaimDialog() {
   // The keepsake in the frame and the one before it: a change to or from the card is staged differently (forge.css).
   const [trail, setTrail] = useState({ cur, prev: cur });
   if (trail.cur !== cur) setTrail({ cur, prev: trail.cur });
+  // The keepsake looked at and the one before it ('' is the set): opening, going back and stepping move differently.
+  const [look, setLook] = useState<{ at: KeepsakeId | ''; from: KeepsakeId | '' }>({ at: '', from: '' });
+  if (look.at !== inspect) setLook({ at: inspect, from: look.at });
   const fact = `3 keepsakes · ${RESOLUTION_LABEL} · ${shareFiles ? 'to Photos' : 'one .zip'}`;
 
   // Latest values for the flows and the key handler (they run outside React's render).
@@ -506,11 +505,7 @@ function ClaimDialog() {
             ctx.save(); ctx.translate(cx, cy);
             R.drawKeepsakeBackdrop('card', ctx, cw, ch, config, bg);
             ctx.restore();
-            const floor = floorRef.current, mat = matRef.current;
-            if (floor) {
-              floor.width = w; floor.height = h;
-              R.drawKeepsakeBackdrop('card', floor.getContext('2d')!, w, h, config, bg);
-            }
+            const mat = matRef.current;
             if (mat) {
               mat.width = w; mat.height = h;
               mat.getContext('2d')!.drawImage(under, 0, 0);
@@ -544,6 +539,35 @@ function ClaimDialog() {
   }, [R, base, config, plate]);
 
   useEmbers(R?.makeEmbers, embersRef, hearthRef, closing ? 0 : phase === 'done' ? 1 : 0.32, W, H, P, RM);
+
+  // Opened from the set, a keepsake's arrows come out of its frame as it lands and nudge once the way they lead.
+  // From one keepsake to the next they stay where they are.
+  useLayoutEffect(() => {
+    if (!look.at || look.from || RM) return;
+    for (const d of [-1, 1] as const) {
+      const el = navRefs.current[d];
+      if (!el) continue;
+      for (const a of el.getAnimations({ subtree: true })) a.cancel();
+      el.animate([{ opacity: 0, transform: `translateX(${-10 * d}px)` }, { opacity: 1, transform: 'none' }],
+        { duration: 560, delay: 380, easing: 'cubic-bezier(.22, 1, .36, 1)', fill: 'backwards' });
+      el.firstElementChild?.animate([{ transform: 'none' }, { transform: 'translateX(4px)', offset: 0.4 }, { transform: 'none' }],
+        { duration: 760, delay: 1000, easing: 'cubic-bezier(.65, 0, .35, 1)' });
+    }
+  }, [look, RM]);
+
+  // The set is laid out: the card settles from the viewfinder into its place, and the other two come out from beside
+  // it into theirs (forge.css fades them in).
+  useLayoutEffect(() => {
+    const { G: g, vr: at } = S.current, set = R?.arrangeSet(g.set, g.P);
+    if (phase !== 'done' || !set || RM) return;
+    const mid = (q: Rect) => [q.x + q.w / 2, q.y + q.h / 2], [cx, cy] = mid(set.card);
+    for (const k of ORDER) {
+      if (k === 'card') continue;
+      const [x, y] = mid(set[k]), f = (g.P ? 22 : 44) / Math.hypot(cx - x, cy - y) / (set[k].w / at(k, false).w);
+      pfRefs.current[k]?.animate([{ transform: `translate(${(cx - x) * f}px, ${(cy - y) * f}px)` }, { transform: 'none' }],
+        { duration: 680, delay: 120, easing: 'cubic-bezier(.22, 1, .36, 1)', fill: 'backwards' });
+    }
+  }, [phase, R, RM]);
 
   // The plate's width sets how far it stretches into the bar.
   useLayoutEffect(() => {
@@ -683,9 +707,32 @@ function ClaimDialog() {
       return;
     }
     if (s.phase === 'done') {
-      setInspect(k === s.inspect ? '' : k);
+      const back = k === s.inspect, a = document.activeElement;
+      if (!s.inspect) openedAt.current = performance.now();
+      // Going back in the middle of a step: the one still fading out returns from nothing, not with a jump to its place.
+      if (back) for (const o of ORDER) {
+        const el = pfRefs.current[o]?.parentElement;
+        if (o !== k && el && +getComputedStyle(el).opacity > 0.01) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 460, delay: 140, fill: 'backwards' });
+      }
+      setInspect(back ? '' : k);
+      setAnnounce(back ? 'All three keepsakes.' : '');
       snd('strike-finish', 1.04, 0.13);
+      // The focus stays with the keepsakes: a piece or an arrow about to be hidden hands it to the piece now in view.
+      if (a?.classList.contains('cl-piece') || (back && a?.closest('.cl-nav'))) {
+        requestAnimationFrame(() => (pfRefs.current[k]?.parentElement as HTMLElement | null)?.focus({ preventScroll: true }));
+      }
     }
+  };
+  /** Looking at one keepsake: the next one to its left or right in the set, if there is one (the set does not wrap,
+      so each slides in from the side where it stands). The arrow that runs out hands the focus to the other. */
+  const stepTo = (d: -1 | 1) => {
+    const s = S.current, seen = SEEN(s.G.P), i = s.inspect ? seen.indexOf(s.inspect) + d : -1;
+    // While one opens, the others are still fading out in the set (forge.css, data-move=hold).
+    if (s.phase !== 'done' || i < 0 || i >= seen.length || performance.now() - openedAt.current < 340) return;
+    select(seen[i]);
+    setAnnounce(`${META[seen[i]].name}.`);
+    const end = i === 0 || i === seen.length - 1;
+    if (end && document.activeElement === navRefs.current[d]) navRefs.current[d === 1 ? -1 : 1]?.focus({ preventScroll: true });
   };
 
   const strike = async () => {
@@ -780,6 +827,9 @@ function ClaimDialog() {
       await sleep(RM ? 250 : 760, sig);
       urls.current = [...new Set([...urls.current, ...set.items.map((x) => x.previewUrl)])];
       setResult(set);
+      // The card's picture covers the live sword: that goes now, or its tip would show over the card as it settles.
+      dip.current?.cancel();
+      dip.current = getKeepsakeScene()?.gl.domElement.animate([{ opacity: 0 }, { opacity: 0 }], 1000) ?? null;
       setDoneN(n); setPhase('done'); setInspect(''); setSaved(0); setBarMode(false);
       setAnnounce(`${S.current.title} is yours.`);
       dropPreviews();
@@ -892,7 +942,8 @@ function ClaimDialog() {
     try { await navigator.share(data); } catch { /* dismissed */ }
   };
 
-  // Keys: Escape steps back (inspect, then a render, then the dialog); arrows move between shots; Tab stays inside.
+  // Keys: Escape steps back (inspect, then a render, then the dialog); arrows move between shots, or between the
+  // keepsakes looked at one by one; Tab stays inside.
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   useLayoutEffect(() => {
     keys.current = (e: KeyboardEvent) => {
@@ -917,6 +968,11 @@ function ClaimDialog() {
         next.focus();
         return;
       }
+      if (s.phase === 'done' && s.inspect && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+        e.preventDefault();
+        stepTo(e.key === 'ArrowRight' ? 1 : -1);
+        return;
+      }
       if (typing || s.phase !== 'choose') return;
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         e.preventDefault();
@@ -933,17 +989,24 @@ function ClaimDialog() {
   }, []);
 
   // ── Where every keepsake stands ──
-  type Place = { r: Rect; o: number; z: number; lit?: boolean; pick?: boolean; editable?: boolean };
+  /** How a piece of the finished set gets to its place (forge.css): it flies there, fades out where it is and only then
+      moves, fades in where it already stands, or slides beside the one it changes places with. */
+  type Move = 'fly' | 'hold' | 'seat' | 'slide';
+  type Place = { r: Rect; o: number; z: number; move?: Move; lit?: boolean; pick?: boolean; editable?: boolean };
+  const solo = (k: KeepsakeId) => fitIn(META[k].aspect, G.solo, P ? 'center' : 'bottom');
+  const travel = RM ? 0 : Math.min(140, W * 0.13);
   const place = (k: KeepsakeId): Place => {
     const i = ORDER.indexOf(k);
     if (phase === 'choose') return k === sel ? { r: vr(k, false), o: 1, z: 2, editable: true } : { r: vr(k, false), o: 0, z: 2 };
-    if (phase === 'forging') {
-      if (i === idx && doneN <= i) return { r: vr(k, true), o: 1, z: 2 };
-      if (i < doneN) return { r: slots[k], o: 1, z: 3 };
-      return { r: vr(k, true), o: 0, z: 2 };
+    if (phase === 'forging') return { r: vr(k, true), o: i === idx ? 1 : 0, z: i < idx ? 3 : 2 };
+    if (inspect) {
+      if (k === inspect) return { r: solo(k), o: 1, z: 4, move: look.from ? 'slide' : 'fly', lit: true, pick: true };
+      // The others wait beside it, each on its own side, for the arrows to bring them in.
+      const seen = SEEN(P);
+      return { r: shift(solo(k), seen.indexOf(k) < seen.indexOf(inspect) ? -travel : travel), o: 0, z: 2, move: look.from ? 'slide' : 'hold' };
     }
-    if (inspect) return k === inspect ? { r: fitIn(META[k].aspect, G.solo, P ? 'center' : 'bottom'), o: 1, z: 4, lit: true, pick: true } : { r: about(SET![k], 0.96), o: 0, z: 2 };
-    return { r: SET![k], o: 1, z: 2, lit: true, pick: true };
+    const flies = k === (look.from || 'card');
+    return { r: SET![k], o: 1, z: flies ? 3 : 2, move: flies ? 'fly' : 'seat', lit: true, pick: true };
   };
   const places = Object.fromEntries(ORDER.map((k) => [k, place(k)])) as Record<KeepsakeId, Place>;
   const hole = live ? places[cur].r : null;
@@ -971,12 +1034,15 @@ function ClaimDialog() {
     { transform: `translate3d(${hr.x}px, ${hr.y + hr.h}px, 0)` },
     { transform: `translate3d(${hr.x + hr.w}px, ${hr.y + hr.h}px, 0)` },
   ];
-  const frameOn = live && !(phase === 'forging' && doneN > idx);
   // Where the card's chamber lies outside the hole (a tall card after a wide picture) the mask would darken it until
   // the hole arrived: the chamber's backdrop is laid there again, over the mask, so the card comes and goes whole.
   const matAt = vr('card', phase === 'forging');
   const ring = (r: Rect) => `${r.x}px ${r.y}px, ${r.x + r.w}px ${r.y}px, ${r.x + r.w}px ${r.y + r.h}px, ${r.x}px ${r.y + r.h}px, ${r.x}px ${r.y}px`;
   const matStyle: CSSProperties = { clipPath: `polygon(evenodd, 0 0, ${W}px 0, ${W}px ${H}px, 0 ${H}px, 0 0, ${ring(hr)})` };
+  // Under the sword: what fills the hole moves by transform, exactly with the mask; the backdrops are clipped a little
+  // outside it (a clip may run a frame behind the mask, and must not let the bare forge in at the edge).
+  const holeStyle: CSSProperties = { width: W, height: H, transform: `translate3d(${hr.x}px, ${hr.y}px, 0) scale(${hr.w / W}, ${hr.h / H})` };
+  const roomy: Rect = { x: hr.x - 12, y: hr.y - 12, w: hr.w + 24, h: hr.h + 24 };
   // A change to or from the card goes through the dark, on the flight's clock (forge.css).
   const staged = live && (trail.cur === 'card' || trail.prev === 'card') ? (trail.cur === 'card' ? 'in' : 'out') : undefined;
 
@@ -994,17 +1060,22 @@ function ClaimDialog() {
     const b = base[k], s = p.r.w / b.w;
     return { width: b.w, height: b.h, transform: `translate3d(${p.r.x}px, ${p.r.y}px, 0) scale(${s})`, opacity: p.o, zIndex: p.z, '--s': s.toFixed(4) } as CSSProperties;
   };
+  /** The hole over the next shot, in this finished picture's own pixels: the frame closes over it as it moves on. */
+  const clipTo = (k: KeepsakeId): CSSProperties => {
+    const next = ORDER[ORDER.indexOf(k) + 1];
+    if (phase !== 'forging' || !next) return {};
+    const a = vr(k, true), h = vr(next, true), s = a.w / base[k].w;
+    const px = [h.y - a.y, a.x + a.w - h.x - h.w, a.y + a.h - h.y - h.h, h.x - a.x].map((v) => `${(v / s).toFixed(1)}px`);
+    return { '--clip': `inset(${px.join(' ')})` } as CSSProperties;
+  };
 
   const under = underHost && createPortal(
-    <div className="cl-underlay" data-state={stateAttr} aria-hidden="true">
-      {/* Under them all, the chamber's dark over the whole card, seen only through the hole, for a change to or from
-          the card: where the window passes beyond the other keepsake's backdrop (a tall card after a wide picture) it
-          finds that, not the bare forge. */}
-      <div className="cl-floor" data-on={(live && staged === 'in') || undefined} data-hold={(live && staged === 'out') || undefined} style={{ clipPath: `polygon(${ring(hr)})` }}>
-        <canvas ref={floorRef} style={{ width: base.card.w, height: base.card.h, transform: `translate3d(${matAt.x}px, ${matAt.y}px, 0) scale(${matAt.w / base.card.w})` }} />
-      </div>
+    <div className="cl-underlay" data-state={stateAttr} style={{ clipPath: `polygon(${ring(roomy)})` }} aria-hidden="true">
+      {/* Under them all, the chamber's dark: where the hole, on its way from one shape to another, passes beyond both
+          keepsakes' backdrops it finds that, not the bare forge. Not on the way in, when the forge itself is the picture. */}
+      <div className="cl-floor" data-on={(live && trail.cur !== trail.prev) || undefined} style={holeStyle} />
       {ORDER.map((k) => {
-        // Each backdrop stays in the viewfinder (it never follows its picture down to the strip).
+        // Each backdrop stays in the viewfinder (it goes with the hole, not with its picture).
         const on = live && k === cur, r = phase === 'done' ? places[k].r : vr(k, phase === 'forging');
         return (
           <div key={k} className="cl-under" data-k={k} data-on={on || undefined} data-staged={staged} style={{ ...pieceStyle(k, { r, o: 1, z: k === 'card' && staged ? 3 : on ? 1 : 0 }), opacity: on ? 1 : 0 }}>
@@ -1013,7 +1084,7 @@ function ClaimDialog() {
         );
       })}
       {/* The forge's light lowered over the picture in the hole, under the card and the sword */}
-      <div className="cl-dusk" data-on={(live && cur === 'card') || undefined} style={{ clipPath: `polygon(${ring(hr)})` }} />
+      <div className="cl-dusk" data-on={(live && cur === 'card') || undefined} style={holeStyle} />
     </div>,
     underHost,
   );
@@ -1044,7 +1115,7 @@ function ClaimDialog() {
       {!P && ORDER.map((k) => {
         const p = places[k], on = phase === 'done' && !closing && p.o > 0;
         return (
-          <div key={k} className="cl-label" style={{ transform: `translate3d(${p.r.x + p.r.w / 2}px, ${G.labels}px, 0)`, opacity: on ? 1 : 0 }} aria-hidden={!on}>
+          <div key={k} className="cl-label" data-move={p.move} style={{ transform: `translate3d(${p.r.x + p.r.w / 2}px, ${G.labels}px, 0)`, opacity: on ? 1 : 0 }} aria-hidden={!on}>
             <span><b>{META[k].name}</b><em>{META[k].caption}</em></span>
           </div>
         );
@@ -1053,7 +1124,7 @@ function ClaimDialog() {
       <div id="claim-stage" className="cl-stage">
         {ORDER.map((k) => {
           const p = places[k], pick = !!p.pick && !closing;
-          const cls = `cl-piece${p.lit ? ' lit' : ''}${pick ? ' pick' : ''}${p.editable ? ' editable' : ''}${hot === k ? ' hotframe' : ''}${phase === 'forging' && ORDER.indexOf(k) < doneN ? ' docked' : ''}`;
+          const cls = `cl-piece${p.lit ? ' lit' : ''}${pick ? ' pick' : ''}${p.editable ? ' editable' : ''}${phase === 'forging' && ORDER.indexOf(k) < idx ? ' past' : ''}`;
           return (
             <div
               key={k}
@@ -1063,7 +1134,8 @@ function ClaimDialog() {
               data-show={shows[k]}
               data-in={p.o > 0 || undefined}
               data-staged={staged}
-              style={pieceStyle(k, p)}
+              data-move={p.move}
+              style={{ ...pieceStyle(k, p), ...clipTo(k) }}
               inert={!p.o || closing || undefined}
               role={pick ? 'button' : undefined}
               tabIndex={pick ? 0 : undefined}
@@ -1091,13 +1163,37 @@ function ClaimDialog() {
           );
         })}
         {/* The viewfinder's frame: one line and a gilt mount at each corner, on the edge of the hole and moving with
-            it from keepsake to keepsake. Worn while the frame is the viewfinder, shed as the picture docks. */}
-        <div className="cl-frame" data-on={frameOn || undefined} data-hot={phase === 'forging' || undefined} data-flash={!!hot || undefined} aria-hidden="true">
+            it from keepsake to keepsake. Worn while the frame is the viewfinder. */}
+        <div className="cl-frame" data-on={live || undefined} data-hot={phase === 'forging' || undefined} data-flash={!!hot || undefined} aria-hidden="true">
           {frameParts.map((st, i) => i < 4
             ? <i key={i} className={i < 2 ? 'h' : 'v'} style={st} />
             : <i key={i} className={['tl', 'tr', 'bl', 'br'][i - 4]} style={st}><b>{CORNER}</b></i>)}
         </div>
       </div>
+
+      {/* Looking at one keepsake: an arrow on each side, level with its middle, to the next one in the set on that side.
+          They keep clear of the widest keepsake and hold their place from one to the next, so a click can be repeated;
+          clicking the keepsake brings the set back. */}
+      {([-1, 1] as const).map((d) => {
+        const at = look.at || look.from || 'card', wide = solo('study'), r = solo(at);
+        const seen = SEEN(P), k = seen[seen.indexOf(at) + d], on = phase === 'done' && !!inspect && !closing && !!k;
+        return (
+          <div key={d} className="cl-nav" data-d={d < 0 ? 'prev' : 'next'} data-on={on || undefined} inert={!on || undefined}
+            style={{ transform: `translate3d(${d < 0 ? wide.x : wide.x + wide.w}px, ${r.y + r.h / 2}px, 0)` }}>
+            <button ref={(el) => { navRefs.current[d] = el; }} type="button" onClick={() => stepTo(d)}
+              aria-label={k ? `${d < 0 ? 'Previous' : 'Next'}: ${META[k].name}` : undefined}>
+              <span className="cl-nav-in" aria-hidden="true">
+                <svg viewBox="0 0 14 30">
+                  <linearGradient id={`cl-ink${d}`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="30">
+                    <stop stopColor="currentColor" stopOpacity=".3" /><stop offset=".5" stopColor="currentColor" /><stop offset="1" stopColor="currentColor" stopOpacity=".3" />
+                  </linearGradient>
+                  <path d="M1.5 1.5 12.5 15 1.5 28.5" stroke={`url(#cl-ink${d})`} />
+                </svg>
+              </span>
+            </button>
+          </div>
+        );
+      })}
 
       <div className="cl-flare" ref={flareRef} aria-hidden="true" />
 
@@ -1109,8 +1205,10 @@ function ClaimDialog() {
 
       <div className="cl-strip ui in-forging" style={{ top: G.strip.y, height: G.strip.h }} aria-hidden="true">
         {ORDER.map((k, i) => (
-          <i key={k} className="cl-slot" data-active={(phase === 'forging' && i === idx && doneN <= i) || undefined} data-full={i < doneN || undefined}
-            style={{ width: G.strip.h * META[k].aspect, height: G.strip.h }} />
+          <i key={k} className="cl-slot" data-active={(phase === 'forging' && i === idx && !items[k]) || undefined} data-full={!!items[k] || undefined}
+            style={{ width: G.strip.h * META[k].aspect, height: G.strip.h }}>
+            {items[k] && <img src={items[k]!.previewUrl} alt="" draggable={false} />}
+          </i>
         ))}
       </div>
 
@@ -1135,7 +1233,7 @@ function ClaimDialog() {
             </button>
           );
         })}
-        <i className="cl-tabline" data-show={(phase !== 'done' && activeSeg >= 0 && !(phase === 'forging' && doneN > idx)) || undefined} style={tabline} />
+        <i className="cl-tabline" data-show={(phase !== 'done' && activeSeg >= 0) || undefined} style={tabline} />
       </div>
 
       <div className={`cl-sb ui in-choose in-forging in-done${quenched ? ' quenched' : ''}${barMode && !quenched ? ' running' : ''}`}
@@ -1171,12 +1269,8 @@ function ClaimDialog() {
       </p>
 
       <div className="cl-links ui in-done" style={{ top: G.links, '--d': '420ms' } as CSSProperties} inert={phase !== 'done' || closing || undefined}>
-        {/* The two links keep their place; "Back to the set" comes and goes beside them. */}
-        <span className="cl-linkset">
-          <button type="button" className="cl-link cl-back" data-on={!!inspect || undefined} tabIndex={inspect ? 0 : -1} aria-hidden={!inspect || undefined} onClick={() => inspect && select(inspect)}>Back to the set</button>
-          {canShare && <button type="button" className="cl-link" onClick={share}>Share</button>}
-          <button type="button" className="cl-link" onClick={copyLink}>Copy link</button>
-        </span>
+        {canShare && <button type="button" className="cl-link" onClick={share}>Share</button>}
+        <button type="button" className="cl-link" onClick={copyLink}>Copy link</button>
       </div>
 
       <button type="button" className="cl-x" onClick={phase === 'forging' ? cancel : close} aria-label={phase === 'forging' ? 'Stop forging' : 'Close'}>

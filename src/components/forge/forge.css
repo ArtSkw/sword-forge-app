@@ -403,6 +403,7 @@
 .forge .cl-mask { inset: 0; pointer-events: none; transition: opacity 500ms var(--ease-leave); }
 .forge .cl-mask i { position: absolute; left: 0; top: 0; background: #030201; transform-origin: 0 0; transition: transform 900ms var(--ease-io); will-change: transform; }
 .forge .claim[data-state=closed] .cl-mask i { transition-duration: 700ms; }
+.forge .claim[data-state=done] .cl-mask i { transition-duration: 620ms; }
 /* Where the card's chamber lies outside the hole, its backdrop once more over the mask (ClaimModal clips it to
    outside the hole, on the flight's clock): it comes and goes with the card, so the mask never darkens part of it. */
 .forge .cl-mat canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform 900ms var(--ease-io); }
@@ -436,11 +437,24 @@
 /* In the viewfinder one keepsake gives way to the next on the flight's clock: its dress (vignette, finish) fades as
    the next one's comes, on one soft curve. */
 .forge .claim[data-state=choose] .cl-piece, .forge .claim[data-state=forging] .cl-piece { transition: transform 900ms var(--ease-io), --s 900ms var(--ease-io), opacity 900ms cubic-bezier(.45, 0, .55, 1); }
-.forge .claim[data-state=forging] .cl-piece.docked { transition-duration: 420ms, 420ms, 320ms; }
+/* Forged, a picture stays where it was taken and dissolves into the live sword under it, while the frame closes over
+   it on its way to the next shot (--clip: the next hole, in the picture's own pixels). */
+.forge .claim[data-state=forging] .cl-piece.past { transition: opacity 460ms var(--ease-leave); }
+.forge .cl-piece.past .cl-cook, .forge .cl-piece.past img { animation: cl-past 900ms var(--ease-io) both; }
+@keyframes cl-past { from { clip-path: inset(0); } to { clip-path: var(--clip, inset(0)); } }
+/* The finished set (ClaimModal's Move). A keepsake flies only between the set and the middle of the screen; the others
+   fade where they stand. From one keepsake to the next, both slide one short step the same way, one fading out as
+   the other fades in. */
+.forge [data-move=hold] { transition: transform 0s 320ms, --s 0s 320ms, opacity 320ms var(--ease-leave); }
+.forge [data-move=seat] { transition: transform 0s, --s 0s, opacity 460ms var(--ease-leave) 140ms; }
+.forge [data-move=slide] { transition: transform 620ms var(--ease-reveal), --s 620ms var(--ease-reveal), opacity 300ms var(--ease-leave); }
+.forge .cl-piece[data-move=slide][data-in] { transition-duration: 620ms, 620ms, 340ms; }
+.forge .cl-label[data-move=slide] { transition-duration: 620ms, 620ms, 120ms; }
+.forge .cl-label[data-move=slide][aria-hidden=false] { transition-duration: 620ms, 620ms, 320ms; transition-delay: 0s, 0s, 120ms; }
 .forge .cl-pf { position: absolute; inset: 0; overflow: hidden; transition: filter 480ms var(--ease-leave), box-shadow 500ms var(--ease-out);
   box-shadow: 0 0 0 calc(1px / var(--s)) rgba(201, 169, 97, .42), 0 calc(18px / var(--s)) calc(44px / var(--s)) rgba(0, 0, 0, .6); }
-/* In the viewfinder the line around a piece is the frame's (.cl-frame); docked and in the finished set it is its own */
-.forge .claim[data-state=choose] .cl-pf, .forge .claim[data-state=forging] .cl-piece:not(.docked) .cl-pf { box-shadow: 0 0 0 calc(1px / var(--s)) rgba(201, 169, 97, 0), 0 calc(18px / var(--s)) calc(44px / var(--s)) rgba(0, 0, 0, .6); }
+/* In the viewfinder the line around a piece is the frame's (.cl-frame); in the finished set it is its own */
+.forge .claim[data-state=choose] .cl-pf, .forge .claim[data-state=forging] .cl-pf { box-shadow: 0 0 0 calc(1px / var(--s)) rgba(201, 169, 97, 0), 0 calc(18px / var(--s)) calc(44px / var(--s)) rgba(0, 0, 0, .6); }
 .forge .cl-cook, .forge .cl-still, .forge .cl-pv, .forge .cl-pv canvas, .forge .cl-dark, .forge .cl-front, .forge .cl-piece img, .forge .cl-heat { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .forge .cl-dark { opacity: 0; background: #080503; pointer-events: none; transition: opacity 240ms linear; }
 .forge .cl-still, .forge .cl-pv { opacity: 0; }
@@ -452,8 +466,6 @@
 @keyframes cl-in { from { opacity: 0; } }
 .forge .cl-heat { opacity: 0; pointer-events: none; background: radial-gradient(70% 55% at 25% 85%, rgba(255, 140, 52, .3), transparent 70%); mix-blend-mode: screen; transition: opacity 300ms linear; }
 .forge .cl-piece.lit .cl-pf { box-shadow: 0 0 0 calc(1px / var(--s)) rgba(233, 212, 154, .85), 0 calc(22px / var(--s)) calc(60px / var(--s)) rgba(0, 0, 0, .7), 0 0 calc(46px / var(--s)) rgba(233, 180, 110, .13); }
-.forge .cl-piece.hotframe .cl-pf { box-shadow: 0 0 0 calc(1.5px / var(--s)) #ffc27a, 0 calc(22px / var(--s)) calc(60px / var(--s)) rgba(0, 0, 0, .7), 0 0 calc(60px / var(--s)) rgba(255, 150, 60, .38); transition-duration: 120ms; }
-.forge .cl-piece.pick { cursor: pointer; }
 .forge .cl-piece.pick:focus-visible { outline: none; }
 .forge .cl-piece.pick:focus-visible .cl-pf { outline: calc(1px / var(--s)) solid var(--gold-hi); outline-offset: calc(5px / var(--s)); }
 @media (hover: hover) and (pointer: fine) { .forge .cl-piece.pick:hover .cl-pf { filter: brightness(1.06); } }
@@ -544,9 +556,14 @@
 
 /* The contact strip under the frame while the set is forged */
 .forge .cl-strip { left: 0; right: 0; display: flex; gap: 10px; justify-content: center; align-items: flex-end; pointer-events: none; }
-.forge .cl-slot { box-sizing: border-box; border: 1px dashed rgba(201, 169, 97, .28); border-radius: 2px; transition: border-color 300ms, background 300ms; }
+.forge .cl-slot { position: relative; overflow: hidden; box-sizing: border-box; border: 1px dashed rgba(201, 169, 97, .28); border-radius: 2px; transition: border-color 300ms, background 300ms; }
 .forge .cl-slot[data-active] { border-style: solid; border-color: rgba(233, 212, 154, .7); background: radial-gradient(circle at 50% 70%, rgba(255, 140, 52, .2), transparent 70%); }
-.forge .cl-slot[data-full] { border-color: transparent; }
+/* A finished picture's thumbnail develops in its place, out of the fire: ember light first, then the picture as it cools */
+.forge .cl-slot[data-full] { border: 0; box-shadow: 0 0 0 1px rgba(201, 169, 97, .42); }
+.forge .cl-slot img { display: block; width: 100%; height: 100%; object-fit: cover; animation: cl-develop 900ms var(--ease-leave) both; }
+.forge .cl-slot[data-full]::after { content: ''; position: absolute; inset: 0; opacity: 0; background: radial-gradient(90% 120% at 50% 100%, #ffb866, rgba(214, 96, 34, .85) 55%, rgba(120, 44, 14, .6)); animation: cl-cool 1300ms var(--ease-leave); }
+@keyframes cl-develop { from { opacity: 0; } }
+@keyframes cl-cool { from { opacity: 0; } 22% { opacity: .5; } to { opacity: 0; } }
 
 /* The three names: tabs while choosing, the run's stations while forging. The accent is a tapered stroke. */
 .forge .cl-segs { display: grid; grid-template-columns: repeat(3, 1fr); height: 44px; align-items: center; }
@@ -614,9 +631,28 @@
 .forge .cl-swap { display: inline-block; animation: cl-swap 180ms var(--ease-out) both; }
 @keyframes cl-swap { from { opacity: 0; transform: translateY(4px); } }
 .forge .cl-links { left: 0; right: 0; display: flex; gap: 26px; align-items: center; justify-content: center; }
-.forge .cl-linkset { position: relative; display: flex; gap: 26px; align-items: center; }
-.forge .cl-links .cl-back { position: absolute; right: calc(100% + 26px); top: 0; opacity: 0; visibility: hidden; transition: color 200ms, opacity 160ms var(--ease-in), visibility 0s 160ms; }
-.forge .cl-links .cl-back[data-on] { opacity: 1; visibility: visible; transition: color 200ms, opacity 260ms var(--ease-out) 120ms; }
+
+/* Looking at one keepsake: an arrow on each side, level with its middle (ClaimModal brings them out of the frame when
+   it is opened). One plain fine line, brightest at the point and running out along its arms, as the frame's corner strokes do. */
+.forge .cl-nav { left: 0; top: 0; z-index: 6; width: 0; height: 0; opacity: 0; transition: opacity 140ms var(--ease-in), transform 0s 140ms; }
+.forge .cl-nav[data-on] { opacity: 1; transition: opacity 260ms var(--ease-out) 200ms, transform 620ms var(--ease-reveal); }
+.forge .cl-nav button { position: absolute; top: -28px; left: 16px; width: 56px; height: 56px; border-radius: 50%; color: var(--gold); transition: color 200ms; }
+.forge .cl-nav[data-d=prev] button { left: -72px; }
+.forge .cl-nav-in { position: absolute; inset: 0; display: grid; place-items: center; }
+.forge .cl-nav[data-d=prev] .cl-nav-in { scale: -1 1; }
+.forge .cl-nav svg { width: 14px; height: 30px; overflow: visible; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: translate 280ms var(--ease-out), filter 280ms; }
+@media (hover: hover) and (pointer: fine) {
+  .forge .cl-nav button:hover { color: var(--gold-hi); }
+  .forge .cl-nav button:hover svg { translate: 4px 0; filter: drop-shadow(0 0 6px rgba(233, 212, 154, .45)); }
+}
+.forge .cl-nav button:active svg { translate: 7px 0; transition-duration: 90ms; }
+.forge .cl-nav button:focus-visible { outline: 1px solid rgba(233, 212, 154, .55); outline-offset: -4px; color: var(--gold-hi); }
+.forge .claim[data-dev=phone] .cl-nav button { top: -22px; left: 4px; width: 44px; height: 44px; }
+.forge .claim[data-dev=phone] .cl-nav[data-d=prev] button { left: -48px; }
+.forge .claim[data-dev=phone] .cl-nav svg { width: 11px; height: 24px; stroke-width: 1.9; }
+/* Clicking a keepsake opens it, and clicking it again brings the set back */
+.forge .claim[data-state=done] .cl-piece.pick { cursor: zoom-in; }
+.forge .claim[data-state=done][data-inspect]:not([data-inspect='']) .cl-piece.pick { cursor: zoom-out; }
 .forge .cl-link { position: relative; padding: 6px 1px 7px; border-radius: 2px; font: 400 15px/1 var(--text); color: var(--gold); white-space: nowrap; transition: color 200ms; }
 .forge .cl-link::before { content: ''; position: absolute; inset: -9px -10px; }
 .forge .cl-link::after { content: ''; position: absolute; left: 0; right: 0; bottom: 2px; height: 1px; background: linear-gradient(90deg, var(--gold), var(--gold-hi)); transform: scaleX(0); transform-origin: 100% 50%; transition: transform 280ms var(--ease-out); }
@@ -640,9 +676,10 @@
 body::after { transition: opacity 200ms cubic-bezier(.4, 0, 1, 1); }
 body:has(.claim[data-state=choose], .claim[data-state=forging])::after { opacity: 0; transition: opacity 400ms cubic-bezier(.2, 0, 0, 1) 620ms; }
 
-/* Under the live sword (AppShell's #claim-under): each keepsake's backdrop, in step with its piece */
-.cl-underlay { position: absolute; inset: 0; pointer-events: none; transition: opacity 400ms cubic-bezier(.2, 0, 0, 1) 620ms; }
-.cl-underlay[data-state=closed] { opacity: 0; transition: opacity 200ms cubic-bezier(.4, 0, 1, 1); }
+/* Under the live sword (AppShell's #claim-under): each keepsake's backdrop, in step with its piece, and all of it clipped to
+   just outside the frame's hole on the flight's clock (ClaimModal) */
+.cl-underlay { position: absolute; inset: 0; pointer-events: none; transition: opacity 400ms cubic-bezier(.2, 0, 0, 1) 620ms, clip-path 900ms cubic-bezier(.65, 0, .35, 1); }
+.cl-underlay[data-state=closed] { opacity: 0; transition: opacity 200ms cubic-bezier(.4, 0, 1, 1), clip-path 700ms cubic-bezier(.65, 0, .35, 1); }
 /* The backdrop leaving holds whole under the flight and goes once it is covered; the one arriving fades in over it,
    on the flight's clock and a soft curve: never two half-clear backdrops with the forge showing through. */
 .cl-under { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform, opacity; transition: transform 900ms cubic-bezier(.65, 0, .35, 1), opacity 200ms linear 900ms; }
@@ -655,21 +692,18 @@ body:has(.claim[data-state=choose], .claim[data-state=forging])::after { opacity
    place (its ornament over the sword, its chamber under it, .cl-mat where the mask would darken the chamber), by
    opacity only. Mirrored on the way back. The stage is written on each element that moves by it (data-staged), so
    its fade starts with its own change. */
-.cl-dusk { position: absolute; inset: 0; z-index: 2; background: #060403; opacity: 0; transition: clip-path 900ms cubic-bezier(.65, 0, .35, 1), opacity 450ms cubic-bezier(.2, 0, 0, 1) 450ms; }
-.cl-dusk[data-on] { opacity: .94; transition: clip-path 900ms cubic-bezier(.65, 0, .35, 1), opacity 450ms cubic-bezier(.4, 0, 1, 1); }
-.forge .claim .cl-piece[data-staged]:not([data-in]):not(.docked) { transition-duration: 900ms, 900ms, 450ms; transition-delay: 0s, 0s, 0ms; transition-timing-function: cubic-bezier(.65, 0, .35, 1), cubic-bezier(.65, 0, .35, 1), cubic-bezier(.4, 0, 1, 1); }
+.cl-dusk { position: absolute; left: 0; top: 0; transform-origin: 0 0; z-index: 2; background: #060403; opacity: 0; transition: transform 900ms cubic-bezier(.65, 0, .35, 1), opacity 450ms cubic-bezier(.2, 0, 0, 1) 450ms; }
+.cl-dusk[data-on] { opacity: .94; transition: transform 900ms cubic-bezier(.65, 0, .35, 1), opacity 450ms cubic-bezier(.4, 0, 1, 1); }
+.forge .claim .cl-piece[data-staged]:not([data-in]):not(.past) { transition-duration: 900ms, 900ms, 450ms; transition-delay: 0s, 0s, 0ms; transition-timing-function: cubic-bezier(.65, 0, .35, 1), cubic-bezier(.65, 0, .35, 1), cubic-bezier(.4, 0, 1, 1); }
 .forge .claim .cl-mat[data-staged=out] { transition-duration: 900ms, 450ms; transition-delay: 0s, 0ms; transition-timing-function: cubic-bezier(.65, 0, .35, 1), cubic-bezier(.4, 0, 1, 1); }
 .cl-underlay .cl-under[data-staged=out][data-k=card] { transition-duration: 900ms, 450ms; transition-delay: 0s, 0ms; transition-timing-function: cubic-bezier(.65, 0, .35, 1), cubic-bezier(.4, 0, 1, 1); }
-.forge .claim .cl-piece[data-staged][data-in]:not(.docked) { transition-duration: 900ms, 900ms, 450ms; transition-delay: 0s, 0s, 450ms; transition-timing-function: cubic-bezier(.65, 0, .35, 1), cubic-bezier(.65, 0, .35, 1), cubic-bezier(.45, 0, .55, 1); }
+.forge .claim .cl-piece[data-staged][data-in]:not(.past) { transition-duration: 900ms, 900ms, 450ms; transition-delay: 0s, 0s, 450ms; transition-timing-function: cubic-bezier(.65, 0, .35, 1), cubic-bezier(.65, 0, .35, 1), cubic-bezier(.45, 0, .55, 1); }
 .forge .claim .cl-mat[data-staged=in] { transition-duration: 900ms, 450ms; transition-delay: 0s, 450ms; transition-timing-function: cubic-bezier(.65, 0, .35, 1), cubic-bezier(.45, 0, .55, 1); }
 .cl-underlay .cl-under[data-staged=in][data-on] { transition-duration: 900ms, 450ms; transition-delay: 0s, 450ms; transition-timing-function: cubic-bezier(.65, 0, .35, 1), cubic-bezier(.45, 0, .55, 1); }
 .cl-under canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-/* The chamber's dark under the other backdrops, clipped to the hole (ClaimModal sets it, on the flight's clock): there
-   while the card is in the frame, and through the flight away from it */
-.cl-floor { position: absolute; inset: 0; opacity: 0; transition: clip-path 900ms cubic-bezier(.65, 0, .35, 1), opacity 160ms linear; }
-.cl-floor canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform 900ms cubic-bezier(.65, 0, .35, 1); }
-.cl-floor[data-on] { opacity: 1; transition: clip-path 900ms cubic-bezier(.65, 0, .35, 1), opacity 200ms linear; }
-.cl-floor[data-hold] { transition: clip-path 900ms cubic-bezier(.65, 0, .35, 1), opacity 200ms linear 900ms; }
+/* The chamber's dark under the backdrops, once the frame has begun to change from one keepsake to another */
+.cl-floor { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #060403; opacity: 0; transition: transform 900ms cubic-bezier(.65, 0, .35, 1), opacity 160ms linear; }
+.cl-floor[data-on] { opacity: 1; transition: transform 900ms cubic-bezier(.65, 0, .35, 1), opacity 200ms linear; }
 
 /* Reduced motion: light and opacity only; the bar still fills and quenches, because that is progress. */
 @media (prefers-reduced-motion: reduce) {
@@ -677,12 +711,18 @@ body:has(.claim[data-state=choose], .claim[data-state=forging])::after { opacity
   .forge .claim .cl-hearth, .forge .claim .cl-toast, .forge .claim .cl-front, .forge .claim .cl-plate, .forge .claim .cl-label, .forge .claim .cl-dark, .forge .claim .cl-heat { transition: opacity 200ms linear !important; }
   .forge .claim .cl-mask i, .forge .claim .cl-frame > i, .forge .claim .cl-frame > i b, .forge .claim .cl-dims, .forge .claim .cl-tabline, .forge .claim .cl-plates, .forge .claim .cl-track, .forge .claim .cl-dia, .forge .claim .cl-fill::before { transition: opacity 150ms linear !important; }
   .forge .claim .ui, .forge .claim .cl-title, .forge .claim .cl-toast[data-on], .forge .claim .cl-toast { transform: none; }
+  .forge .claim .cl-nav { transition: opacity 150ms linear, transform 0s 150ms !important; }
+  .forge .claim .cl-nav[data-on] { transition: opacity 150ms linear 150ms !important; }
+  .forge .claim .cl-nav svg { transition: none; }
+  /* Fades out where it is, then moves unseen */
+  .forge .claim .cl-piece[data-move=hold] { transition: transform 0s 200ms, --s 0s 200ms, opacity 200ms linear !important; }
+  .forge .claim .cl-label[aria-hidden=true] { transition: none !important; }
   .forge .claim .cl-toast { transform: translateX(-50%) !important; }
   .forge .claim .cl-sb[data-mode=bar] .cl-plates { transform: translateX(-50%); }
   .forge .claim .cl-fill, .forge .claim .cl-spark { transition-duration: 180ms !important; }
   /* The camera cuts: so do the backdrops under it (a fade would show the raw forge between two of them) */
   .cl-underlay { transition: opacity 150ms linear; }
-  .cl-underlay .cl-under, .cl-underlay .cl-floor, .cl-underlay .cl-floor canvas, .cl-underlay .cl-dusk { transition: none !important; }
+  .cl-underlay .cl-under, .cl-underlay .cl-floor, .cl-underlay .cl-dusk { transition: none !important; }
   .forge .claim .cl-mat, .forge .claim .cl-mat canvas { transition: none !important; }
   /* Forging, the piece in the frame is whole at once: the still of the live sword is laid in it two frames later */
   .forge .claim[data-state=forging] .cl-piece[data-in] { transition: none !important; }
