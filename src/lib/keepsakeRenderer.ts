@@ -936,7 +936,7 @@ function drawPlaque(ctx: CanvasRenderingContext2D, W: number, H: number, config:
   const verdict = smithVerdict(config);
   const phys = swordPhysics(config);
   const name = sanitizeBladeName(bladeName) || form?.name || preset.name;
-  const kicker = [preset.name, form?.era, verdict.stamp].filter(Boolean).join(' · ').toUpperCase();
+  const kicker = [preset.name, form?.era].filter(Boolean).join(' · ').toUpperCase();
   const stats = [`${phys.massKg.toFixed(2)} kg`, `blade ${phys.bladeCm} cm`, `balances ${Math.round(phys.balanceCm)} cm from the cross`];
 
   // Sizes and the gaps between lines; the block is centred with 0.35 extra above.
@@ -1393,8 +1393,8 @@ export function makeEmbers(c: HTMLCanvasElement, W: number, H: number, N: number
   };
 }
 
-/** Claim's finished set. Row (desktop): wings low, the card high, on one ledge. Altar (phone): wallpaper and card above, the study below. */
-export function arrangeSet(b: ScreenRect, P: boolean): Record<KeepsakeId, ScreenRect> & { ledge: number[] } {
+/** Claim's finished set. Row (desktop): wings low, the card high, bottoms aligned. Altar (phone): wallpaper and card above, the study below. */
+export function arrangeSet(b: ScreenRect, P: boolean): Record<KeepsakeId, ScreenRect> {
   const ar = (k: KeepsakeId) => KEEPSAKES.find((m) => m.id === k)!.aspect;
   if (!P) {
     const hC = b.h, hF = hC * 0.6, wS = hF * ar('study'), wC = hC * ar('card'), wW = hF * ar('wallpaper'), gap = b.w > 900 ? 64 : 18;
@@ -1403,7 +1403,7 @@ export function arrangeSet(b: ScreenRect, P: boolean): Record<KeepsakeId, Screen
     const study = { x, y: bot - hF * f, w: wS * f, h: hF * f }; x += (wS + gap) * f;
     const card = { x, y: bot - hC * f, w: wC * f, h: hC * f }; x += (wC + gap) * f;
     const wallpaper = { x, y: bot - hF * f, w: wW * f, h: hF * f };
-    return { study, card, wallpaper, ledge: [bot] };
+    return { study, card, wallpaper };
   }
   const g = 12;
   let hT = (b.w - g) / (ar('wallpaper') + ar('card')), hS = b.w / ar('study');
@@ -1414,7 +1414,6 @@ export function arrangeSet(b: ScreenRect, P: boolean): Record<KeepsakeId, Screen
     wallpaper: { x, y, w: hT * ar('wallpaper'), h: hT },
     card: { x: x + hT * ar('wallpaper') + g * f, y, w: hT * ar('card'), h: hT },
     study: { x, y: y + hT + g * f, w, h: hS },
-    ledge: [y + hT, y + hT + g * f + hS],
   };
 }
 

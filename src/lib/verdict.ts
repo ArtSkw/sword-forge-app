@@ -7,8 +7,6 @@ import { ECUSSON_YEARS, GRIPS, GUARDS, MESSER_CAPS, POMMELS, RING_CHOICES, STEEL
 // short. He says what he did.
 
 export type SmithVerdict = {
-  /** The plate's stamp: how the sword stands to its source and its period */
-  stamp: string;
   /** The Armory Card's one line: the craft if the sword has one, otherwise how it stands to its period */
   card: string;
 };
@@ -42,14 +40,6 @@ export function smithVerdict(config: SwordConfig): SmithVerdict {
   const faithful = !!form && matchesForm(config, form);
   const earthFound = config.finish.age >= 0.8;
 
-  let stamp: string;
-  if (earthFound) stamp = 'Earth-Found';
-  else if (!form) stamp = 'To the Patron’s Order';
-  else if (faithful) stamp = 'True to the Source';
-  else if (off === 0) stamp = 'True to the Period';
-  else if (off >= 3) stamp = 'Of Several Ages';
-  else stamp = 'Smith’s Liberty';
-
   const card = earthFound
     ? 'Out of the ground, and the line still holds.'
     : config.blade.flame
@@ -73,5 +63,5 @@ export function smithVerdict(config: SwordConfig): SmithVerdict {
                       : 'Fittings of several ages. I rather like it.';
 
   // An earth-found sword speaks of the ground first; otherwise the craft, when there is one, outranks the period.
-  return { stamp, card };
+  return { card };
 }

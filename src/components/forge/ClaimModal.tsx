@@ -1040,10 +1040,7 @@ function ClaimDialog() {
       <div className="cl-hearth" ref={hearthRef} aria-hidden="true"><i /></div>
       <canvas className="cl-embers" ref={embersRef} style={{ width: W, height: H }} aria-hidden="true" />
 
-      {/* The finished set stands on a ledge; on desktop each keepsake is named under it. */}
-      {(phase === 'done' ? (inspect ? [places[inspect].r.y + places[inspect].r.h] : SET!.ledge) : []).map((y, i) => (
-        <i key={i} className="cl-ledge" style={{ left: G.set.x - 20, top: y, width: G.set.w + 40 }} aria-hidden="true" />
-      ))}
+      {/* On desktop each keepsake of the finished set is named under it. */}
       {!P && ORDER.map((k) => {
         const p = places[k], on = phase === 'done' && !closing && p.o > 0;
         return (
