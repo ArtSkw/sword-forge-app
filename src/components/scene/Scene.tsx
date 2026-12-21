@@ -205,7 +205,7 @@ function claimFrame(
       target: controls ? controls.target.clone() : new THREE.Vector3(),
     });
   }
-  const p = claimCamera.frame(performance.now());
+  const p = claimCamera.frame(frameTime());
   if (!p) return true;
   cam.position.copy(p.position);
   cam.quaternion.copy(p.quaternion);
@@ -426,7 +426,7 @@ function SceneContents() {
   const layout = useMemo(() => getSwordLayout(config), [config]);
   useFrame(() => {
     const group = swordGroupRef.current;
-    if (!group) return;
+    if (!group || claimCamera.isActive()) return;
     for (const { id } of STATIONS) {
       v.current.set(0, anchorY(id, layout), 0).applyMatrix4(group.matrixWorld).project(camera);
       const a = anchors[id];
@@ -491,11 +491,14 @@ function SceneContents() {
 }
 
 // Feeds each frame's interval to the governor and applies its resolution.
-// A change waits while the camera glides: resizing the canvas mid-move would show as a hitch in it.
+// A change waits while the camera glides or Claim holds the viewport: resizing the canvas mid-move would show as a hitch,
+// and pausing the frameloop during 4K export or Claim's finished set must not register as a dropped-frame spike.
 function AdaptiveResolution({ onChange }: { onChange: (dpr: number) => void }) {
   const governor = useMemo(() => createGovernor(LADDER.length, GOVERN_AFTER_MS), []);
   const last = useRef(0), pending = useRef<number | null>(null);
   useFrame(() => {
+    const s = useConfigStore.getState();
+    if (claimCamera.isActive() || s.exporting || s.covered) { last.current = 0; return; }
     const now = performance.now(), dt = last.current ? now - last.current : 0;
     last.current = now;
     const level = dt ? governor.frame(dt, now) : null;

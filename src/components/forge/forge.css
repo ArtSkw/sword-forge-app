@@ -452,9 +452,10 @@
 .forge .cl-label[data-move=slide] { transition-duration: 620ms, 620ms, 120ms; }
 .forge .cl-label[data-move=slide][aria-hidden=false] { transition-duration: 620ms, 620ms, 320ms; transition-delay: 0s, 0s, 120ms; }
 .forge .cl-pf { position: absolute; inset: 0; overflow: hidden; transition: filter 480ms var(--ease-leave), box-shadow 500ms var(--ease-out);
-  box-shadow: 0 0 0 calc(1px / var(--s)) rgba(201, 169, 97, .42), 0 calc(18px / var(--s)) calc(44px / var(--s)) rgba(0, 0, 0, .6); }
-/* In the viewfinder the line around a piece is the frame's (.cl-frame); in the finished set it is its own */
-.forge .claim[data-state=choose] .cl-pf, .forge .claim[data-state=forging] .cl-pf { box-shadow: 0 0 0 calc(1px / var(--s)) rgba(201, 169, 97, 0), 0 calc(18px / var(--s)) calc(44px / var(--s)) rgba(0, 0, 0, .6); }
+  box-shadow: 0 0 0 calc(1px / var(--s)) rgba(201, 169, 97, .42), 0 min(24px, calc(18px / var(--s))) min(56px, calc(44px / var(--s))) rgba(0, 0, 0, .6); }
+/* In the viewfinder the line around a piece is the frame's (.cl-frame) and the mask surrounds it, so no hidden drop
+   shadow is rasterised during the 900 ms flights or forging; in the finished set it wears its own shadow. */
+.forge .claim[data-state=choose] .cl-pf, .forge .claim[data-state=forging] .cl-pf { box-shadow: none; }
 .forge .cl-cook, .forge .cl-still, .forge .cl-pv, .forge .cl-pv canvas, .forge .cl-dark, .forge .cl-front, .forge .cl-piece img, .forge .cl-heat { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .forge .cl-dark { opacity: 0; background: #080503; pointer-events: none; transition: opacity 240ms linear; }
 .forge .cl-still, .forge .cl-pv { opacity: 0; }
@@ -465,7 +466,7 @@
 .forge .cl-piece img { object-fit: cover; user-select: none; animation: cl-in 200ms linear both; }
 @keyframes cl-in { from { opacity: 0; } }
 .forge .cl-heat { opacity: 0; pointer-events: none; background: radial-gradient(70% 55% at 25% 85%, rgba(255, 140, 52, .3), transparent 70%); mix-blend-mode: screen; transition: opacity 300ms linear; }
-.forge .cl-piece.lit .cl-pf { box-shadow: 0 0 0 calc(1px / var(--s)) rgba(233, 212, 154, .85), 0 calc(22px / var(--s)) calc(60px / var(--s)) rgba(0, 0, 0, .7), 0 0 calc(46px / var(--s)) rgba(233, 180, 110, .13); }
+.forge .cl-piece.lit .cl-pf { box-shadow: 0 0 0 calc(1px / var(--s)) rgba(233, 212, 154, .85), 0 min(28px, calc(22px / var(--s))) min(76px, calc(60px / var(--s))) rgba(0, 0, 0, .7), 0 0 min(58px, calc(46px / var(--s))) rgba(233, 180, 110, .13); }
 .forge .cl-piece.pick:focus-visible { outline: none; }
 .forge .cl-piece.pick:focus-visible .cl-pf { outline: calc(1px / var(--s)) solid var(--gold-hi); outline-offset: calc(5px / var(--s)); }
 @media (hover: hover) and (pointer: fine) { .forge .cl-piece.pick:hover .cl-pf { filter: brightness(1.06); } }
@@ -578,6 +579,7 @@
 
 /* The strike bar: the plate is hammered flat into the bar, and the quenched bar rises into Save */
 .forge .cl-sb { height: 56px; }
+.forge .claim[data-state=done] .cl-sb { transition: opacity 420ms var(--ease-reveal) var(--d, 0ms), transform 520ms var(--ease-reveal) var(--d, 0ms), top 620ms var(--ease-io); }
 .forge .cl-dia { position: absolute; top: 50%; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; transform: rotate(45deg); background: var(--gold); box-shadow: 0 0 8px rgba(201, 169, 97, .45); opacity: 0; transition: opacity 200ms linear, background 400ms, box-shadow 400ms; }
 .forge .cl-dia.l { left: 4px; }
 .forge .cl-dia.r { left: calc(100% - 4px); }
@@ -624,7 +626,7 @@
 .forge .cl-sb.quenched .cl-glow { opacity: 1; box-shadow: 0 0 12px rgba(233, 212, 154, .5); }
 
 /* The line under the bar (facts, or the stage verb) and the links */
-.forge .cl-line { left: 0; right: 0; height: 20px; margin: 0; pointer-events: none; }
+.forge .cl-line { left: 0; right: 0; height: 20px; margin: 0; pointer-events: none; transition: top 620ms var(--ease-io); }
 .forge .cl-line > span { position: absolute; left: 0; right: 0; top: 0; text-align: center; white-space: nowrap; }
 .forge .cl-meta { font: 400 14px/1.35 var(--text); color: var(--gold-meta); font-variant-numeric: lining-nums tabular-nums; }
 .forge .cl-verb { font: italic 400 14px/1.35 var(--text); color: rgba(216, 192, 138, .72); }
