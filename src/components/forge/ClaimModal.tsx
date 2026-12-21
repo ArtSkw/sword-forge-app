@@ -114,30 +114,59 @@ type Geo = {
   P: boolean; W: number; H: number;
   vf: Rect; vfSet: Rect; strip: { y: number; h: number };
   segs: number; sb: { x: number; y: number; w: number }; line: number; links: number;
+  done: { sb: number; line: number; links: number };
   title: number; set: Rect; solo: Rect; labels: number;
 };
 
 function layout(W: number, H: number): Geo {
   if (W < 700) {
     const w = W - 40;
+    const set: Rect = { x: 28, y: 158, w: W - 56, h: H - 399 };
+    // Exact height of the phone altar (matches keepsakeRenderer.arrangeSet): bring the title down closer to the keepsakes
+    // while keeping the bottom action wrapper anchored at the bottom.
+    const g = 12, arT = META.wallpaper.aspect + META.card.aspect;
+    const hT = (set.w - g) / arT, hS = set.w / META.study.aspect;
+    const f = Math.min(1, Math.max(0, set.h) / (hT + g + hS));
+    const setTop = set.y + (set.h - (hT * f + g * f + hS * f));
+    const title = Math.max(56, Math.round(setTop - 76 - 52));
+    const soloY = Math.max(158, title + 112);
+    const solo: Rect = { x: 52, y: soloY, w: W - 104, h: Math.max(180, set.y + set.h - soloY) };
     return {
       P: true, W, H,
       vf: { x: 20, y: 54, w, h: H - 274 }, vfSet: { x: 20, y: 54, w, h: H - 324 }, strip: { y: H - 258, h: 36 },
       segs: H - 210, sb: { x: 20, y: H - 162, w }, line: H - 92, links: H - 60,
-      title: 56, set: { x: 28, y: 158, w: W - 56, h: H - 399 }, solo: { x: 52, y: 158, w: W - 104, h: H - 399 }, labels: 0,
+      done: { sb: H - 162, line: H - 92, links: H - 60 },
+      title, set, solo, labels: 0,
     };
   }
-  // The viewfinder is a 16:9 box under the top margin; the tabs, the bar and the line stack under it.
+  // The viewfinder is a 16:9 box; the tabs, the bar and the line stack under it, centred vertically as one block.
   const pad = Math.min(68, Math.max(24, H * 0.0756));
   let vh = Math.max(180, H - 50 - 206 - pad);
   const vw = Math.min(W - 96, vh * 16 / 9);
   vh = vw * 9 / 16;
-  const T = 50 + vh, sw = vw * 0.9023, sh = vh * 0.9028, sbw = Math.min(600, W - 40), soloW = Math.min(960, W - 160);
+  // Choose stack height is vh + 168 (tabs + CTA button + subtext line): split remaining height evenly top & bottom.
+  const top = Math.max(44, Math.round((H - vh - 168) / 2));
+  const T = top + vh, sw = vw * 0.9023, sh = vh * 0.9028, sbw = Math.min(600, W - 40), soloW = Math.min(960, W - 160);
+
+  // Finished set (done): size from the actual 3-piece row width (matches keepsakeRenderer.arrangeSet) and centre the
+  // entire composition vertically (title → 50 px → keepsakes → labels → 44 px → button/subtext/links) with equal top & bottom.
+  const setW = W * 0.876, setGap = setW > 900 ? 64 : 18;
+  const arSum = 0.6 * META.study.aspect + META.card.aspect + 0.6 * META.wallpaper.aspect;
+  const maxCardH = Math.max(160, Math.min(540, H - 366 - 88));
+  const cardH = Math.max(160, Math.min(maxCardH, (setW - 2 * setGap) / arSum));
+  const doneH = 86 + 50 + cardH + 54 + 44 + 132;
+  const donePad = Math.max(36, Math.round((H - doneH) / 2));
+  const title = donePad - 8;
+  const cardTop = title + 94 + 50;
+  const cardBot = cardTop + cardH;
+  const labels = Math.round(cardBot + 20);
+  const doneSb = Math.round(cardBot + 54 + 44);
   return {
     P: false, W, H,
-    vf: { x: (W - vw) / 2, y: 50, w: vw, h: vh }, vfSet: { x: (W - sw) / 2, y: 50, w: sw, h: sh }, strip: { y: 50 + sh + 16, h: 44 },
+    vf: { x: (W - vw) / 2, y: top, w: vw, h: vh }, vfSet: { x: (W - sw) / 2, y: top, w: sw, h: sh }, strip: { y: top + sh + 16, h: 44 },
     segs: T + 18, sb: { x: (W - sbw) / 2, y: T + 76, w: sbw }, line: T + 150, links: T + 186,
-    title: 52, set: { x: W * 0.062, y: 176, w: W * 0.876, h: T - 202 }, solo: { x: (W - soloW) / 2, y: 172, w: soloW, h: T - 198 }, labels: T - 6,
+    done: { sb: doneSb, line: doneSb + 74, links: doneSb + 110 },
+    title, set: { x: W * 0.062, y: cardTop, w: setW, h: cardH }, solo: { x: (W - soloW) / 2, y: cardTop, w: soloW, h: cardH }, labels,
   };
 }
 
@@ -487,56 +516,104 @@ function ClaimDialog() {
   }, [G, R, flyToShot]);
 
   // ── What surrounds the live sword: backdrop under it, embers, vignette (and the card's frame) over it ──
-  useEffect(() => {
-    if (!R) return;
-    let cancelled = false;
-    (async () => {
-      await R.loadKeepsakeFonts();
-      const bg = await R.loadForgeBg();
-      for (const k of [S.current.sel, ...ORDER.filter((o) => o !== S.current.sel)]) {
-        if (cancelled) return;
-        const b = base[k], w = Math.round(b.w * DPR), h = Math.round(b.h * DPR);
-        const under = underRefs.current[k], front = frontRefs.current[k];
-        if (under) {
-          under.width = w; under.height = h;
-          const ctx = under.getContext('2d')!;
-          if (k === 'card') {
-            const [cx, cy, cw, ch] = eraWindow('chamber', w, h);
-            ctx.save(); ctx.translate(cx, cy);
-            R.drawKeepsakeBackdrop('card', ctx, cw, ch, config, bg);
-            ctx.restore();
-            const mat = matRef.current;
-            if (mat) {
-              mat.width = w; mat.height = h;
-              mat.getContext('2d')!.drawImage(under, 0, 0);
-            }
-          } else R.drawKeepsakeBackdrop(k, ctx, w, h, config, bg);
+  // Paint the active shot immediately so the 900 ms opening flight has no CPU spike; defer the other two
+  // until the flight lands (or paint immediately if the user switches tabs early).
+  const bgRef = useRef<HTMLImageElement | null>(null);
+  const bgReadyRef = useRef(false);
+  const paintedRef = useRef<Set<KeepsakeId>>(new Set());
+  const paintShot = useCallback((k: KeepsakeId) => {
+    if (!R || paintedRef.current.has(k)) return;
+    paintedRef.current.add(k);
+    const b = base[k], w = Math.round(b.w * DPR), h = Math.round(b.h * DPR);
+    const under = underRefs.current[k], front = frontRefs.current[k], bg = bgRef.current;
+    if (under) {
+      under.width = w; under.height = h;
+      const ctx = under.getContext('2d')!;
+      if (k === 'card') {
+        const [cx, cy, cw, ch] = eraWindow('chamber', w, h);
+        ctx.save(); ctx.translate(cx, cy);
+        R.drawKeepsakeBackdrop('card', ctx, cw, ch, config, bg);
+        ctx.restore();
+        const mat = matRef.current;
+        if (mat) {
+          mat.width = w; mat.height = h;
+          mat.getContext('2d')!.drawImage(under, 0, 0);
         }
-        if (front && k !== 'card') {
-          front.width = w; front.height = h;
-          R.drawKeepsakeFront(k, front.getContext('2d')!, w, h, config, '');
-        }
-        await nextFrame();
-      }
-    })();
-    return () => { cancelled = true; };
+      } else R.drawKeepsakeBackdrop(k, ctx, w, h, config, bg);
+    }
+    if (front && k !== 'card') {
+      front.width = w; front.height = h;
+      R.drawKeepsakeFront(k, front.getContext('2d')!, w, h, config, '');
+    }
   }, [R, base, config]);
 
+  useEffect(() => {
+    if (!R) return;
+    paintedRef.current = new Set();
+    bgReadyRef.current = false;
+    let cancelled = false;
+    let deferTimer = 0;
+    const idleHandles: number[] = [];
+    const ric = globalThis.requestIdleCallback as ((cb: () => void, opts?: { timeout: number }) => number) | undefined;
+    const cic = globalThis.cancelIdleCallback as ((id: number) => void) | undefined;
+    const scheduleIdle = (fn: () => void) => {
+      if (ric) idleHandles.push(ric(fn, { timeout: 600 }));
+      else idleHandles.push(globalThis.setTimeout(fn, 16));
+    };
+    (async () => {
+      await R.loadKeepsakeFonts();
+      bgRef.current = await R.loadForgeBg();
+      if (cancelled) return;
+      bgReadyRef.current = true;
+      const first = S.current.sel;
+      paintShot(first);
+      const rest = ORDER.filter((o) => o !== first);
+      deferTimer = window.setTimeout(() => {
+        if (cancelled) return;
+        let idxRest = 0;
+        const next = () => {
+          if (cancelled || idxRest >= rest.length) return;
+          paintShot(rest[idxRest++]);
+          if (idxRest < rest.length) scheduleIdle(next);
+        };
+        scheduleIdle(next);
+      }, RM ? 0 : FLIGHT_MS + 60);
+    })();
+    return () => {
+      cancelled = true;
+      clearTimeout(deferTimer);
+      for (const h of idleHandles) {
+        if (cic) cic(h);
+        else clearTimeout(h);
+      }
+    };
+  }, [R, base, config, RM, paintShot]);
+
+  // If the user clicks another tab before the deferred idle paint ran, paint it immediately.
+  useEffect(() => {
+    if (R && bgReadyRef.current) paintShot(cur);
+  }, [R, cur, paintShot]);
+
   // The card's frame and plaque over the live sword (its chamber left clear); the plaque follows the name.
+  // While typing on another tab, debounce slightly so keystrokes stay effortless; on the card tab itself, update at once.
   useEffect(() => {
     const canvas = frontRefs.current.card;
     if (!R || !canvas) return;
     let raf = 0, cancelled = false;
-    R.loadKeepsakeFonts(plate).then(() => {
-      if (cancelled) return;
-      raf = requestAnimationFrame(() => {
-        const b = base.card, w = Math.round(b.w * DPR), h = Math.round(b.h * DPR);
-        canvas.width = w; canvas.height = h;
-        R.drawCardPlate(canvas.getContext('2d')!, w, h, config, plate, { clearChamber: true });
+    const draw = () => {
+      R.loadKeepsakeFonts(plate).then(() => {
+        if (cancelled) return;
+        raf = requestAnimationFrame(() => {
+          const b = base.card, w = Math.round(b.w * DPR), h = Math.round(b.h * DPR);
+          canvas.width = w; canvas.height = h;
+          R.drawCardPlate(canvas.getContext('2d')!, w, h, config, plate, { clearChamber: true });
+        });
       });
-    });
-    return () => { cancelled = true; cancelAnimationFrame(raf); };
-  }, [R, base, config, plate]);
+    };
+    const delay = cur === 'card' ? 0 : 180;
+    const timer = delay ? window.setTimeout(draw, delay) : (draw(), 0);
+    return () => { cancelled = true; clearTimeout(timer); cancelAnimationFrame(raf); };
+  }, [R, base, config, plate, cur]);
 
   useEmbers(R?.makeEmbers, embersRef, hearthRef, closing ? 0 : phase === 'done' ? 1 : 0.32, W, H, P, RM);
 
@@ -569,12 +646,12 @@ function ClaimDialog() {
     }
   }, [phase, R, RM]);
 
-  // The plate's width sets how far it stretches into the bar.
+  // The plate's width sets how far it stretches into the bar (re-measured only when its size or label can change).
   useLayoutEffect(() => {
     const p = platesRef.current, sb = p?.parentElement;
     if (!p || !sb) return;
     sb.style.setProperty('--widen', ((G.sb.w - 28) / Math.max(1, p.offsetWidth)).toFixed(3));
-  });
+  }, [G.sb.w, phase, shareFiles, saved]);
 
   // Enter once the renderer is here (it aims the shot): the frame closes in from the screen's edges in the same
   // beat as the camera flies into it, both on --ease-io over FLIGHT_MS. Focus goes to the selected shot's tab.
@@ -802,7 +879,8 @@ function ClaimDialog() {
           setBar((i + 1) / n, 200, 'cubic-bezier(.2,0,0,1)');
           const img = new Image();
           img.src = rendered.previewUrl;
-          await img.decode().catch(() => undefined);
+          // Bound decode() so a backgrounded Chromium tab can never stall between keepsakes.
+          await Promise.race([img.decode(), sleep(250, sig)]).catch(() => undefined);
           if (sig.aborted) throw abortError();
           // Completion beat: the image is whole; the head flares, the frame runs hot then cools to gold.
           cook(rendered.id, 1);
@@ -1040,9 +1118,10 @@ function ClaimDialog() {
   const ring = (r: Rect) => `${r.x}px ${r.y}px, ${r.x + r.w}px ${r.y}px, ${r.x + r.w}px ${r.y + r.h}px, ${r.x}px ${r.y + r.h}px, ${r.x}px ${r.y}px`;
   const matStyle: CSSProperties = { clipPath: `polygon(evenodd, 0 0, ${W}px 0, ${W}px ${H}px, 0 ${H}px, 0 0, ${ring(hr)})` };
   // Under the sword: what fills the hole moves by transform, exactly with the mask; the backdrops are clipped a little
-  // outside it (a clip may run a frame behind the mask, and must not let the bare forge in at the edge).
+  // outside it using inset() so Chromium/WebKit animate the clip on the compositor instead of polygon() repaints.
   const holeStyle: CSSProperties = { width: W, height: H, transform: `translate3d(${hr.x}px, ${hr.y}px, 0) scale(${hr.w / W}, ${hr.h / H})` };
   const roomy: Rect = { x: hr.x - 12, y: hr.y - 12, w: hr.w + 24, h: hr.h + 24 };
+  const roomyInset = `inset(${roomy.y}px ${W - roomy.x - roomy.w}px ${H - roomy.y - roomy.h}px ${roomy.x}px)`;
   // A change to or from the card goes through the dark, on the flight's clock (forge.css).
   const staged = live && (trail.cur === 'card' || trail.prev === 'card') ? (trail.cur === 'card' ? 'in' : 'out') : undefined;
 
@@ -1070,7 +1149,7 @@ function ClaimDialog() {
   };
 
   const under = underHost && createPortal(
-    <div className="cl-underlay" data-state={stateAttr} style={{ clipPath: `polygon(${ring(roomy)})` }} aria-hidden="true">
+    <div className="cl-underlay" data-state={stateAttr} style={{ clipPath: roomyInset }} aria-hidden="true">
       {/* Under them all, the chamber's dark: where the hole, on its way from one shape to another, passes beyond both
           keepsakes' backdrops it finds that, not the bare forge. Not on the way in, when the forge itself is the picture. */}
       <div className="cl-floor" data-on={(live && trail.cur !== trail.prev) || undefined} style={holeStyle} />
@@ -1155,7 +1234,7 @@ function ClaimDialog() {
                     onName={(v) => { setPlate(v); setBladeName(v); }} onEnter={() => snd('strike-finish', 1, 0.16)}
                     onEdit={(on) => { if (!on) editBox.current = null; if (k === 'study') setEditing(on); }} />
                 )}
-                {items[k] && <img src={items[k]!.previewUrl} alt={`${META[k].name} of ${title}`} draggable={false} />}
+                {items[k] && <img src={items[k]!.previewUrl} alt={`${META[k].name} of ${title}`} decoding="async" draggable={false} />}
                 <i className="cl-heat" ref={(el) => { heatRefs.current[k] = el; }} />
               </div>
               <span className="cl-dims" data-on={(live && phase === 'choose') || undefined} data-off={p.r.w < 160 || undefined} aria-hidden="true"><span>{META[k].width} × {META[k].height}</span></span>
@@ -1207,7 +1286,7 @@ function ClaimDialog() {
         {ORDER.map((k, i) => (
           <i key={k} className="cl-slot" data-active={(phase === 'forging' && i === idx && !items[k]) || undefined} data-full={!!items[k] || undefined}
             style={{ width: G.strip.h * META[k].aspect, height: G.strip.h }}>
-            {items[k] && <img src={items[k]!.previewUrl} alt="" draggable={false} />}
+            {items[k] && <img src={items[k]!.previewUrl} alt="" decoding="async" draggable={false} />}
           </i>
         ))}
       </div>
@@ -1237,7 +1316,7 @@ function ClaimDialog() {
       </div>
 
       <div className={`cl-sb ui in-choose in-forging in-done${quenched ? ' quenched' : ''}${barMode && !quenched ? ' running' : ''}`}
-        data-mode={barMode ? 'bar' : undefined} style={{ left: G.sb.x, top: G.sb.y, width: G.sb.w, '--d': '600ms' } as CSSProperties}>
+        data-mode={barMode ? 'bar' : undefined} style={{ left: G.sb.x, top: phase === 'done' ? G.done.sb : G.sb.y, width: G.sb.w, '--d': '600ms' } as CSSProperties}>
         <i className="cl-dia l" aria-hidden="true" />
         <i className="cl-dia r" aria-hidden="true" />
         <div className="cl-track" ref={trackRef} role="progressbar" aria-label="Forging the keepsakes" aria-valuemin={0} aria-valuemax={100} aria-hidden={!barMode}>
@@ -1262,13 +1341,13 @@ function ClaimDialog() {
         </div>
       </div>
 
-      <p className="cl-line" style={{ top: G.line }}>
+      <p className="cl-line" style={{ top: phase === 'done' ? G.done.line : G.line }}>
         <span className="cl-meta ui in-choose" style={{ '--d': '680ms' } as CSSProperties}>{error || fact}</span>
         <span className="cl-verb ui in-forging"><span key={verb} className="cl-swap">{verb}</span></span>
         <span className="cl-meta ui in-done" style={{ '--d': '500ms' } as CSSProperties}>{fact}</span>
       </p>
 
-      <div className="cl-links ui in-done" style={{ top: G.links, '--d': '420ms' } as CSSProperties} inert={phase !== 'done' || closing || undefined}>
+      <div className="cl-links ui in-done" style={{ top: G.done.links, '--d': '420ms' } as CSSProperties} inert={phase !== 'done' || closing || undefined}>
         {canShare && <button type="button" className="cl-link" onClick={share}>Share</button>}
         <button type="button" className="cl-link" onClick={copyLink}>Copy link</button>
       </div>

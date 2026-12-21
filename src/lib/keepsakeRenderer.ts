@@ -237,7 +237,10 @@ function vnoise(rand: () => number, n: number) {
 /** Behind the sword: a drifting haze, thicker low and toward the hearth, and two faint shafts of window light. */
 function drawCineAtmosphere(ctx: CanvasRenderingContext2D, W: number, H: number, seed: number, portrait: boolean) {
   const rand = mulberry32(seed ^ 0x9e3779b9);
-  const hw = Math.max(8, Math.round(W / 12)), hh = Math.max(8, Math.round(H / 12));
+  // Capped to 200 px on the long side: immediately blurred by 0.6% of max(W,H) (~23 px at 4K), so finer cells
+  // are physically erased by the Gaussian while costing ~3x more CPU noise work.
+  const k = Math.min(1 / 12, 200 / Math.max(W, H));
+  const hw = Math.max(8, Math.round(W * k)), hh = Math.max(8, Math.round(H * k));
   const [c, hctx] = makeCanvas(hw, hh);
   const img = hctx.createImageData(hw, hh);
   const n = vnoise(rand, 64);
@@ -263,6 +266,7 @@ function drawCineAtmosphere(ctx: CanvasRenderingContext2D, W: number, H: number,
   ctx.filter = `blur(${Math.round(Math.max(W, H) * 0.006)}px)`;
   ctx.drawImage(c, 0, 0, W, H);
   ctx.restore();
+  release(c);
   // Two soft bands of window light from the upper right, 24° off vertical. A hint, not a beam.
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
@@ -404,6 +408,11 @@ function makeGrainTiles(): [HTMLCanvasElement, HTMLCanvasElement] {
   upCtx.putImageData(u, 0, 0);
   downCtx.putImageData(d, 0, 0);
   return [up, down];
+}
+
+/** Pre-builds the shared grain tiles on idle during preload so the first export has no ~40 ms stall. */
+export function warmGrain() {
+  grainTiles ??= makeGrainTiles();
 }
 
 /** Lays the grain over an opaque canvas: lighten by the one tile, then darken by the other (invert, lighten, invert). */
@@ -626,7 +635,7 @@ function studyShot(config: SwordConfig, group: THREE.Group, W: number, H: number
   const camPos = center.clone().addScaledVector(viewDir, dist);
   // Focus on the cross: the target slides along the line of sight to the cross's depth (the framing is unchanged).
   const target = center.clone().addScaledVector(viewDir, new THREE.Vector3(0, layout.guardY, 0).sub(center).dot(viewDir));
-  return { camPos, target, up, fov, aperture: STUDY_APERTURE, samples: LOW_TIER ? 24 : 48, mood: 'study' };
+  return { camPos, target, up, fov, aperture: STUDY_APERTURE, samples: LOW_TIER ? 16 : 32, mood: 'study' };
 }
 const STUDY_SCALE = 2.8;
 const STUDY_HILT_MAX = 0.62;
@@ -853,6 +862,7 @@ function drawChamber(ctx: CanvasRenderingContext2D, x: number, y: number, w: num
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(mc, x, y, w, h);
+  release(mc);
   // The hearth, low: a pool behind the hilt that reaches up the blade.
   const gx = x + w * 0.5, gy = y + h * 0.7;
   ctx.save();
@@ -1045,6 +1055,10 @@ async function renderAccumulatedShot(params: {
   const lensUp = new THREE.Vector3().crossVectors(lensRight, forward).normalize();
 
   const N = Math.max(1, shot.samples);
+  // Adaptive time guard for very slow GPUs: always complete at least minSamples (16 desktop / 10 low-tier),
+  // and on normal hardware run all N samples cleanly within paceMs.
+  const minSamples = Math.min(N, LOW_TIER ? 10 : 16);
+  const softDeadline = paceMs > 0 ? t0 + paceMs * 1.65 : Infinity;
   const [sample, sampleCtx] = makeCanvas(W, H);
   const [bucket, bucketCtx] = makeCanvas(W, H);
   const [out, outCtx] = makeCanvas(W, H);
@@ -1071,7 +1085,8 @@ async function renderAccumulatedShot(params: {
     inBucket++;
     bucketCtx.globalAlpha = 1 / inBucket;
     bucketCtx.drawImage(sample, 0, 0);
-    if (inBucket === 4 || i === N - 1) {
+    const doneEarly = i + 1 >= minSamples && i < N - 1 && performance.now() > softDeadline;
+    if (inBucket === 4 || i === N - 1 || doneEarly) {
       merged += inBucket;
       outCtx.globalAlpha = inBucket / merged;
       outCtx.drawImage(bucket, 0, 0);
@@ -1079,7 +1094,8 @@ async function renderAccumulatedShot(params: {
     }
     pCtx.globalAlpha = 1 / (i + 1);
     pCtx.drawImage(sample, 0, 0, previewCanvas.width, previewCanvas.height);
-    onSample?.((i + 1) / N);
+    onSample?.(doneEarly ? 1 : (i + 1) / N);
+    if (doneEarly) break;
     await nextFrame();
     // Paced: sample i is not done before its share of paceMs, so the depth of field blooms while the bar fills.
     while (performance.now() < t0 + ((i + 1) / N) * paceMs) {

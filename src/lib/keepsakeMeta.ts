@@ -127,5 +127,11 @@ export function loadClaimDialog() {
  */
 export function preloadClaim() {
   void loadClaimDialog().catch(() => undefined);
-  void import('./keepsakeRenderer').then((m) => Promise.all([m.loadPlateFonts(), m.loadForgeBg()])).catch(() => undefined);
+  void import('./keepsakeRenderer').then((m) => {
+    void Promise.all([m.loadPlateFonts(), m.loadForgeBg()]).catch(() => undefined);
+    const warm = () => m.warmGrain();
+    const ric = globalThis.requestIdleCallback as ((cb: () => void, opts?: { timeout: number }) => number) | undefined;
+    if (ric) ric(warm, { timeout: 1200 });
+    else setTimeout(warm, 200);
+  }).catch(() => undefined);
 }

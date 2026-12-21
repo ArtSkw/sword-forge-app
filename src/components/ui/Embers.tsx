@@ -202,8 +202,8 @@ export function Embers() {
     const stats = { frames: 0, total: 0, max: 0, maxLive: 0, windowStart: performance.now() };
     if (DEBUG) (window as unknown as { __embers: typeof stats }).__embers = stats;
 
-    // The loop: runs only while the tab is visible, the hearth is on screen and History & use is closed.
-    let raf = 0, last = 0, stepAcc = 0, reading = false, editing: boolean | null = null;
+    // The loop: runs only while the tab is visible, the hearth is on screen, and nothing covers/exports over the forge.
+    let raf = 0, last = 0, stepAcc = 0, reading = false, paused = false, editing: boolean | null = null;
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       const t0 = DEBUG ? performance.now() : 0;
@@ -225,17 +225,18 @@ export function Embers() {
       }
     };
     const update = () => {
-      const run = !document.hidden && !reading && L.onScreen;
+      const run = !document.hidden && !paused && L.onScreen;
       if (run && !raf) { last = 0; raf = requestAnimationFrame(frame); }
       if (!run && raf) { cancelAnimationFrame(raf); raf = 0; }
       if (!L.onScreen) { live = 0; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); }
     };
-    // Store changes (Age drags included) touch the canvas only when reading or edit mode actually flips.
-    const applyMode = (s: { station: unknown; reading: boolean }) => {
+    // Store changes (Age drags included) touch the canvas only when reading, pause state, or edit mode actually flips.
+    const applyMode = (s: { station: unknown; reading: boolean; covered: boolean; exporting: boolean }) => {
       const edit = s.station !== null;
-      if (s.reading === reading && edit === editing) return;
+      const pause = s.reading || s.covered || s.exporting;
+      if (s.reading === reading && pause === paused && edit === editing) return;
       if (editing === null) { const v = edit ? E.view.edit : E.view.overview; S.scale = v.scale; S.alpha = v.alpha; }   // no ease at mount
-      reading = s.reading; editing = edit;
+      reading = s.reading; paused = pause; editing = edit;
       canvas.style.opacity = String(reading ? 0 : edit ? E.editOpacity : 1);
       update();
     };
