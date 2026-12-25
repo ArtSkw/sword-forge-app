@@ -1,11 +1,13 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { Mesh, TextureLoader, MathUtils, type Texture, Float32BufferAttribute, type BufferGeometry, type WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { armingCap, wearsModelledLongBar } from '../../lib/hilt';
 import { LOW_TIER } from '../../lib/tier';
 import type { ArchetypeKey, SwordConfig } from '../../store/configStore';
 
 const files = {
   quillons: 'swiss-cross', writhen: 'swiss-writhen', waist: 'swiss-grip',
+  normanBar: 'norman-cross', normanCap: 'norman-cap', imperialBar: 'imperial-cross', imperialCap: 'imperial-cap',
   cross: 'arming-cross', wheel: 'arming-wheel', grip: 'arming-grip',
   bar: 'viking-bar', pyramid: 'viking-pyramid', lobed5: 'pommel-lobed5', binding: 'viking-binding',
 };
@@ -29,7 +31,7 @@ async function load(part: Fitting) {
   tooling[part].value = relief;
   const geo: BufferGeometry = mesh.geometry;
   geo.computeBoundingBox();
-  if (part === 'cross' || part === 'bar' || part === 'quillons') {
+  if (part === 'normanBar' || part === 'imperialBar' || part === 'cross' || part === 'bar' || part === 'quillons') {
     const pos = geo.getAttribute('position');
     const chart = new Float32BufferAttribute(new Float32Array(pos.count * 2), 2);
     for (let i = 0; i < pos.count; i++) chart.setXY(i, pos.getX(i), pos.getY(i));
@@ -69,6 +71,8 @@ function assembly<T extends Fitting>(...parts: T[]) {
 }
 
 const arming = assembly('cross', 'wheel', 'grip');
+const norman = assembly('normanBar', 'normanCap');
+const imperial = assembly('imperialBar', 'imperialCap');
 const viking = assembly('bar', 'pyramid', 'binding');
 const lobes = assembly('lobed5');
 const swiss = assembly('quillons', 'writhen', 'waist');
@@ -78,6 +82,37 @@ export function useFittings(type: ArchetypeKey) {
   const set = setOf(type);
   useEffect(() => { set?.request(); }, [set]);
   return useSyncExternalStore(subscribe, () => set?.read());
+}
+
+function earlySets(config: SwordConfig) {
+  const cap = armingCap(config);
+  const bar = config.guard.style === 'longBar' && wearsModelledLongBar(config);
+  return [
+    cap === 'normanCap' || bar === 'normanBar' ? norman : undefined,
+    cap === 'imperialCap' || bar === 'imperialBar' ? imperial : undefined,
+  ] as const;
+}
+
+// A shared sword may need either assembly before the other Forms are warmed.
+export function useEarlyHilts(config: SwordConfig) {
+  const [first, second] = earlySets(config);
+  useEffect(() => { first?.request(); second?.request(); }, [first, second]);
+  const iron = useSyncExternalStore(subscribe, () => first?.read());
+  const gilt = useSyncExternalStore(subscribe, () => second?.read());
+  return { ...iron, ...gilt };
+}
+
+/** Warm the other Arming Sword Forms only after the first sword has appeared. */
+export function prepareEarlyHilts(gl: WebGLRenderer) {
+  for (const set of [norman, imperial]) {
+    set.request().then(() => {
+      if (gl.getContext().isContextLost()) return;
+      for (const part of Object.keys(set.read() ?? {}) as Fitting[]) {
+        const map = tooling[part].value;
+        if (map) gl.initTexture(map);
+      }
+    });
+  }
 }
 
 /** The five-lobe cap comes on its own: few Viking swords are made with it. `wanted`: this sword wears it. */
@@ -92,7 +127,8 @@ export function prepareLobes(gl: WebGLRenderer) {
 }
 
 /** Settles when this sword's fittings are in, or could not be had: an export must not change parts halfway. */
-export function fittingsSettled(config: Pick<SwordConfig, 'archetype' | 'pommel'>, most = 8000): Promise<unknown> {
+export function fittingsSettled(config: SwordConfig, most = 8000): Promise<unknown> {
   const five = config.archetype === 'vikingSword' && config.pommel.style === 'lobed5';
-  return Promise.race([Promise.all([setOf(config.archetype)?.request(), five && lobes.request()]), new Promise((r) => setTimeout(r, most))]);
+  const ready = Promise.all([setOf(config.archetype)?.request(), five && lobes.request(), ...earlySets(config).map(set => set?.request())]);
+  return Promise.race([ready, new Promise((r) => setTimeout(r, most))]);
 }

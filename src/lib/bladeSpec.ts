@@ -17,6 +17,7 @@ const FLAME = { amp: 0.12, wavelength: 0.062, end: 0.86 };   // m per wave: the 
 export type BladeSpec = {
   archetype: ArchetypeKey;
   swiss?: boolean;
+  typeX?: boolean;
   length: number;               // m
   halfWidth: number;            // m
   halfThick: number;            // m, at the base
@@ -44,7 +45,7 @@ function build(archetype: ArchetypeKey, profile: BladeProfile | undefined, blade
   const ricassoT = cover ? Math.min(0.4, (profile?.ricasso?.cm ?? 24) / 100 / length) : 0;
   const [fs, fe] = profile?.fullerSpan ?? [preset.fullerStart ?? DEFAULT_FULLER[0], preset.fullerEnd ?? DEFAULT_FULLER[1]];
   return {
-    archetype, length, halfWidth, halfThick: sectionHalfThickness(section, halfWidth), section,
+    archetype, typeX: archetype === 'armingSword' && profile?.id === 'x', length, halfWidth, halfThick: sectionHalfThickness(section, halfWidth), section,
     fuller: blade.fuller,
     fullerStart: Math.max(fs, ricassoT ? ricassoT + 0.03 : 0), fullerEnd: fe,
     taperEnd: blade.shape?.bodyTaperEnd ?? profile?.shape?.bodyTaperEnd ?? preset.bodyTaperEnd,
@@ -100,9 +101,9 @@ function corner(t: number, tc: number, vc: number, s0: number, s1: number, r: nu
 // The double-edged taper: straight to taperEnd, then straight to the point, the shoulder between rounded.
 function taper(s: BladeSpec, t: number) {
   const hw = s.halfWidth, te = s.taperEnd, mid = hw * s.midWidth;
-  // The Swiss and broad Viking blades sweep into a rounded point. Continue the
+  // Type X, the Swiss and broad Viking blades sweep into a rounded point. Continue the
   // body's taper under an elliptical arc so the slopes agree at the join.
-  if (s.swiss || (s.archetype === 'vikingSword' && s.shoulder > 0)) {
+  if (s.typeX || s.swiss || (s.archetype === 'vikingSword' && s.shoulder > 0)) {
     const start = te - s.shoulder * 0.5;
     const u = Math.max(0, (t - start) / (1 - start));
     return (hw + (mid - hw) * t / te) * Math.sqrt(Math.max(0, 1 - u * u));

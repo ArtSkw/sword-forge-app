@@ -187,7 +187,7 @@ export const GRIPS: Variant<GripMaterial>[] = [
   { id: 'wood', name: 'Wood', years: [700, 1600], note: 'Two halves of wood around the tang, planed and oiled; the grain shows.' },
   { id: 'leather', name: 'Leather', years: [700, 1600], note: 'Leather over a wooden core, wound on as a strip or sewn as one skin. It darkens with handling.' },
   { id: 'cord', name: 'Cord', years: [1100, 1600], note: 'Tight turns of cord over the core: a ridged, sure grip.' },
-  { id: 'wire', name: 'Wire', era: '12th–16th c.', years: [1150, 1600], note: 'Twisted wire wound in tight turns, in the same metal as the fittings.' },
+  { id: 'wire', name: 'Wire', era: '12th–16th c.', years: [1150, 1600], note: 'Twisted wire wound in tight turns. A gilt arming sword takes silver wire. Elsewhere the wire matches the fittings.' },
 ];
 export const STEELS: Variant<SteelFinish>[] = [
   { id: 'satin', name: 'Satin', years: [700, 1600], note: 'A hand-ground finish: the strokes of the stone still show.' },

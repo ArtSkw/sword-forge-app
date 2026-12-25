@@ -94,6 +94,12 @@ function ringStations(s: BladeSpec, base: number, nicks: number): number[] {
     return ts.filter((t, i) => i % 8 === 0 || t >= end || chips.some((centre) => Math.abs(t - centre) < 0.026));
   }
   if (s.archetype === 'armingSword') {
+    if (s.typeX) {
+      // The final few millimetres turn through nearly a right angle. Space
+      // their rings by the radius of the closing ellipse.
+      ts.splice(ts.findIndex(t => t > .96));
+      for (let i = 32; i >= 0; i--) ts.push(1 - .04 * (i / 32) ** 2);
+    }
     for (const centre of [0.081, 0.296]) {
       for (const offset of [-0.0012, -0.00042, 0, 0.00035, 0.00086]) ts.push(centre + offset / s.length);
     }
@@ -129,7 +135,9 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
     const chip = (centre: number) => Math.max(0, 1 - Math.abs(t - centre) * s.length / 0.00093);
     const nick = arming ? 0.00016 * (chip(0.081) - 0.65 * chip(0.296)) : 0;
     const spineW = spine - edgeWear(t, 'spine', nicks) * unworn * Math.min(spine, NICK_REACH), edgeW = edge - edgeWear(t, 'edge', nicks) * unworn * Math.min(edge, NICK_REACH);
-    const thick = s.halfThick * (1 - t * (1 - TIP_THICK_T)), off = flameOffset(s, t);
+    // Close the section with the outline, leaving the fuller runout untouched.
+    const tipScale = s.typeX && t > .97 ? Math.sqrt(Math.max(0, 1 - ((t - .97) / .03) ** 2)) : 1;
+    const thick = s.halfThick * (1 - t * (1 - TIP_THICK_T)) * tipScale, off = flameOffset(s, t);
     const ft = fullerBlend(t, s);
     fullerAt.push(ft);
     const recess: number[] = [];

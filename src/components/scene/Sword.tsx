@@ -1,14 +1,14 @@
-import { useFittings, useLobes } from './fittings';
+import { useEarlyHilts, useFittings, useLobes } from './fittings';
 import { useLayoutEffect } from 'react';
 import { useConfigStore } from '../../store/configStore';
 import { getSwordLayout } from './swordLayout';
 import { getSwordMaterialRecipes } from '../../presets/materialRecipes';
 import { Blade } from './Blade';
 import { bladeSpec } from '../../lib/bladeSpec';
-import { hiltSpec, wearsModelledLongBar } from '../../lib/hilt';
+import { armingCap, hiltSpec, silverWire, wearsModelledLongBar } from '../../lib/hilt';
 import { currentForm } from '../../lib/forms';
 import { DEFAULT_GRIP_SHAPE, inlayOffered } from '../../presets/forge';
-import { POMMEL_SCALE } from '../../presets/pommelProfiles';
+import { POMMEL_HALF_HEIGHTS, POMMEL_SCALE } from '../../presets/pommelProfiles';
 import { fitToBlade, guardDef } from '../../presets/guardShapes';
 import { ferruleHalfHeight, getGripDetailRecipe } from '../../presets/archetypeDetails';
 import { bladeDepthAt } from './bladeFace';
@@ -33,7 +33,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   useLayoutEffect(() => { setSurfaceAge(config.finish.age); }, [config.finish.age]);
   // …and the blade's finish character (sword type × steel) from shared uniforms, so no program is rebuilt.
   useLayoutEffect(() => { setSurfaceFinish(config, spec.length); }, [config, spec.length]);
-  const { gripLen, bladeY, guardY, gripY, pommelY } = getSwordLayout(config);
+  const { gripLen, bladeY, guardY, gripY, pommelY, pommelHalfH } = getSwordLayout(config);
   const gripTopY = gripY + gripLen / 2;
   const gripBottomY = gripY - gripLen / 2;
   const fittings = useFittings(config.archetype);
@@ -43,10 +43,13 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const lobed5 = useLobes(config.archetype === 'vikingSword' && config.pommel.style === 'lobed5');
   const round = config.guard.style === 'roundCross' && hilt.terminal === 'knob' && !config.guard.cm && !config.guard.mm
     && !hilt.rings && !hilt.ecusson ? swiss?.quillons : undefined;
+  const early = useEarlyHilts(config);
+  const bar = config.guard.style === 'longBar' && wearsModelledLongBar(config);
+  const capName = armingCap(config);
   const cross = config.guard.style === 'vikingBar' && hilt.terminal === 'plain' ? viking?.bar
-    : config.guard.style === 'longBar' && wearsModelledLongBar(config) ? arming?.cross : round;
+    : bar === 'cross' ? arming?.cross : bar ? early[bar] : round;
   const style = config.pommel.style;
-  const cap = style === 'writhen' ? swiss?.writhen : style === 'pyramid' ? viking?.pyramid : style === 'lobed5' && viking ? lobed5 : undefined;
+  const cap = capName ? early[capName] : style === 'writhen' ? swiss?.writhen : style === 'pyramid' ? viking?.pyramid : style === 'lobed5' && viking ? lobed5 : undefined;
   const wheel = style === 'wheel' ? arming?.wheel : undefined;
   const shape = config.grip.shape ?? DEFAULT_GRIP_SHAPE[config.archetype];
   const hide = config.finish.gripMaterial !== 'leather' ? undefined
@@ -70,7 +73,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   // Viking wire inlay, on iron fittings only (the pattern itself reaches the shader as a uniform). An inlaid guard is
   // decorated by its inlay: an engraving chosen before rests until the inlay is taken off.
   const inlaid = inlayOffered(config) && !!config.guard.wire;
-  const gripMetal = { color: materials.hardware.color, roughness: materials.hardware.roughness, tone: (config.finish.hardwareTone === 'brass' || config.finish.hardwareTone === 'bronze' ? 'copper' : 'iron') as 'iron' | 'copper' };
+  const gripMetal = { silver: silverWire(config), color: materials.hardware.color, roughness: materials.hardware.roughness, tone: (config.finish.hardwareTone === 'brass' || config.finish.hardwareTone === 'bronze' ? 'copper' : 'iron') as 'iron' | 'copper' };
 
   return (
     <group>
@@ -83,6 +86,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
       {show('guard') && <Beat scope={config.archetype} k={`${config.guard.style}|${hilt.terminal}|${hilt.rings}|${hilt.ecusson}`}>
       <Crossguard
         cross={cross}
+        bar={bar || undefined}
         cm={config.guard.cm}
         mm={config.guard.mm}
         inlaid={inlaid}
@@ -132,7 +136,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
       <Beat scope={config.archetype} k={`${config.finish.gripMaterial}|${config.grip.shape ?? ''}`} soft={config.finish.gripMaterial !== 'wire'}>
       <Grip
         hide={hide}
-        narrowSeat={!!cap && (style === 'lobed5' || style === 'writhen')}
+        narrowSeat={!!cap && (!!capName || style === 'lobed5' || style === 'writhen')}
         archetype={config.archetype}
         length={gripTop - gripBottom}
         shape={shape}
@@ -148,6 +152,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
       <Beat scope={config.archetype} k={config.pommel.style}>
       <Pommel
         fitted={wheel ?? cap}
+        cap={capName}
         archetype={config.archetype}
         engraved={config.pommel.engraved}
         scale={POMMEL_SCALE[config.archetype] ?? 1}
@@ -159,7 +164,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
         emissive={materials.hardware.emissive}
         emissiveIntensity={materials.hardware.emissiveIntensity}
         roughness={materials.hardware.roughness}
-        position={[0, pommelY, 0]}
+        position={[0, capName && !cap ? pommelY + pommelHalfH - POMMEL_HALF_HEIGHTS[style] : pommelY, 0]}
       />
       </Beat>
       )}

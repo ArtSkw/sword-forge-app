@@ -1,6 +1,7 @@
 import { bladeScratches } from './bladeScratches';
 import { tooling, type Fitting } from './fittings';
 import * as THREE from 'three';
+import { silverWire } from '../../lib/hilt';
 import { LOW_TIER } from '../../lib/tier';
 import type { ArchetypeKey, SwordConfig } from '../../store/configStore';
 import { isNaturalGrip } from '../../presets/materialRecipes';
@@ -156,6 +157,7 @@ const FIN_BLADE = {
 };
 // The fittings' and grip's finish of the sword on screen (rows in finishCharacter: tone × type, material × type).
 const FIN_HILT = {
+  uSilver: { value: false },
   uHiltA: { value: new THREE.Vector4() },     // tile (m), amp, roughAmp, gilt
   uHiltMix: { value: new THREE.Vector4() },   // filed, forge-black, cast weights; fire-scale coverage
   uGripA: { value: new THREE.Vector4() },     // tile (m), mottle, turn-to-turn variation, overlap darkening
@@ -187,6 +189,7 @@ export function setSurfaceFinish(config: SwordConfig, bladeLength: number) {
   if (['longsword', 'bastardSword', 'armingSword', 'vikingSword'].includes(config.archetype)) requestToolMarks();
   setInlay(config);
   const h = hiltFinish(config.archetype, config.finish.hardwareTone), g = gripFinish(config.archetype, config.finish.gripMaterial);
+  FIN_HILT.uSilver.value = silverWire(config);
   FIN_HILT.uHiltA.value.set(h.tile, h.amp, h.roughAmp, h.gilt);
   FIN_HILT.uHiltMix.value.set(h.filed, h.forgeBlack, h.cast, h.scale);
   FIN_HILT.uGripA.value.set(g.tile, g.mottle, g.turnVar, g.overlap);
@@ -222,7 +225,7 @@ varying vec3 vSurfNormal;
 varying float vSurfEdge;     // cutting bevel, burnished arris or grip crown
 varying float vSurfRecess;   // fuller depth on a blade, contact or cavity elsewhere
 varying vec3 vSurfZone;      // fittings: x marks the steel peen. Blade: x across the section (−1…1, +1 = the back of a single edge), y along (0 base … 1 point), z facet side
-#if defined(SURF_HERO) || defined(SURF_LENS)
+#if defined(SURF_HERO) || defined(SURF_LENS) || defined(SURF_WIRE)
 varying vec3 vSurfAxis;
 #endif
 #ifdef SURF_BAKED
@@ -245,7 +248,7 @@ varying vec3 vSurfNormal;
 varying float vSurfEdge;
 varying float vSurfRecess;
 varying vec3 vSurfZone;
-#if defined(SURF_HERO) || defined(SURF_LENS)
+#if defined(SURF_HERO) || defined(SURF_LENS) || defined(SURF_WIRE)
 varying vec3 vSurfAxis;
 #endif
 #if defined(SURF_LENS)
@@ -257,6 +260,7 @@ uniform float uHeroReady;
 #endif
 #ifdef SURF_BAKED
 uniform sampler2D uRelief;
+uniform float uEarly;
 varying vec4 vBarTangent;
 varying vec4 vWire;
 #endif
@@ -281,6 +285,7 @@ uniform float uFinLen;
 #ifdef SURF_HILT
 uniform sampler2D uHiltMap;
 uniform float uHiltReady;
+uniform bool uSilver;
 uniform vec4 uHiltA, uHiltMix, uGripA, uHiltB;
 // The fittings' finish map, triplanar like the wear map (low tier: the dominant face only, one fetch).
 vec4 hiltSample(float tile) {
@@ -618,6 +623,30 @@ const FINISH_HILT = /* glsl */ `
           diffuseColor.rgb *= (.68 + .27 * burnish + .18 * filing + .61 * corner)
                             * (1. - shadow * vec3(.53, .59, .66));
           hRough += .066 - .098 * burnish - .064 * corner + .071 * shadow + .16 * vWire.z;
+          if (uEarly > .5) {
+            // Oxide holds at the grip and in the incisions. The ends of the bar
+            // and the crown are rubbed back first, then the arrises.
+            float high = uEarly > 1.5 ? smoothstep(.007, .019, -vSurfPos.y) : smoothstep(.057, .093, abs(vSurfPos.x));
+            float polish = clamp(.155 + .245 * high + .72 * hEdge + .064 * hBlack + .49 * pressure, 0., 1.);
+            float recess = max(seat, smoothstep(.08, .47, .5 - relief.b));
+            cavity = max(cavity, recess);
+            if (hBlackK > .5) {
+              vec3 iron = mix(vec3(.067, .055, .046), vec3(.287, .282, .276), polish);
+              diffuseColor.rgb = iron * (.86 + .58 * filing + .046 * hBlack - .33 * pits);
+              hRough = -.063 - .12 * polish - .084 * filing + .09 * pits;
+            } else if (uHiltA.w > .5) {
+              // Fire gilding thins gradually under the hand. Small remnants
+              // survive in the pores of the underlying brown-grey steel.
+              float thin = .55 * high + .86 * hEdge + .24 * hCast + .14 * hBlack + .39 * pressure;
+              hWorn = smoothstep(.15, 1.18, thin + .24 * aWear + .42 * aPatina) * (1. - .86 * recess);
+              vec3 gold = vec3(.57, .327, .096) * (.93 + .14 * hBlack + .51 * filing + .84 * pressure);
+              diffuseColor.rgb = mix(gold, vec3(.211, .18, .148) * (1. + .24 * hCast), hWorn);
+              hRough = .116 + .047 * hWorn + .035 * hCast - .10 * pressure - .094 * filing;
+            }
+            diffuseColor.rgb *= 1. - recess * vec3(.64, .75, .83);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.048, .042, .036), vWire.z);
+            hRough += .094 * recess + .17 * vWire.z;
+          }
         }
       #endif
     #endif
@@ -668,9 +697,33 @@ const FINISH_GRIP = /* glsl */ `
         #endif
       #else
         // Twisted wire: bright crowns, dark valleys between turns, and the twist's diagonal ridges on each turn.
-        float gValley = 1.0 - sqrt(max(0.0, 1.0 - (2.0 * gF - 1.0) * (2.0 * gF - 1.0)));
-        float gTwist = smoothstep(0.55, 1.0, 0.5 + 0.5 * cos(6.2832 * (gF + 14.0 * vSurfUv.x)));
-        diffuseColor.rgb *= (1.0 + 2.0 * uGripA.z * gHash) * (1.0 - 0.5 * gValley * gFine - 0.18 * gTwist * gFine);
+        vec2 strandSlope = vec2(0.);
+        if (uSilver) {
+          // Continuous helices on an oval core. Resolve the lay and the pitch
+          // independently, blending to satin silver before either can alias.
+          float u = vSurfUv.x, mm = vSurfUv.y * 1000.;
+          float binding = vSurfRecess;
+          float turn = mm / 1.02 + u + .071 * sin(mm * .43 + 6.2832 * u) + .036 * sin(mm * .88);
+          float twist = 46. * u + .24 * mm + turn + .39 * sin(mm * .68 + 12.5664 * u);
+          float footprint = length(vec2(dFdx(turn), dFdy(turn)));
+          float fine = 1. - smoothstep(.17, .52, footprint);
+          float resolve = 1. - smoothstep(.12, .43, fwidth(twist));
+          float angle = 6.283185 * turn, ply = 6.283185 * twist;
+          float crest = .5 - .5 * cos(angle);
+          float lay = .5 - .5 * cos(ply);
+          float glint = mix(.53, smoothstep(.01,.65,crest), fine) * mix(.79, .29 + .83 * smoothstep(.04,.77,lay), resolve);
+          glint = mix(glint, .60 + .13 * hFiled, binding);
+          diffuseColor.rgb = vec3(.514, .502, .482) * (.143 + glint) * (1. + .115 * hBlack + .16 * hFiled);
+          // Uneven winding tension survives as groups of a few turns at a distance.
+          float tension = .10 * sin(1.37 * mm + .51 * sin(mm * .62)) + .07 * sin(.94 * mm + 6.2832 * u);
+          diffuseColor.rgb *= 1. + tension * (1. - binding) * (1. - smoothstep(.81, 1.62, footprint));
+          hRough = .062 - .116 * glint + .025 * hBlack;
+          strandSlope = (1. - binding) * vec2(.29 * sin(ply) * resolve, .43 * sin(angle) * fine + .24 * sin(ply) * resolve);
+        } else {
+          float gValley = 1.0 - sqrt(max(0.0, 1.0 - (2.0 * gF - 1.0) * (2.0 * gF - 1.0)));
+          float gTwist = smoothstep(0.55, 1.0, 0.5 + 0.5 * cos(6.2832 * (gF + 14.0 * vSurfUv.x)));
+          diffuseColor.rgb *= (1.0 + 2.0 * uGripA.z * gHash) * (1.0 - 0.5 * gValley * gFine - 0.18 * gTwist * gFine);
+        }
       #endif
     #endif`;
 
@@ -705,6 +758,7 @@ function compile(recipe: Recipe) {
   if (hiltMetal || k === 'leather') defines.SURF_HILT = '';
   // Plain turned parts (ferrules, block) are a little cleaner (× 0.9; × 0.7 read as plain); wound wire × 0.4 (its turns vary).
   if (hiltMetal) defines.SURF_HILT_K = recipe.quiet ? '0.9' : recipe.wrap ? '0.4' : '1.0';
+  if (recipe.wrap === 'wire') defines.SURF_WIRE = '';
   if (recipe.wrap) { defines.SURF_WRAP = String(WRAP[recipe.wrap].index); defines.SURF_WRAP_PITCH = WRAP[recipe.wrap].pitch.toFixed(5); }
   if (LOW_TIER) defines.SURF_LOW = '';
   const organic = k === 'leather' || k === 'wood', metalPart = !organic;
@@ -1213,6 +1267,13 @@ function compile(recipe: Recipe) {
     ${recipe.hero && hiltMetal && !LOW_TIER ? 'normal = surfBump(normal, texture2D(uHeroMap, (vSurfPos.xy + vSurfPos.z * vec2(0.64, -0.75)) / 0.11).b, 0.00011 * uHeroReady);' : ''}
     ${inlay && !norse ? `
     normal = surfBump(normal, chart.x * 0.001, -barSlope);` : ''}
+    #ifdef SURF_WIRE
+      if (uSilver) {
+        vec3 axis = normalize(vSurfAxis);
+        vec3 acrossWire = normalize(cross(normal, axis));
+        normal = normalize(normal + acrossWire * strandSlope.x - axis * strandSlope.y);
+      }
+    #endif
     // The groove's walls and burr, or the relief's: from the mip-filtered cut, so they hold at every distance.
     ${eg ? 'if (uEngOn.x > 0.5) normal = surfBump(normal, eH, 0.00022);' : ''}`;
   return (shader: THREE.WebGLProgramParametersWithUniforms) => {
@@ -1230,7 +1291,7 @@ function compile(recipe: Recipe) {
     shader.defines = { ...shader.defines, ...defines };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${GLSL_VERTEX}`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurfPos = position;\nvSurfNormal = normal;\nvSurfEdge = surfEdge;\nvSurfRecess = surfRecess;\nvSurfZone = surfZone;\nvEngraveUv = engraveUv;\nvSurfUv = uv;\n#ifdef SURF_BAKED\nvWire = _wire;\nvBarTangent = vec4(normalMatrix * tangent.xyz, tangent.w);\n#endif\n#if defined(SURF_HERO) || defined(SURF_LENS)\nvSurfAxis = normalize(normalMatrix * vec3(0., 1., 0.));\n#endif');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurfPos = position;\nvSurfNormal = normal;\nvSurfEdge = surfEdge;\nvSurfRecess = surfRecess;\nvSurfZone = surfZone;\nvEngraveUv = engraveUv;\nvSurfUv = uv;\n#ifdef SURF_BAKED\nvWire = _wire;\nvBarTangent = vec4(normalMatrix * tangent.xyz, tangent.w);\n#endif\n#if defined(SURF_HERO) || defined(SURF_LENS) || defined(SURF_WIRE)\nvSurfAxis = normalize(normalMatrix * vec3(0., 1., 0.));\n#endif');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${GLSL_FRAGMENT}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${color}`)
@@ -1347,7 +1408,11 @@ export function surface(kind: Recipe['kind'], engrave?: EngraveUniforms, inlay?:
   const onBeforeCompile = engrave || opts.fitting ? (shader: THREE.WebGLProgramParametersWithUniforms) => {
     base(shader);
     if (engrave) Object.assign(shader.uniforms, engrave);
-    if (opts.fitting) shader.uniforms.uRelief = tooling[opts.fitting];
+    if (opts.fitting) {
+      shader.uniforms.uRelief = tooling[opts.fitting];
+      const part = opts.fitting;
+      shader.uniforms.uEarly = { value: part === 'imperialCap' || part === 'normanCap' ? 2 : part === 'imperialBar' || part === 'normanBar' ? 1 : 0 };
+    }
   } : base;
   return { key, props: { onBeforeCompile, customProgramCacheKey: () => key } };
 }
