@@ -1,6 +1,8 @@
-import type { HardwareTone, PommelStyle } from '../../store/configStore';
+import type { BufferGeometry } from 'three';
+import { figPommel } from './heroPommel';
+import type { ArchetypeKey, HardwareTone, PommelStyle } from '../../store/configStore';
 import { useEffect, useLayoutEffect, useMemo } from 'react';
-import { engraveUniforms, setFaceEngraving, surface } from './surface';
+import { engraveUniforms, setFaceEngraving, finerMetal, surface } from './surface';
 import { MEDALLION_RADIUS } from '../../presets/engravings';
 import { POMMEL_FORM, POMMEL_HALF_HEIGHTS } from '../../presets/pommelProfiles';
 import { pommelGeometry } from './pommelGeometry';
@@ -9,6 +11,8 @@ export { POMMEL_HALF_HEIGHTS };
 
 
 type PommelProps = {
+  fitted?: BufferGeometry;
+  archetype: ArchetypeKey;
   tone: HardwareTone;
   engraved?: boolean;
   enamel?: 'azure' | 'gules';
@@ -22,7 +26,7 @@ type PommelProps = {
   position: [number, number, number];
 };
 
-export function Pommel({ tone, engraved, enamel, inlaid, style, scale = 1, color, emissive, emissiveIntensity, roughness, position }: PommelProps) {
+export function Pommel({ fitted, archetype, tone, engraved, enamel, inlaid, style, scale = 1, color, emissive, emissiveIntensity, roughness, position }: PommelProps) {
   // Brass and bronze age to a brown-green patina, iron and steel to rust.
   const metal = tone === 'brass' || tone === 'bronze' ? 'copper' : 'iron';
   const form = POMMEL_FORM[style];
@@ -32,17 +36,21 @@ export function Pommel({ tone, engraved, enamel, inlaid, style, scale = 1, color
   const eng = useMemo(() => engraveUniforms('face'), []);
   const radius = engraved ? MEDALLION_RADIUS[style as keyof typeof MEDALLION_RADIUS] ?? null : null;
   useLayoutEffect(() => setFaceEngraving(eng, radius, enamel, tone === 'darkIron'), [eng, radius, enamel, tone]);
-  const body = viking && inlaid ? surface(metal, undefined, 'pommel') : surface(metal, eng);
+  const hero = archetype === 'longsword' && style === 'scentStopper';
+  const fitting = fitted && (style === 'wheel' || style === 'pyramid' || style === 'lobed5' || style === 'writhen') ? style : undefined;
+  const wire = viking && inlaid ? 'pommel' : undefined;
+  const body = surface(metal, wire ? undefined : eng, wire, { hero: !fitting && !wire && finerMetal(archetype), fitting });
 
-  const geo = useMemo(() => pommelGeometry(style), [style]);
-  useEffect(() => () => geo.dispose(), [geo]);
+  // Only the procedural geometries belong to this mount. The loaded mesh is shared.
+  const geo = useMemo(() => fitted ?? (hero ? figPommel() : pommelGeometry(style)), [fitted, hero, style]);
+  useEffect(() => () => { if (!fitted) geo.dispose(); }, [fitted, geo]);
 
   const metalProps = { color, metalness: 1, emissive, emissiveIntensity };
 
   return (
     <group position={position} scale={scale}>
       <mesh geometry={geo}>
-        <meshStandardMaterial key={body.key} {...body.props} {...metalProps} roughness={roughness} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
+        <meshStandardMaterial key={body.key + (fitting ?? '')} {...body.props} {...metalProps} roughness={roughness} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
       </mesh>
     </group>
   );

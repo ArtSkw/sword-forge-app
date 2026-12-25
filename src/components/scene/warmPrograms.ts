@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { surface } from './surface';
 import { unmadeSteels } from './steel';
+import { emberMaterials } from './ember';
+import type { ArchetypeKey } from '../../store/configStore';
 
 // Every shader program the sword can ask for, built ahead of use. A part's material is made when the part first
 // shows (a knob, a wire grip, pattern-welded steel) and disposed when the part is swapped out, its program with it;
@@ -27,12 +29,28 @@ function standard(s: ReturnType<typeof surface> | null, params: THREE.MeshStanda
 // Kept for the session: their programs stay referenced, so swapping parts never drops one.
 const KEEP: THREE.Material[] = [];
 
-function materials(): THREE.Material[] {
-  // Roughly in the order people reach them: tones and finishes first, then grips, then the rarer parts.
+function materials(first: ArchetypeKey): THREE.Material[] {
+  const long = () => [
+    standard(surface('iron', undefined, undefined, { hero: true })), standard(surface('copper', undefined, undefined, { hero: true })),
+    standard(surface('leather', undefined, undefined, { wrap: 'cord', hero: true })),
+  ];
+  const fitted = () => [
+    standard(surface('iron', undefined, undefined, { fitting: 'cross' })), standard(surface('copper', undefined, undefined, { fitting: 'cross' })),
+    standard(surface('leather', undefined, undefined, { fitting: 'grip' })),
+  ];
+  const viking = () => [
+    standard(surface('iron', undefined, 'guard', { fitting: 'bar' })), standard(surface('iron', undefined, 'pommel', { fitting: 'lobed5' })),
+    standard(surface('leather', undefined, undefined, { fitting: 'binding' })),
+    standard(surface('iron', undefined, undefined, { fitting: 'lobed5' })), standard(surface('copper', undefined, undefined, { fitting: 'lobed5' })),
+  ];
+  const own = first === 'longsword' ? long : first === 'vikingSword' ? viking : fitted;
+  // The sword on screen first (its modelled fittings may still be on their way), then roughly in the order people
+  // reach the rest: tones and finishes, then grips, then the rarer parts.
   return [
+    ...own(), ...emberMaterials(),
     standard(surface('iron')), standard(surface('copper')),
     standard(surface('iron', undefined, undefined, { quiet: true })), standard(surface('copper', undefined, undefined, { quiet: true })),
-    ...unmadeSteels(),
+    ...unmadeSteels(first), ...[long, fitted, viking].filter((set) => set !== own).flatMap((set) => set()),
     standard(surface('leather', undefined, undefined, { wrap: 'strip' })), standard(surface('leather', undefined, undefined, { wrap: 'cord' })),
     standard(surface('wood'), { map: MAP_STAND_IN }),
     standard(surface('iron', undefined, undefined, { wrap: 'wire' })), standard(surface('copper', undefined, undefined, { wrap: 'wire' })),
@@ -48,12 +66,12 @@ const idle = () => new Promise<void>((resolve) => {
 
 const warmed = new WeakSet<THREE.WebGLRenderer>();
 
-/** Compiles every program in the background, once per renderer. `scene` lends its lights and environment. */
-export async function warmPrograms(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+/** Compiles every program in the background, once per renderer. `scene` lends its lights and environment; `first`: the sword on screen. */
+export async function warmPrograms(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, first: ArchetypeKey) {
   if (warmed.has(gl)) return;
   warmed.add(gl);
   const mesh = new THREE.Mesh(GEO);
-  for (const m of materials()) {
+  for (const m of materials(first)) {
     await idle();
     if (gl.getContext().isContextLost()) return;
     KEEP.push(m);

@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
 import { useConfigStore } from '../../store/configStore';
+import { naturalGripColor } from '../../presets/materialRecipes';
 import { SWORD_TYPES } from '../../presets/swordTypes';
 import { ageLabel, DEFAULT_GRIP_SHAPE, ENAMEL_NOTE, INLAYS, inlayOffered, HILT_NOTE, MESSER_CAPS, dyesFor, dyeSwatch, GRIP_SHAPES, GRIP_SHAPE_OFFERED, ECUSSON_NOTE, ECUSSON_YEARS, RING_CHOICES, TERMINALS, EDGE_CHOICES, FITTINGS, GRIPS, GUARDS, POMMELS, RICASSO_CHOICES, SECTIONS, SECTION_CHOICES, STEELS, type StationId } from '../../presets/forge';
 import { currentForm, currentProfile, overlaps, periodNote, profileBlade, profilesOf, type PeriodNote } from '../../lib/forms';
 import { bladeSpec, profileSpec } from '../../lib/bladeSpec';
 import { POMMEL_FORM } from '../../presets/pommelProfiles';
 import { GUARDS_BY_TYPE } from '../../presets/guardShapes';
-import { HILT_OPTIONS, defaultTerminal, hiltSpec } from '../../lib/hilt';
+import { HILT_OPTIONS, defaultTerminal, hiltSpec, wearsModelledLongBar } from '../../lib/hilt';
 import { PartArt } from './PartArt';
 import { offersPatternWelded } from '../../presets/finishCharacter';
 import { ENGRAVED_FACE_NOTE, GUARD_ENGRAVINGS } from '../../presets/engravings';
@@ -88,8 +89,10 @@ export function useStationChoices(station: StationId | null): StationChoices | n
     if (engraved !== null) engraving('guard', engraved);
     const motif = engraved ? GUARD_ENGRAVINGS[arch] : null;
     if (motif) extraNote = `${extraNote} ${motif.note}`.trim();
+    const guardArt = (style: typeof config.guard.style) =>
+      `guard-${arch}-${style}${arch === 'armingSword' && style === 'longBar' && !wearsModelledLongBar(config) ? '-plain' : ''}`;
     // A measured section belongs to the form's own cross: another style drops it, the form's style brings it back.
-    cards = GUARDS.filter((g) => GUARDS_BY_TYPE[arch].includes(g.id)).sort((a, b) => GUARDS_BY_TYPE[arch].indexOf(a.id) - GUARDS_BY_TYPE[arch].indexOf(b.id)).map((g) => ({ ...g, period: ofForm(g, form?.guard), off: off(g, form?.guard), selected: config.guard.style === g.id, art: <PartArt name={`guard-${arch}-${g.id}`} bleed />, apply: () => update('guard', { style: g.id, mm: g.id === form?.guard ? form.guardMm : undefined }) }));
+    cards = GUARDS.filter((g) => GUARDS_BY_TYPE[arch].includes(g.id)).sort((a, b) => GUARDS_BY_TYPE[arch].indexOf(a.id) - GUARDS_BY_TYPE[arch].indexOf(b.id)).map((g) => ({ ...g, period: ofForm(g, form?.guard), off: off(g, form?.guard), selected: config.guard.style === g.id, art: <PartArt name={guardArt(g.id)} bleed />, apply: () => update('guard', { style: g.id, mm: g.id === form?.guard ? form.guardMm : undefined }) }));
     // With an inlay or an engraving chosen, the inspector's "After …" names its own source, as its note does.
     const source = motif?.anchor ? motif : inlay?.anchor ? inlay : null;
     if (source) cards = cards.map((c) => (c.selected ? { ...c, anchor: source.anchor, anchorUrl: source.anchorUrl } : c));
@@ -107,11 +110,28 @@ export function useStationChoices(station: StationId | null): StationChoices | n
         apply: () => update('pommel', { engraved: id === 'plain' ? undefined : true, enamel: id === 'azure' || id === 'gules' ? id : undefined }) })) });
       if (p.engraved) extraNote = `${extraNote} ${p.enamel ? ENAMEL_NOTE : ENGRAVED_FACE_NOTE}`.trim();
     }
-    cards = POMMELS.map((g) => ({ ...g, period: ofForm(g, form?.pommel), off: off(g, form?.pommel), selected: config.pommel.style === g.id, art: <PartArt name={`pommel-${g.id}`} />, apply: () => update('pommel', { style: g.id }) }));
+    const pommelArt = (style: typeof config.pommel.style) => {
+      if (arch !== 'armingSword' && style === 'wheel') return 'pommel-wheel-turned';
+      if (arch !== 'vikingSword' && ['brazilNut', 'disc', 'pyramid', 'lobed3', 'lobed5'].includes(style)) return `pommel-${style}-plain`;
+      if (arch === 'longsword' && style === 'scentStopper') return 'pommel-longsword-scentStopper';
+      if (arch === 'bastardSword' && style === 'writhen') return 'pommel-bastardSword-writhen';
+      return `pommel-${style}`;
+    };
+    cards = POMMELS.map((g) => ({ ...g, period: ofForm(g, form?.pommel), off: off(g, form?.pommel), selected: config.pommel.style === g.id, art: <PartArt name={pommelArt(g.id)} />, apply: () => update('pommel', { style: g.id }) }));
   }
   if (station === 'grip') {
     // A Messer's grip is wooden scales, bare or leather-covered.
-    cards = GRIPS.filter((g) => config.grip.hilt !== 'messer' || g.id === 'wood' || g.id === 'leather').map((g) => ({ ...g, period: ofForm(g, form?.grip), off: off(g, form?.grip), selected: config.finish.gripMaterial === g.id, art: <PartArt name={`grip-${g.id}`} bleed />, apply: () => update('finish', { gripMaterial: g.id }) }));
+    const gripArt = (material: typeof config.finish.gripMaterial) => {
+      if (material === 'leather') {
+        if (arch === 'armingSword') return 'grip-leather';
+        if (arch === 'vikingSword' || arch === 'bastardSword') return `grip-${arch}-leather`;
+        return 'grip-leather-strip';
+      }
+      if (material === 'wood' && arch !== 'vikingSword') return 'grip-wood-turned';
+      if (material === 'cord' && arch === 'longsword') return 'grip-longsword-cord';
+      return `grip-${material}`;
+    };
+    cards = GRIPS.filter((g) => config.grip.hilt !== 'messer' || g.id === 'wood' || g.id === 'leather').map((g) => ({ ...g, period: ofForm(g, form?.grip), off: off(g, form?.grip), selected: config.finish.gripMaterial === g.id, art: <PartArt name={gripArt(g.id)} bleed />, apply: () => update('finish', { gripMaterial: g.id }) }));
     // Falchion: a sword hilt or the Messer's knife hilt.
     if (arch === 'falchion') {
       const knife = config.grip.hilt === 'messer';
@@ -124,15 +144,41 @@ export function useStationChoices(station: StationId | null): StationChoices | n
       rows.push({ label: 'Shape', kind: 'chips', items: GRIP_SHAPES.map((g) => ({ id: g.id, name: g.name, selected: cur === g.id, apply: () => update('grip', { shape: g.id === own ? undefined : g.id }) })) });
       extraNote = GRIP_SHAPES.find((g) => g.id === cur)?.note ?? '';
     }
-    const natural = preset.defaults.finish.gripColor.toLowerCase(), current = config.finish.gripColor.toLowerCase();
-    // Only leather and cord take a dye: wood shows its grain, wire is metal.
-    if (config.finish.gripMaterial === 'leather' || config.finish.gripMaterial === 'cord') rows.push({ label: 'Dye', kind: 'dots', items: dyesFor(preset.defaults.finish.gripColor).map((d) => ({ id: d.id, name: d.name, swatch: dyeSwatch(d.color ?? natural), selected: (d.color ?? natural).toLowerCase() === current, apply: () => update('finish', { gripColor: d.color ?? preset.defaults.finish.gripColor }) })) });
+    const { gripMaterial, gripColor } = config.finish;
+    if (gripMaterial === 'leather' || gripMaterial === 'cord') {
+      const natural = naturalGripColor(arch, gripMaterial);
+      rows.push({ label: 'Dye', kind: 'dots', items: dyesFor(natural).map((d) => {
+        const color = d.color ?? preset.defaults.finish.gripColor;
+        return { id: d.id, name: d.name, swatch: dyeSwatch(d.color ?? natural),
+          selected: color.toLowerCase() === gripColor.toLowerCase(), apply: () => update('finish', { gripColor: color }) };
+      }) });
+    }
   }
   if (station === 'finish') {
     // Pattern-welded only where it belongs (Viking; arming sword with the "earlier" badge its Form's years give it).
     cards = STEELS.filter((s) => s.id !== 'patternWelded' || offersPatternWelded(arch)).map((s) => ({ ...s, period: ofForm(s, form?.steel), off: off(s, form?.steel), selected: config.finish.steelFinish === s.id, art: <PartArt name={`steel-${s.id}`} bleed />, apply: () => update('finish', { steelFinish: s.id }) }));
     rows.push({ label: 'Fittings', kind: 'dots', items: FITTINGS.map((f) => ({ id: f.id, name: f.name, swatch: f.swatch, selected: config.finish.hardwareTone === f.id, apply: () => update('finish', { hardwareTone: f.id }) })) });
     rows.push({ label: 'Age', kind: 'age', value: config.finish.age, set: (v: number) => update('finish', { age: v }), items: [] });
+  }
+  if (arch === 'bastardSword') {
+    // These parts differ from the shared profiles on the other swords.
+    for (const card of cards) {
+      if (station === 'blade' && card.id === 'fullered' && form?.id === 'swiss') {
+        card.note = 'Nearly parallel edges sweep into a rounded point. A narrow fuller fades just past the middle.';
+      }
+      if (station === 'guard' && card.id === 'roundCross'
+          && (config.guard.terminal ?? defaultTerminal(arch, 'roundCross')) === 'knob'
+          && !config.guard.cm && !config.guard.mm && !config.guard.rings && !config.guard.ecusson) {
+        card.name = 'Swiss cross';
+        card.note = 'A flat-sided cross with diagonal cuts between the collars and a turned finial at each end.';
+      }
+      if (station === 'pommel' && card.id === 'writhen') {
+        card.note = 'Six rounded ribs twist from a narrow neck to a small flat button.';
+      }
+      if (station === 'grip' && card.id === 'leather' && (config.grip.shape ?? DEFAULT_GRIP_SHAPE[arch]) === 'waisted') {
+        card.note = 'A single skin over wood, joined along the back and polished by the hand.';
+      }
+    }
   }
   const sel = cards.find((c) => c.selected);
   const note = station === 'finish' ? `${sel?.note ?? ''} ${ageLabel(config.finish.age).stop.note}`.trim() : `${sel?.note ?? ''} ${extraNote}`.trim();

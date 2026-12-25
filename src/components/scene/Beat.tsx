@@ -1,15 +1,15 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { makeEmber } from './ember';
 
-// When a part is swapped (its key changes) it glows for a moment and cools, like metal fresh from the
-// fire: a warm emissive light that eases in quickly and fades out. Nothing moves, so nothing overlaps.
-// Leather and cord do not glow; they take a soft lift of light instead. Off on the first mount, on a
-// change of sword type (`scope`), and with reduced motion.
+// When a part is swapped (its key changes) it comes hot, like metal fresh from the fire, and cools (see ember).
+// Nothing moves, so nothing overlaps. Leather and cord do not glow; they take a soft lift of light instead.
+// Off on the first mount, on a change of sword type (`scope`), and with reduced motion.
 
-const MS = 760, RISE = 0.12;
+const MS = 1150, SOFT_MS = 760, RISE = 0.12, HOT_RISE = 0.05;
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const EMBER = new THREE.Color('#ff6a1f'), LIFT = new THREE.Color('#fff1dc');
+const LIFT = new THREE.Color('#fff1dc');
 
 type Saved = { mat: THREE.MeshStandardMaterial; color: THREE.Color; intensity: number };
 // Each material's own emissive, recorded once and kept until its glow is over, so a glow that restarts
@@ -35,6 +35,7 @@ export function Beat({ k, scope, soft = false, children }: { k: string; scope: s
   const group = useRef<THREE.Group>(null);
   const start = useRef<number | null>(null);
   const saved = useRef<Saved[]>([]);
+  const ember = useRef<ReturnType<typeof makeEmber> | null>(null);
   const lastScope = useRef(scope), lastKey = useRef(k);
   useEffect(() => {
     const sameScope = lastScope.current === scope, changed = lastKey.current !== k;
@@ -42,23 +43,32 @@ export function Beat({ k, scope, soft = false, children }: { k: string; scope: s
     // A restart keeps the materials already glowing, so all of them cool back to their own colour.
     if (sameScope && changed && !reduceMotion()) start.current = performance.now();
     // A new sword type mid-glow: put every material back as it was.
-    if (!sameScope && start.current !== null) { release(saved.current); start.current = null; saved.current = []; }
+    if (!sameScope && start.current !== null) {
+      release(saved.current); start.current = null; saved.current = [];
+      ember.current?.clear(); ember.current = null;
+    }
   }, [k, scope]);
-  useEffect(() => { const list = saved; return () => release(list.current); }, []);
+  useEffect(() => { const list = saved, hot = ember; return () => { release(list.current); hot.current?.clear(); hot.current = null; }; }, []);
   useFrame(() => {
     const g = group.current;
     if (!g || start.current === null) return;
+    if (!soft) {
+      const t = (performance.now() - start.current) / MS;
+      if (t >= 1) { ember.current?.clear(); ember.current = null; start.current = null; return; }
+      // Hot at once, then cooling as metal does: fast at first, slower as it darkens.
+      (ember.current ??= makeEmber(g)).set(t < HOT_RISE ? 0.6 + 0.4 * (t / HOT_RISE) : (1 - (t - HOT_RISE) / (1 - HOT_RISE)) ** 1.6);
+      return;
+    }
     // Collect the part's materials every frame of the glow (a swap can bring new ones mid-glow).
     g.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
       if (m && 'emissive' in m && !saved.current.some((s) => s.mat === m)) saved.current.push(own(m));
     });
-    const t = Math.min(1, (performance.now() - start.current) / MS);
+    const t = Math.min(1, (performance.now() - start.current) / SOFT_MS);
     // Quick rise, long smooth cooling.
     const glow = t < RISE ? t / RISE : (1 - (t - RISE) / (1 - RISE)) ** 2.2;
-    const tint = soft ? LIFT : EMBER, peak = soft ? 0.12 : 0.55;
     if (t >= 1) { release(saved.current); start.current = null; saved.current = []; return; }
-    glowTo(saved.current, tint, peak, glow);
+    glowTo(saved.current, LIFT, 0.12, glow);
   });
   return <group ref={group}>{children}</group>;
 }

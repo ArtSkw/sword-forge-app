@@ -152,7 +152,7 @@ const STEEL_WARMTH_BY_TYPE: Partial<Record<ArchetypeKey, number>> = { vikingSwor
 // The Armory Card: near the silver end, the room turned a little toward the hearth (yaw) and dimmed, so one facet of
 // the blade stays cool silver and the other takes the fire's warmth; a share of each cinematic light (CINE) gives the
 // hilt and the edges a warm rim and a cool one. Quieter than the other keepsakes: a plate, not a scene.
-const CARD = { yaw: 196, env: 0.98, key: 0.9, bounce: 1.3, window: 2.2, fill: 0.4, cine: [0.5, 0.3, 0.6] };
+const CARD = { yaw: 204, env: 0.98, key: 0.9, bounce: 1.3, window: 2.2, fill: 0.4, cine: [0.42, 0.26, 0.7] };
 const SILVER = { yaw: 220, key: 0.9, bounce: 1.1, window: 2.2 };
 const COPPER: Record<'study' | 'wallpaper', { yaw: number; key: number; bounce: number; window: number; keyDeep: number }> = {
   study: { yaw: 0, key: 1.38, bounce: 1.25, window: 1.15, keyDeep: 0.55 },

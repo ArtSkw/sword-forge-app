@@ -116,6 +116,8 @@ export const SWORD_TYPES: Record<ArchetypeKey, SwordPreset> = {
     section: 'lenticular',
     swell: 0,
     clipT: 1,
+    fullerStart: 0,
+    fullerEnd: 0.924,
     gripCm: 9.5,
     defaults: {
       blade: { length: 'short', width: 'wide', fuller: 'single' },

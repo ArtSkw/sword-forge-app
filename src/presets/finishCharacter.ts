@@ -34,9 +34,9 @@ const BLADE: Record<ArchetypeKey, TypeRows> = {
   vikingSword: {
     // Three rods fill the broad fuller (§1.4); the arming sword's core is narrower and quieter: an old blade in a newer hilt.
     pattern: { pattern: 0.20, core: 0.46 },
-    tint: { satin: [0.95, 0.94, 0.92], polished: [0.97, 0.96, 0.95], patternWelded: [0.96, 0.96, 0.95] }, tileA: 0.26, tileB: 0.52,
+    tint: { satin: [0.975, 0.995, 1.03], polished: [0.97, 0.96, 0.95], patternWelded: [0.96, 0.96, 0.95] }, tileA: 0.26, tileB: 0.52,
     rows: {
-      satin: r(0.24, 0.08, 0.07, 0.12, 'fuller', 0.34, 0.18, 0, 0.30, 0.18, 0.65),
+      satin: r(0.16, 0.032, 0.032, 0.04, 'fuller', 0.13, 0.12, 0, 0.245, 0.12, 0.57),
       polished: r(0.08, 0.06, 0.18, 0.12, 'fuller', 0.28, 0.10, 0, 0.06, 0.10, 0.20),
       patternWelded: r(0.07, 0.05, 0.10, 0.10, 'fuller', 0.10, 0.10, 0, 0.22, 0.10, 0.25),
     },
@@ -51,17 +51,17 @@ const BLADE: Record<ArchetypeKey, TypeRows> = {
     },
   },
   longsword: {
-    tint: { satin: [1.10, 1.11, 1.13], polished: [1.06, 1.07, 1.09] }, tileA: 0.18, tileB: 0.40,
+    tint: { satin: [0.92, 0.93, 0.95], polished: [0.90, 0.915, 0.94] }, tileA: 0.18, tileB: 0.40,
     rows: {
-      satin: r(0.14, 0, 0.04, 0, null, 0.10, 0.24, 0.10, 0.26, 0.12, 0.75),
-      polished: r(0.06, 0, 0.12, 0, null, 0.08, 0.14, 0.12, 0.06, 0.06, 0.25),
+      satin: r(0.10, 0, 0, 0, null, 0.10, 0.24, 0.08, 0.27, 0.07, 0.75),
+      polished: r(0.05, 0, 0, 0, null, 0.08, 0.31, 0.09, 0.15, 0.036, 0.55),
     },
   },
   bastardSword: {
     tint: { satin: [1.00, 1.01, 1.02], polished: [1.00, 1.01, 1.02] }, tileA: 0.20, tileB: 0.44,
     rows: {
-      satin: r(0.23, 0.12, 0.07, 0.05, 'fuller', 0.17, 0.21, 0.14, 0.29, 0.13, 0.65),
-      polished: r(0.06, 0.07, 0.13, 0, null, 0.12, 0.13, 0.10, 0.05, 0.06, 0.25),
+      satin: r(0.13, 0.03, 0.04, 0, null, 0.28, 0.12, 0.14, 0.362, 0.056, 0.51),
+      polished: r(0.06, 0.02, 0.07, 0, null, 0.19, 0.13, 0.10, 0.18, 0.04, 0.32),
     },
   },
   greatsword: {
@@ -171,8 +171,8 @@ type TypeTwist = { tile: number; amp: number; black: number; hammer: number; rou
 const TWIST: Record<ArchetypeKey, TypeTwist> = {
   vikingSword: { tile: 9, amp: 1.30, black: 0.25, hammer: 1, rough: 0.03, leather: 0.56, mottle: 1.3, turnVar: 1.2 },
   armingSword: { tile: 7, amp: 1.00, black: 0, hammer: 0, rough: 0, leather: 0.48, mottle: 1.0, turnVar: 1.0 },
-  longsword: { tile: 5, amp: 0.70, black: 0, hammer: 0, rough: -0.04, leather: 0.42, mottle: 0.7, turnVar: 0.8 },
-  bastardSword: { tile: 6, amp: 0.85, black: 0, hammer: 0, rough: -0.02, leather: 0.46, mottle: 0.9, turnVar: 1.0 },
+  longsword: { tile: 5, amp: 0.35, black: 0, hammer: 0, rough: -0.04, leather: 0.42, mottle: 0.7, turnVar: 0.8 },
+  bastardSword: { tile: 6, amp: 0.85, black: 0, hammer: 0, rough: -0.02, leather: 0.505, mottle: 0.75, turnVar: 1.0 },
   greatsword: { tile: 11, amp: 1.25, black: 0, hammer: 0.6, rough: 0.03, leather: 0.52, mottle: 1.2, turnVar: 1.4 },
   falchion: { tile: 8, amp: 1.20, black: 0, hammer: 0, rough: 0.04, leather: 0.54, mottle: 1.2, turnVar: 1.4 },
   estoc: { tile: 6, amp: 0.90, black: 0, hammer: 0, rough: -0.02, leather: 0.42, mottle: 0.7, turnVar: 0.8 },

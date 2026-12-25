@@ -145,8 +145,9 @@ export const GRIP_DETAIL_RECIPES: Record<ArchetypeKey, GripDetailRecipe> = {
     bandTube: 0.0007,
   },
   longsword: {
-    coreRadiusTop: 0.0115,
-    coreRadiusBottom: 0.013,
+    coreRadiusTop: 0.0105,
+    coreRadiusBottom: 0.012,
+    sectionX: 1.12,
     bandCount: { short: 10, long: 15 },
     bandTube: 0.0007,
   },

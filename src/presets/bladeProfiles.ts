@@ -86,25 +86,11 @@ const LENTICULAR_DECORATIVE: ProfilePoint[] = [
   [ 1.000, 0.000],
 ];
 
-// Broader, shallower center channel for Viking swords. Historical Viking blades
-// often read as wide, bright flats with a broad fuller, not the narrower
-// knightly channel used by arming swords and longswords.
+// The narrow cutting land and rounded shoulders of the broad Viking fuller.
+// Depths are fractions of the nominal 5 mm half-thickness.
 export const VIKING_LENTICULAR_SINGLE: ProfilePoint[] = [
-  [-1.000, 0.000],
-  [-0.970, 0.022],
-  [-0.880, 0.090],
-  [-0.740, 0.410],
-  [-0.560, 0.690],
-  [-0.360, 0.760],
-  [-0.180, 0.520],
-  [ 0.000, 0.400],
-  [ 0.180, 0.520],
-  [ 0.360, 0.760],
-  [ 0.560, 0.690],
-  [ 0.740, 0.410],
-  [ 0.880, 0.090],
-  [ 0.970, 0.022],
-  [ 1.000, 0.000],
+  [-1, 0], [-.966, .077], [-.79, .374], [-.613, .608], [-.485, .688], [-.36, .606], [-.187, .462],
+  [0, .408], [.187, .462], [.36, .606], [.485, .688], [.613, .608], [.79, .374], [.966, .077], [1, 0],
 ];
 
 // ─── Diamond (estoc) ───

@@ -1,3 +1,4 @@
+import { SWORD_TYPES } from './swordTypes';
 import type { ArchetypeKey, GripMaterial, HardwareTone, SteelFinish, SwordCondition, SwordConfig } from '../store/configStore';
 import { bladeFinish, gripFinish, hiltFinish } from './finishCharacter';
 
@@ -184,8 +185,21 @@ function tintHex(hex: string, [tr, tg, tb]: [number, number, number]): string {
   return `#${((1 << 24) + (c((n >> 16) & 255, tr) << 16) + (c((n >> 8) & 255, tg) << 8) + c(n & 255, tb)).toString(16).slice(1)}`;
 }
 
+export function isNaturalGrip(archetype: ArchetypeKey, color: string): boolean {
+  return color.toLowerCase() === SWORD_TYPES[archetype].defaults.finish.gripColor.toLowerCase();
+}
+
+// The saved Natural key predates the hide. Cord still uses that colour.
+export function naturalGripColor(archetype: ArchetypeKey, material: GripMaterial): string {
+  if (archetype === 'bastardSword' && material === 'leather') return '#351408';
+  return archetype === 'vikingSword' && material === 'leather'
+    ? '#6b3806' : SWORD_TYPES[archetype].defaults.finish.gripColor;
+}
+
 export function getSwordMaterialRecipes(archetype: ArchetypeKey, finish: SwordConfig['finish'], woodTint?: string): SwordMaterialRecipes {
   const { age, steelFinish, hardwareTone, gripColor, gripMaterial } = finish;
+  const dye = isNaturalGrip(archetype, gripColor)
+    ? naturalGripColor(archetype, gripMaterial) : gripColor;
   const gripRecipe = GRIP_MATERIAL_RECIPES[gripMaterial];
 
   return {
@@ -202,7 +216,7 @@ export function getSwordMaterialRecipes(archetype: ArchetypeKey, finish: SwordCo
       material: gripMaterial,
       // Wood shows its own grain (a white tint that darkens with age); leather and cord take the dye.
       // A Form may give its wood a colour of its own (the Milanese court sword's black horn).
-      color: gripMaterial === 'wood' ? shadeHex(woodTint ?? '#c9ab8a', atAge(GRIP_FINISH_SHADE, age)) : shadeHex(gripColor, atAge(gripMaterial === 'wire' ? GRIP_FINISH_SHADE : DYE_SHADE, age) * gripRecipe.colorFactor),
+      color: gripMaterial === 'wood' ? shadeHex(woodTint ?? '#c9ab8a', atAge(GRIP_FINISH_SHADE, age)) : shadeHex(dye, atAge(gripMaterial === 'wire' ? GRIP_FINISH_SHADE : DYE_SHADE, age) * gripRecipe.colorFactor),
       metalness: gripRecipe.metalness,
       roughness: clamp(gripFinish(archetype, gripMaterial).rough + atAge(GRIP_ROUGHNESS_DELTA, age) * (gripMaterial === 'leather' ? 1 : 0.5), 0.18, 0.98),
     },

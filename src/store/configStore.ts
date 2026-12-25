@@ -43,8 +43,8 @@ export type PommelStyle =
 export type SwordCondition = 'pristine' | 'used' | 'battleWorn' | 'ancient';
 export type SteelFinish = 'polished' | 'satin' | 'patternWelded';
 export type HardwareTone = 'steel' | 'brass' | 'bronze' | 'darkIron' | 'gilt';
-// Viking wire inlay on the guards and the cap (presets/inlayPatterns.ts): silver and copper stripes, or stepped
-// copper rings round silver hearts (lozenges). Only on iron fittings (INLAY_TONES).
+// Viking wire inlay on the guards and the cap (drawn in surface.ts): silver bars in offset courses, or small dark
+// lozenges in a silver skin. Only on iron fittings (INLAY_TONES).
 export type WireInlay = 'stripes' | 'lozenge';
 export type GripMaterial = 'leather' | 'wood' | 'cord' | 'wire';
 

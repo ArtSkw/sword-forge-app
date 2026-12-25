@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { Sword } from './Sword';
+import { prepareLobes } from './fittings';
 import { warmPrograms } from './warmPrograms';
 import { setScreenshotSource } from '../../lib/screenshot';
 import { setKeepsakeScene } from '../../lib/keepsakeSource';
@@ -74,7 +75,10 @@ const overviewPanels = (w: number): Panels => ({ top: 110, bottom: w <= PHONE ? 
 let phoneSheetPx = 200;
 const editPanels = (w: number, h: number): Panels => (sideSheet(w, h) ? { top: 12, bottom: 12, right: SIDE_SHEET(w) }
   : w <= PHONE ? { top: Math.round(h * 0.03), bottom: phoneSheetPx + 80, right: 0 } : { top: MARGIN_TOP, bottom: PANEL_BOTTOM, right: PANEL_RIGHT });
-const PART_SHIFT_Y = 0.07;       // hilt parts: a little above centre (they're small; centred in the free space looked low)
+// Hilt parts stand at the centre of the screen. On narrower windows, where the inspector would cover the rest of the
+// hilt, they move over by degrees to the middle of the free area; and they always keep PART_GAP px clear of the panels.
+const PART_GAP = 16, PART_CENTRED = 1440, PART_BESIDE = 1024;   // px: window widths
+const POMMEL_DROP = 0.04;             // the pommel stands this share of the height below the centre
 const FOV = 35;
 const READING_SHIFT = -0.17;   // sword moves right while the historical account is open
 const FOCUS_MS = 650;
@@ -299,6 +303,8 @@ function SceneContents() {
 
   useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
 
+  useEffect(() => { if (station === 'pommel' && config.archetype === 'vikingSword') prepareLobes(gl); }, [station, config.archetype, gl]);
+
   // Glide to the chosen part (or back to the whole sword) whenever the station or reading changes.
   // Inside the same view, a change of size or of the sword's length re-fits it: target and distance
   // settle, the direction the user is looking from is kept. The overview only ever backs off to fit.
@@ -353,7 +359,16 @@ function SceneContents() {
         const part = station as keyof typeof FOCUS_DISTANCE;
         m.toTarget.set(0, anchorY(station, layout), 0).applyMatrix4(group.matrixWorld);
         m.toDist = Math.max(FOCUS_DISTANCE[part], partFit(FOCUS_RADIUS[part], w, h));
-        m.toShiftY = w <= PHONE || sideSheet(w, h) ? (panels.bottom - panels.top) / 2 / h : PART_SHIFT_Y;
+        if (w <= PHONE || sideSheet(w, h)) m.toShiftY = (panels.bottom - panels.top) / 2 / h;
+        else {
+          // The sword lies on the diagonal, so a part's radius shows at about 0.72 across and down.
+          const r = (0.72 * FOCUS_RADIUS[part] * (h / 2)) / (m.toDist * Math.tan(THREE.MathUtils.degToRad(FOV / 2)));
+          const clear = (panel: number, half: number, most: number) => Math.min(most, Math.max(0, r + PART_GAP + panel - half));
+          const drop = part === 'pommel' ? POMMEL_DROP * h : 0;
+          const beside = THREE.MathUtils.clamp((PART_CENTRED - w) / (PART_CENTRED - PART_BESIDE), 0, 1);
+          m.toShift = Math.max(clear(panels.right, w / 2, panels.right / 2), beside * (panels.right / 2)) / w;
+          m.toShiftY = (clear(panels.bottom, h / 2, (panels.bottom - panels.top) / 2) - Math.min(drop, Math.max(0, h / 2 - panels.bottom - r - PART_GAP))) / h;
+        }
       }
     } else {
       m.toTarget.set(0, 0, 0);
@@ -451,7 +466,7 @@ function SceneContents() {
     if (progress >= 1) {
       introRef.current.done = true;
       // The sword is in: build the programs of every other choice in the background (see warmPrograms).
-      setTimeout(() => warmPrograms(gl, scene, camera), WARM_DELAY_MS);
+      setTimeout(() => warmPrograms(gl, scene, camera, useConfigStore.getState().config.archetype), WARM_DELAY_MS);
     }
   });
 

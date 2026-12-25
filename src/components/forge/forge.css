@@ -121,6 +121,7 @@
 .forge .item .count { font: var(--type-heading); letter-spacing: var(--track-heading); color: var(--gold-hi); }
 
 .forge .inspector { position: absolute; z-index: 9; right: 24px; top: 24px; width: 268px; max-height: calc(100% - 112px); overflow-y: auto; overflow-x: hidden; touch-action: pan-y; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--gold-dim) transparent; padding: 18px 18px 6px; border-radius: 8px; animation: forge-panel 280ms var(--ease-out) backwards; }
+.forge .insp-body { animation: forge-fade 260ms ease-out backwards; }
 .forge .insp-kicker { display: block; font: var(--type-label-sm); letter-spacing: var(--track-label-sm); color: var(--gold-meta); }
 .forge .inspector h2 { margin: 6px 0 0; font: var(--type-subheading); letter-spacing: var(--track-heading); color: var(--gold-hi); }
 .forge .insp-era { display: block; margin-top: 2px; font: var(--type-meta); color: var(--gold); }
@@ -146,6 +147,7 @@
 .forge .seg:active { transform: scale(.97); transition-duration: 70ms; }
 .forge .seg[aria-pressed="true"] { border-color: var(--gold-hi); color: var(--gold-hi); background: linear-gradient(180deg, rgba(201, 169, 97, .22), rgba(201, 169, 97, .06)); }
 @keyframes forge-panel { from { opacity: 0; transform: translateX(10px); } }
+@keyframes forge-fade { from { opacity: 0; } }
 
 /* Tooltips */
 .forge .tooltip { position: fixed; z-index: 40; left: -999px; top: -999px; transform: translate(-50%, -100%); width: max-content; max-width: 280px; padding: 8px 12px 9px; border-radius: 6px; pointer-events: none; text-align: center; animation: forge-tip 180ms var(--ease-out) backwards; }
@@ -288,9 +290,15 @@
 .forge .more-list button svg { width: 18px; height: 18px; color: var(--gold); }
 .forge .more-list button:active { background: rgba(201, 169, 97, .12); }
 .forge .more-list button[aria-disabled="true"] { opacity: .42; }
+/* Between a phone and a wide desktop the right corner's row would run over the last type card (1180-1316 px) or
+   the title (up to ~940 px): "Keep this sword" keeps the corner and the two icons stand on a line of their own. */
+@media (min-width: 701px) and (max-width: 1359px) {
+  .forge .corner-r:not(.focus-only) { flex-wrap: wrap; justify-content: flex-end; width: min-content; }
+}
 /* Below 1180 px the corner buttons move to the top corners, leaving the bottom to the type row. */
 @media (max-width: 1179px) {
   .forge .corner-l, .forge .corner-r:not(.focus-only) { top: 24px; bottom: auto; }
+  .forge .corner-r:not(.focus-only) { flex-wrap: wrap-reverse; }
 }
 /* Narrow screens: the cards shrink and the row scrolls sideways, snapping to each sword. */
 @media (max-width: 700px) {

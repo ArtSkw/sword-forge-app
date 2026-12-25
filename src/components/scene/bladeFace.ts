@@ -1,5 +1,5 @@
 import { sectionAtHilt, sectionPerimeter, takesFuller } from '../../presets/bladeSections';
-import type { ProfilePoint } from '../../presets/bladeProfiles';
+import { VIKING_LENTICULAR_SINGLE, buildFullProfile, type ProfilePoint } from '../../presets/bladeProfiles';
 import { halfWidths, type BladeSpec } from '../../lib/bladeSpec';
 
 // The blade's section along its length, shared by the blade's own geometry and by parts that lie on it.
@@ -25,8 +25,47 @@ export function withHilt(per: ProfilePoint[], hilt: ProfilePoint[] | null, h: nu
   return per.map(([x, z], j): ProfilePoint => [x + (hilt[j][0] - x) * h, z + (hilt[j][1] - z) * h]);
 }
 
+// A shallow hollow with rounded shoulders and a narrow, steeper cutting bevel.
+// All three sections meet at the same stations so the groove can run out softly.
+export const LENS_BEVEL = 0.966;
+const lensX = [-1, -LENS_BEVEL, -0.76, -0.52, -0.392, -0.31, -0.18, 0, 0.18, 0.31, 0.392, 0.52, 0.76, LENS_BEVEL, 1];
+const crown = [0, 0.092, 0.536, 0.838, 0.918, 0.951, 0.985, 1];
+const channel = [0, 0.092, 0.536, 0.838, 0.9, 0.736, 0.59, 0.548];
+export function bladeSection(s: BladeSpec, grooved: boolean) {
+  if ((s.archetype === 'armingSword' || s.archetype === 'bastardSword') && s.section === 'lenticular' && (s.fuller === 'single' || s.fuller === 'none')) {
+    if (s.swiss && s.fuller === 'single') {
+      // The narrow channel draws down into the crown as it runs out.
+      const x = grooved ? [1, LENS_BEVEL, .69, .39, .24, .187, .111, 0]
+                        : [1, LENS_BEVEL, .69, .39, .154, .086, .042, 0];
+      const z = grooved ? [0, .087, .611, .877, .962, .94, .743, .657]
+                        : [0, .087, .611, .877, .984, .995, .999, 1];
+      return buildFullProfile(lensX.map((u, i) => {
+        const j = Math.min(i, 14 - i);
+        return [Math.sign(u) * x[j], z[j]];
+      }));
+    }
+    const z = grooved && s.fuller === 'single' ? channel : crown;
+    return buildFullProfile(lensX.map((x, i) => [x, z[Math.min(i, 14 - i)]]));
+  }
+  if (s.archetype === 'vikingSword' && s.section === 'lenticular' && s.fuller === 'single' && !grooved) {
+    // At the point fill the channel without disturbing the flats or the bevel.
+    const tip = [.756, .745, .721, .688];
+    return buildFullProfile(VIKING_LENTICULAR_SINGLE.map(([x, z], i) => [x, tip[Math.abs(7 - i)] ?? z]));
+  }
+  return sectionPerimeter(s.section, grooved ? s.fuller : 'none', s.archetype, s.grooveAt);
+}
+
 export function fullerBlend(t: number, s: BladeSpec): number {
   if (s.fuller === 'none' || !takesFuller(s.section)) return 0;
+  if ((s.archetype === 'armingSword' || s.archetype === 'bastardSword' || s.archetype === 'vikingSword') && s.section === 'lenticular' && s.fuller === 'single' && !s.ricasso) {
+    if (s.archetype === 'armingSword') {
+      // The stone lifts progressively. Ease the curvature to zero at both ends.
+      const u = Math.max(0, Math.min(1, (s.fullerEnd - t) / .16));
+      return u ** 3 * (10 + u * (6 * u - 15));
+    }
+    const u = Math.max(0, Math.min(1, (s.fullerEnd - t) / 0.085));
+    return u * u * (3 - 2 * u);
+  }
   return Math.max(0, Math.min(1, (t - s.fullerStart) / FULLER_BLEND, (s.fullerEnd - t) / FULLER_BLEND));
 }
 
@@ -38,7 +77,7 @@ export function fullerBlend(t: number, s: BladeSpec): number {
  * estoc's triangle, whose faces run down to arrises behind its centre).
  */
 export function bladeFaceAt(s: BladeSpec, t: number, side: 1 | -1 = 1, whole = false): (x: number) => number {
-  const plain = withHilt(sectionPerimeter(s.section, 'none', s.archetype, s.grooveAt), sectionAtHilt(s.section), hiltBlend(t, s)), fullered = sectionPerimeter(s.section, s.fuller, s.archetype, s.grooveAt);
+  const plain = withHilt(bladeSection(s, false), sectionAtHilt(s.section), hiltBlend(t, s)), fullered = bladeSection(s, true);
   const { spine, edge, ricasso, shift } = halfWidths(s, t), ft = fullerBlend(t, s), thick = s.halfThick * (1 - t * (1 - TIP_THICK_T));
   const pts = plain.map(([px, pz], j) => {
     const nx = px + (fullered[j][0] - px) * ft;

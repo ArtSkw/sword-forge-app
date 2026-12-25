@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getKeepsakeScene, syncKeepsakeLighting, type KeepsakeMood } from './keepsakeSource';
 import { getSwordLayout } from '../components/scene/swordLayout';
+import { fittingsSettled } from '../components/scene/fittings';
 import { bladeSpec, halfWidths } from './bladeSpec';
 import { currentForm, matchesForm } from './forms';
 import { swordPhysics } from './physics';
@@ -1310,7 +1311,7 @@ async function withForgeRenderer<T>(fn: () => Promise<T>): Promise<T> {
  * Returns the three images, and the zip of them made on demand (on Download, not while forging).
  */
 export async function renderKeepsakeSet(opts: RenderOptions): Promise<RenderedSet> {
-  await loadKeepsakeFonts(opts.bladeName);
+  await Promise.all([loadKeepsakeFonts(opts.bladeName), fittingsSettled(opts.config)]);
   const bg = await loadForgeBg();
   const items: RenderedKeepsake[] = [];
   try {

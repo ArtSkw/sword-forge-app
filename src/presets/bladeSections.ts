@@ -69,12 +69,23 @@ function wedgeAt(at: number, grooved: boolean): ProfilePoint[] {
   });
 }
 
+// A slight hollow between the ridge and a distinct cutting bevel. The fuller
+// can replace the central seven points while preserving both leading edges.
+const LONG_DIAMOND: ProfilePoint[] = [
+  [-1, 0], [-0.93, 0.148], [-0.84, 0.18], [-0.70, 0.255], [-0.50, 0.402], [-0.28, 0.626], [-0.12, 0.826],
+  [0, 1], [0.12, 0.826], [0.28, 0.626], [0.50, 0.402], [0.70, 0.255], [0.84, 0.18], [0.93, 0.148], [1, 0],
+];
+
 /** The perimeter for a section and fuller (sections that take no fuller ignore it). */
 export function sectionPerimeter(section: Section, fuller: FullerStyle, archetype: ArchetypeKey, grooveAt?: number): ProfilePoint[] {
   switch (section) {
     case 'lenticular':
       return buildFullProfile(archetype === 'vikingSword' && fuller === 'single' ? VIKING_LENTICULAR_SINGLE : PROFILE_FAMILIES.lenticular[fuller]);
-    case 'diamond': return buildFullProfile(PROFILE_FAMILIES.diamond[fuller]);
+    case 'diamond': {
+      const points = PROFILE_FAMILIES.diamond[fuller];
+      if (archetype !== 'longsword') return buildFullProfile(points);
+      return buildFullProfile(LONG_DIAMOND.map((p, i) => fuller !== 'none' && i >= 4 && i <= 10 ? points[i] : p));
+    }
     case 'hexagonal': return buildFullProfile(PROFILE_FAMILIES.hexagonal[fuller]);
     case 'hollow': case 'square': return HOLLOW;
     case 'triangular': return TRIANGULAR;
@@ -119,7 +130,9 @@ export function sectionHalfThickness(section: Section, halfWidth: number): numbe
 
 /** The section's area relative to the plain lens, for the weight estimate (the lens is the calibrated case). */
 export function sectionArea(section: Section, archetype: ArchetypeKey): number {
-  return area(sectionPerimeter(section, 'none', archetype)) / area(sectionPerimeter('lenticular', 'none', archetype));
+  // Weight is calibrated to the nominal diamond before finish grinding.
+  const nominal = section === 'diamond' ? buildFullProfile(PROFILE_FAMILIES.diamond.none) : sectionPerimeter(section, 'none', archetype);
+  return area(nominal) / area(sectionPerimeter('lenticular', 'none', archetype));
 }
 
 export const takesFuller = (section: Section) => section === 'lenticular' || section === 'diamond' || section === 'hexagonal' || section === 'wedge';

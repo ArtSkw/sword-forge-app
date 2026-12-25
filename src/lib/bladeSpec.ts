@@ -16,6 +16,7 @@ const FLAME = { amp: 0.12, wavelength: 0.062, end: 0.86 };   // m per wave: the 
 
 export type BladeSpec = {
   archetype: ArchetypeKey;
+  swiss?: boolean;
   length: number;               // m
   halfWidth: number;            // m
   halfThick: number;            // m, at the base
@@ -67,7 +68,14 @@ function build(archetype: ArchetypeKey, profile: BladeProfile | undefined, blade
 export function bladeSpec(config: SwordConfig): BladeSpec {
   const profiles = BLADE_PROFILES[config.archetype] ?? [];
   const profile = profiles.find((p) => p.id === config.blade.profile) ?? profiles[0];
-  return build(config.archetype, profile, config.blade);
+  const spec = build(config.archetype, profile, config.blade);
+  // Cleveland 1921.1253 shares a profile choice with the longer-fullered blued hilt.
+  if (config.archetype === 'bastardSword' && (config.form ?? 'swiss') === 'swiss' && profile?.id === 'fullered') {
+    const halfWidth = 0.0235;
+    return { ...spec, swiss: true, length: 0.902, halfWidth, halfThick: sectionHalfThickness(spec.section, halfWidth),
+      taperEnd: 0.915, midWidth: 0.702, shoulder: 0.016, fullerStart: 0, fullerEnd: 0.558 };
+  }
+  return spec;
 }
 
 /** A profile as drawn on its card: the profile's own section, ricasso and shape, nothing chosen on top. */
@@ -92,6 +100,13 @@ function corner(t: number, tc: number, vc: number, s0: number, s1: number, r: nu
 // The double-edged taper: straight to taperEnd, then straight to the point, the shoulder between rounded.
 function taper(s: BladeSpec, t: number) {
   const hw = s.halfWidth, te = s.taperEnd, mid = hw * s.midWidth;
+  // The Swiss and broad Viking blades sweep into a rounded point. Continue the
+  // body's taper under an elliptical arc so the slopes agree at the join.
+  if (s.swiss || (s.archetype === 'vikingSword' && s.shoulder > 0)) {
+    const start = te - s.shoulder * 0.5;
+    const u = Math.max(0, (t - start) / (1 - start));
+    return (hw + (mid - hw) * t / te) * Math.sqrt(Math.max(0, 1 - u * u));
+  }
   const r = Math.min(Math.max(s.shoulder, MIN_ROUND), 0.9 * (1 - te), 0.5 * te);
   return Math.max(0, corner(t, te, mid, -(hw - mid) / te, -mid / (1 - te), r));
 }
