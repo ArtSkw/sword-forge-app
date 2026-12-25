@@ -10,6 +10,10 @@ export type GuardDef = {
   tipScaleZ?: number;     // its depth (front to back) at the tips, where that scales apart from the height
   pointScale?: number;    // a hooked end tapering to a point: its height there relative to the centre
   blockless?: boolean;    // no central block: the bar's own centre holds the blade (a measured cross, drawn as recorded)
+  flareEase?: number;    // late flare on a broad, straight arm
+  pierced?: boolean;     // cut crosses at the ends of the bar
+  crisp?: boolean;       // flat, chamfered ends
+  cover?: number;        // metal left over each face of the blade
   tipY: number;           // how far the tips bend toward the blade
   linear?: boolean;       // bend in a straight line (forward slope) instead of a curve
   recurve?: number;       // arms bend in opposite directions seen from above (front-back, at the tips)
@@ -53,6 +57,12 @@ const SIZE: Record<ArchetypeKey, { width: number; section: number }> = {
   greatsword: { width: 1.35, section: 1.2 },
 };
 
+const TYPE_SHAPES: Partial<Record<ArchetypeKey, Partial<Record<GuardStyle, Partial<GuardDef>>>>> = {
+  longsword: {
+    flatBroad: { tipScaleZ: 0.6, round: 0.265, blockless: true, flareEase: 1.8, pierced: true, crisp: true, cover: 0.0028 },
+  },
+};
+
 /** The guard's numbers on this sword type. */
 export function guardDef(style: GuardStyle, archetype: ArchetypeKey, cm?: number, mm?: GuardMm): GuardDef {
   // A measured cross (cm, tip to tip) sets the length; the bend grows with it. A measured section (mm, [centre, ends])
@@ -62,7 +72,7 @@ export function guardDef(style: GuardStyle, archetype: ArchetypeKey, cm?: number
     ? { secY: mm.high[0] / 2000, secZ: mm.deep[0] / 2000, tipScale: mm.high[1] / mm.high[0], tipScaleZ: mm.deep[1] / mm.deep[0],
         pointScale: mm.point === undefined ? undefined : mm.point / mm.high[0], blockless: true }
     : { secY: d.secY * s.section, secZ: d.secZ * s.section };
-  return { ...d, width: d.width * w, tipY: d.tipY * w, recurve: (d.recurve ?? 0) * w, ...sec };
+  return { ...d, ...TYPE_SHAPES[archetype]?.[style], width: d.width * w, tipY: d.tipY * w, recurve: (d.recurve ?? 0) * w, ...sec };
 }
 
 /**
@@ -101,7 +111,7 @@ export function fitToBlade(d: GuardDef, face: (x: number) => number, grip?: { x:
   let reach = 0;
   for (let x = 0; x <= 0.06; x += 0.0005) {
     const z = Math.max(face(x), face(-x));
-    if (z > 0) { need.push([x, z + BLADE_COVER]); reach = x; }
+    if (z > 0) { need.push([x, z + (d.cover ?? BLADE_COVER)]); reach = x; }
     if (grip && x < grip.x) need.push([x, grip.z * Math.sqrt(1 - (x / grip.x) ** 2) + GRIP_COVER]);
   }
   const width = Math.max(reach, grip?.x ?? 0, 0.001) * SWELL_REACH, half = d.width / 2;

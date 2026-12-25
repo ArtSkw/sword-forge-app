@@ -32,7 +32,8 @@ Knightly blades follow Ewart Oakeshott's typology, and Viking hilts Jan Petersen
 
 ## Under the hood
 
-React Three Fiber (three.js), React, TypeScript and Vite. No 3D models: every part is built in code.
+React Three Fiber (three.js), React, TypeScript and Vite. Most parts are built in code; the four
+swords people meet first wear fittings modelled in Blender and baked to small glTF files.
 
 - Blades are lofted ring by ring from their cross-sections; guards and pommels are turned and
   extruded from profiles.

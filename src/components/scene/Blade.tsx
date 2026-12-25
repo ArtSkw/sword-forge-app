@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { useEffect, useLayoutEffect, useMemo } from 'react';
 import type { SteelFinish } from '../../store/configStore';
-import { sectionAtHilt, sectionCreases, sectionPerimeter, takesFuller } from '../../presets/bladeSections';
+import { sectionAtHilt, sectionCreases, takesFuller } from '../../presets/bladeSections';
 import type { ProfilePoint } from '../../presets/bladeProfiles';
 import { RICASSO, flameOffset, halfWidths, type BladeSpec } from '../../lib/bladeSpec';
 import { surface } from './surface';
-import { BLUNT, TIP_THICK_T, fullerBlend, hiltBlend, withHilt } from './bladeFace';
+import { BLUNT, LENS_BEVEL, TIP_THICK_T, bladeSection, fullerBlend, hiltBlend, withHilt } from './bladeFace';
 import { steelMaterial, updateSteel } from './steel';
 
 // The blade is built ring by ring along its length from a cross-section perimeter (presets/bladeSections.ts)
@@ -70,7 +70,7 @@ const crownLean = (x: number, hollowTo?: number) => {
 // Rings at t: evenly spaced along the outline rather than along the blade, so where the edge sweeps fast
 // (the point, the clip) there are more of them and the curve stays smooth. Along the straight body the
 // spacing is the base one (length / base).
-function ringStations(s: BladeSpec, base: number): number[] {
+function ringStations(s: BladeSpec, base: number, nicks: number): number[] {
   const F = 4000, arc = [0];
   let prev = halfWidths(s, 0);
   for (let k = 1; k <= F; k++) {
@@ -85,13 +85,27 @@ function ringStations(s: BladeSpec, base: number): number[] {
     while (k < F - 1 && arc[k + 1] < target) k++;
     ts.push(i === n ? 1 : (k + (target - arc[k]) / Math.max(1e-12, arc[k + 1] - arc[k])) / F);
   }
+  // Along the straight section of the broad blades the width and thickness
+  // both taper linearly. Keep the dense rings at the fuller runout, point and nicks.
+  if ((s.swiss || s.archetype === 'vikingSword') && s.shoulder > 0 && s.section === 'lenticular'
+      && s.fuller === 'single' && !s.ricasso && !s.flame) {
+    const end = Math.min(s.fullerEnd - 0.1, s.taperEnd - s.shoulder * 0.5 - 0.01);
+    const chips = nicks ? [...EDGE_NICK_POSITIONS, ...SPINE_NICK_POSITIONS] : [];
+    return ts.filter((t, i) => i % 8 === 0 || t >= end || chips.some((centre) => Math.abs(t - centre) < 0.026));
+  }
+  if (s.archetype === 'armingSword') {
+    for (const centre of [0.081, 0.296]) {
+      for (const offset of [-0.0012, -0.00042, 0, 0.00035, 0.00086]) ts.push(centre + offset / s.length);
+    }
+    ts.sort((a, b) => a - b);
+  }
   return ts;
 }
 
 function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
-  const stations = ringStations(s, s.flame ? 360 : 240), segments = stations.length - 1;
+  const stations = ringStations(s, s.flame ? 360 : 240, nicks), segments = stations.length - 1;
   const hard = sectionCreases(s.section, takesFuller(s.section) ? s.fuller : 'none', s.grooveAt);
-  const plainR = refine(sectionPerimeter(s.section, 'none', s.archetype, s.grooveAt), hard), fullerR = refine(sectionPerimeter(s.section, s.fuller, s.archetype, s.grooveAt), hard);
+  const plainR = refine(bladeSection(s, false), hard), fullerR = refine(bladeSection(s, true), hard);
   const plain = plainR.pts, fullered = fullerR.pts, crease = plainR.crease;
   const hiltPer = sectionAtHilt(s.section), hilt = hiltPer ? refine(hiltPer, hard).pts : null;
   const N = plain.length;
@@ -101,6 +115,10 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   const ridged = RIDGED.has(s.section), fullerAt: number[] = [];
   const convex = s.archetype === 'falchion' && s.section === 'wedge', hollowTo = s.grooveAt === undefined ? undefined : s.grooveAt - 0.065;
   // For the age shader: how near each point is to a cutting edge, and how deep it sits in a fuller.
+  const arming = s.archetype === 'armingSword';
+  const bevel = s.section === 'lenticular' && (s.fuller === 'single' || s.fuller === 'none') ? LENS_BEVEL : 0.951;
+  const narrowLand = arming || (s.archetype === 'bastardSword' && bevel === LENS_BEVEL) || (s.archetype === 'vikingSword' && s.fuller === 'single' && s.section === 'lenticular');
+  const ground = s.archetype === 'longsword' && s.section === 'diamond';
   const edgeness = plain.map(([px]) => (s.singleEdged && px > 0 ? 0 : Math.min(1, Math.max(0, (Math.abs(px) - 0.8) / 0.17))));
   const recesses: number[][] = [];
   for (let i = 0; i <= segments; i++) {
@@ -108,6 +126,8 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
     const { spine, edge, ricasso, shift } = halfWidths(s, t);
     // No nicks on the ricasso: it is unsharpened, and it is where the second hand goes.
     const unworn = 1 - ricasso;
+    const chip = (centre: number) => Math.max(0, 1 - Math.abs(t - centre) * s.length / 0.00093);
+    const nick = arming ? 0.00016 * (chip(0.081) - 0.65 * chip(0.296)) : 0;
     const spineW = spine - edgeWear(t, 'spine', nicks) * unworn * Math.min(spine, NICK_REACH), edgeW = edge - edgeWear(t, 'edge', nicks) * unworn * Math.min(edge, NICK_REACH);
     const thick = s.halfThick * (1 - t * (1 - TIP_THICK_T)), off = flameOffset(s, t);
     const ft = fullerBlend(t, s);
@@ -119,7 +139,9 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
       let nz = ft > 0 ? pz + (fullered[j][1] - pz) * ft : pz;
       recess.push(Math.min(1, Math.max(0, ((Math.abs(pz) - Math.abs(nz)) / Math.max(Math.abs(pz), 0.05)) * 1.5)));
       if (ricasso > 0 && nz !== 0) nz += ricasso * Math.sign(nz) * Math.max(0, BLUNT - Math.abs(nz));
-      return new THREE.Vector3(shift + nx * (nx >= 0 ? spineW : edgeW) + off * nx * nx * nx * nx, y, nz * thick);
+      // Keep the small chips inside the cutting bevel.
+      const cut = nick && nx * nick > 0 ? nick * Math.max(0, (Math.abs(nx) - 0.965) / 0.035) : 0;
+      return new THREE.Vector3(shift - cut + nx * (nx >= 0 ? spineW : edgeW) + off * nx * nx * nx * nx, y, nz * thick);
     }));
   }
 
@@ -134,7 +156,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   // case (the collapsed point ring) falls back to the direction from the ring's centre.
   const facing = (a: THREE.Vector3, v: THREE.Vector3, cx: number, cz: number) => {
     n.crossVectors(a, along);
-    if (n.lengthSq() > 1e-14) return n.normalize();
+    if (n.lengthSq() > (narrowLand ? 1e-22 : 1e-14)) return n.normalize();
     out.set(v.x - cx, 0, v.z - cz);
     return out.lengthSq() > 1e-14 ? n.copy(out).normalize() : n.set(0, 1, 0);
   };
@@ -152,7 +174,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
       const push = (nrm: THREE.Vector3, x: number) => {
         if (convex) nrm.setX(nrm.x + crownLean(x, hollowTo)).normalize();
         const side = ridged && Math.abs(nrm.x) > 0.02 ? Math.sign(nrm.x) * Math.sign(nrm.z) * (1 - fullerAt[i]) : 0;
-        positions.push(v.x, v.y, v.z); normals.push(nrm.x, nrm.y, nrm.z); uvs.push(j / N, stations[i]); edgeAttr.push(edgeness[j]); recessAttr.push(recesses[i][j]); zoneAttr.push(plain[j][0], stations[i], side);
+        positions.push(v.x, v.y, v.z); normals.push(nrm.x, nrm.y, nrm.z); uvs.push(j / N, stations[i]); edgeAttr.push(narrowLand ? +(Math.abs(x) > bevel) : ground ? +(Math.abs(x) > 0.93) : edgeness[j]); recessAttr.push(recesses[i][j]); zoneAttr.push(plain[j][0], stations[i], side);
       };
       if (crease[j]) {
         push(facing(around.subVectors(v, prev), v, cx, cz), (plain[(j - 1 + N) % N][0] + plain[j][0]) / 2);
@@ -233,9 +255,9 @@ function roundedBox(halfW: number, halfT: number, len: number): THREE.BufferGeom
 
 type BladeProps = { spec: BladeSpec; color: string; steelFinish: SteelFinish; age: number; ecusson?: boolean };
 
-function useSteel(color: string, steelFinish: SteelFinish, age: number, archetype: BladeSpec['archetype']) {
-  useLayoutEffect(() => updateSteel(steelFinish, color, age, archetype), [color, steelFinish, age, archetype]);
-  return steelMaterial(steelFinish);
+function useSteel(color: string, steelFinish: SteelFinish, age: number, archetype: BladeSpec['archetype'], swiss = false) {
+  useLayoutEffect(() => updateSteel(steelFinish, color, age, archetype, swiss), [color, steelFinish, age, archetype, swiss]);
+  return steelMaterial(steelFinish, archetype, swiss);
 }
 
 const LEATHER = { color: '#3a2416', band: '#24160d', pad: 0.0024 };
@@ -269,7 +291,7 @@ export function Blade({ spec, color, steelFinish, age, ecusson = false }: BladeP
   }, [cover, hooks, ricassoLen, rHalfW, spec.halfThick, ecusson]);
   useEffect(() => () => { wrap?.body.dispose(); wrap?.band.dispose(); }, [wrap]);
 
-  const steel = useSteel(color, steelFinish, age, spec.archetype);
+  const steel = useSteel(color, steelFinish, age, spec.archetype, spec.swiss);
   const grain = surface('leather');
   const baseY = -spec.length / 2, hookY = baseY + ricassoLen;
   return (

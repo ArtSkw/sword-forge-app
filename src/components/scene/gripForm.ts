@@ -39,6 +39,18 @@ export function shapeAt(shape: GripShape, t: number): number {
 // The two-stage grip's moulding: where it sits along the grip, how far it stands (m) and its half-width (m).
 export const GRIP_MOULDING_T = 0.52, GRIP_MOULDING = { height: 0.0036, width: 0.0036 };
 
+/** Radius before flattening, including the wrap under the open lip of a fitted collar. */
+export function wrappedEnd(archetype: ArchetypeKey, end: 'top' | 'bottom', length: number, depth: number, shape: GripShape, material: GripMaterial) {
+  const { coreRadiusTop = GRIP_RADIUS_TOP, coreRadiusBottom = GRIP_RADIUS_BOT } = getGripDetailRecipe(archetype);
+  let radius = 0;
+  for (let i = 0; i <= 12; i++) {
+    const u = depth / length * i / 12;
+    const t = end === 'top' ? 1 - u : u;
+    radius = Math.max(radius, (coreRadiusBottom + (coreRadiusTop - coreRadiusBottom) * t) * shapeAt(shape, t));
+  }
+  return radius + WRAPS[material].height + (material === 'leather' ? SEAM.height : 0);
+}
+
 /**
  * The most a grip of this type reaches out near one end (radius before the oval and the Viking breadth),
  * over every shape the type offers and every wrap: what that end's ferrule must close over. `span` is how

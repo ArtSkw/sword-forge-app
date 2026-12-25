@@ -19,8 +19,8 @@ export type InlayPattern = {
 };
 
 export const INLAY_PATTERNS: Record<InlayId, InlayPattern> = {
-  // One silver wire to two copper, full height, 24 to the centimetre: below a pixel it is one rose-silver sheen.
-  stripes: { rows: ['SCC'], pitch: 0.00042, rowsAcross: 1, texelsPerRow: 1, jitter: 0, calm: 0 },
+  // Two offset courses, ten silver wires to two copper, 24 wires per cm.
+  stripes: { rows: ['SSSSSSSSSSCC', 'SSSSCCSSSSSS'], pitch: 1 / 2400, rowsAcross: 2, texelsPerRow: 16, jitter: 0.06, calm: 0 },
   // Small stepped copper rings round a silver heart, about 3.6 mm across (a little over half copper), the ringed
   // cells of the silver and copper reconstructions, at the lozenge lattice and 28 wires to the centimetre of
   // Petersen's type V (FHA KM 15175:1).

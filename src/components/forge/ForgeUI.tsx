@@ -194,6 +194,20 @@ function Chooser({ station, choices }: { station: StationId; choices: StationCho
     { duration: view.flip ? 240 : 380, delay: (view.flip ? 0 : 140) + k * 30, easing: 'cubic-bezier(.2,.85,.25,1.04)', fill: 'backwards' }));
   }, [view]);
 
+  // On a step to the next part the row it replaces fades out where it stood instead of vanishing (wide screens).
+  useLayoutEffect(() => {
+    const row = rowRef.current, born = performance.now();
+    return () => {
+      if (!row?.matches('.edit-layer > .chooser') || reduceMotion() || performance.now() - born < 200) return;   // (< 200 ms: StrictMode's trial unmount)
+      if (getComputedStyle(row.parentElement!).opacity !== '1') return;   // the panels are only opening
+      const ghost = row.cloneNode(true) as HTMLElement;
+      ghost.inert = true; ghost.style.pointerEvents = 'none';
+      row.parentElement!.append(ghost);
+      const end = () => ghost.remove();
+      ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: 'ease-out', fill: 'forwards' }).finished.then(end, end);
+    };
+  }, []);
+
   const toggle = (on: boolean) => setView({ rest: on, flip: true });   // navigation: silent
   return (
     <div className="chooser" ref={rowRef}>
@@ -229,8 +243,20 @@ function Chooser({ station, choices }: { station: StationId; choices: StationCho
 function Inspector({ station, choices, embedded = false }: { station: StationId; choices: StationChoices; embedded?: boolean }) {
   const sel = choices.cards.find((c) => c.selected);
   const name = STATIONS.find((s) => s.id === station)?.name ?? '';
+  // From one part to the next the pane stays: it takes the new height while the new text fades in.
+  const pane = useRef<HTMLElement>(null), height = useRef(0), part = useRef(station), glide = useRef<Animation>(undefined);
+  useLayoutEffect(() => {
+    const el = pane.current; if (!el || embedded) return;
+    const moving = glide.current?.playState === 'running';
+    if (part.current === station) { if (!moving) height.current = el.offsetHeight; return; }
+    const from = moving ? el.offsetHeight : height.current;   // a quick second step starts from where the pane is
+    glide.current?.cancel(); height.current = el.offsetHeight;
+    part.current = station; el.scrollTop = 0;
+    if (from !== height.current && !reduceMotion()) glide.current = el.animate([{ height: `${from}px`, overflowY: 'hidden' }, { height: `${height.current}px`, overflowY: 'hidden' }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  });
   return (
-    <aside className={embedded ? 'inspector embedded' : 'inspector glass pane'} aria-label={`${name} properties`}>
+    <aside ref={pane} className={embedded ? 'inspector embedded' : 'inspector glass pane'} aria-label={`${name} properties`}>
+      <div key={station} className="insp-body">
       <div className="insp-head">
         <span className="insp-kicker">{name}</span>
         <h2>{sel?.name}</h2>
@@ -250,6 +276,7 @@ function Inspector({ station, choices, embedded = false }: { station: StationId;
           </div>}
         </section>
       ))}
+      </div>
     </aside>
   );
 }
@@ -543,7 +570,7 @@ export function ForgeUI() {
             ? <PhoneSheet key={`${config.archetype}-${opens}`} station={shown} choices={choices} onStep={step} opens={opens} />
             : <>
               <Chooser key={`${shown}-${config.archetype}-${opens}`} station={shown} choices={choices} />
-              <Inspector key={`i-${shown}-${opens}`} station={shown} choices={choices} />
+              <Inspector key={`i-${opens}`} station={shown} choices={choices} />
             </>
           )}
         </div>

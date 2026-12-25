@@ -1,3 +1,4 @@
+import { useFittings, useLobes } from './fittings';
 import { useLayoutEffect } from 'react';
 import { useConfigStore } from '../../store/configStore';
 import { getSwordLayout } from './swordLayout';
@@ -35,13 +36,32 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const { gripLen, bladeY, guardY, gripY, pommelY } = getSwordLayout(config);
   const gripTopY = gripY + gripLen / 2;
   const gripBottomY = gripY - gripLen / 2;
+  const fittings = useFittings(config.archetype);
+  const arming = fittings && 'wheel' in fittings ? fittings : undefined;
+  const viking = fittings && 'bar' in fittings ? fittings : undefined;
+  const swiss = fittings && 'quillons' in fittings ? fittings : undefined;
+  const lobed5 = useLobes(config.archetype === 'vikingSword' && config.pommel.style === 'lobed5');
+  const round = config.guard.style === 'roundCross' && hilt.terminal === 'knob' && !config.guard.cm && !config.guard.mm
+    && !hilt.rings && !hilt.ecusson ? swiss?.quillons : undefined;
+  const cross = config.guard.style === 'vikingBar' && hilt.terminal === 'plain' ? viking?.bar
+    : config.guard.style === 'longBar' && hilt.terminal === 'plain' && config.guard.cm === 18.5 ? arming?.cross : round;
+  const style = config.pommel.style;
+  const cap = style === 'writhen' ? swiss?.writhen : style === 'pyramid' ? viking?.pyramid : style === 'lobed5' && viking ? lobed5 : undefined;
+  const wheel = style === 'wheel' ? arming?.wheel : undefined;
+  const shape = config.grip.shape ?? DEFAULT_GRIP_SHAPE[config.archetype];
+  const hide = config.finish.gripMaterial !== 'leather' ? undefined
+    : shape === 'waisted' ? swiss?.waist : shape === 'straight' ? viking?.binding : shape === 'swell' ? arming?.grip : undefined;
   // The grip's ends sit inside the ferrules, clear of their chamfered outer faces (no edge lies flush with one).
   // A grip with no collar at the top runs on into the cross, halfway to its centre line, so it seats with no seam.
   const gripInset = only ? 0 : ferruleHalfHeight(config.archetype) * 0.5;
   const bareTop = !only && !messer && !!config.guard.mm?.holdsGrip;
   // …and the cross's centre covers that grip end as it covers the blade (fitToBlade): the most the grip reaches there.
   const gripEnd = bareTop ? { x: gripEndReach(config.archetype, 'top') * (getGripDetailRecipe(config.archetype).sectionX ?? 1), z: gripEndReach(config.archetype, 'top') * GRIP_FLATTEN } : undefined;
-  const gripTop = bareTop ? (gripTopY + guardY) / 2 : gripTopY - gripInset, gripBottom = gripBottomY + gripInset;
+  const gripTop = cross ? gripTopY + (only ? 0 : 0.00055) : bareTop ? (gripTopY + guardY) / 2 : gripTopY - gripInset;
+  // The uncollared wheel curves away under the wider wooden and wire grips.
+  const sink = hide ? 0.001 : 0.0058;
+  const capInset = style === 'writhen' ? 0.00025 : 0.0016;
+  const gripBottom = cap && !only ? gripBottomY - capInset : wheel && !only ? gripBottomY - sink : gripBottomY + gripInset;
 
   const { age, steelFinish } = config.finish;
   // Wood keeps its grain colour, unless a Form names one (black horn).
@@ -62,6 +82,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
       </group>}
       {show('guard') && <Beat scope={config.archetype} k={`${config.guard.style}|${hilt.terminal}|${hilt.rings}|${hilt.ecusson}`}>
       <Crossguard
+        cross={cross}
         cm={config.guard.cm}
         mm={config.guard.mm}
         inlaid={inlaid}
@@ -79,16 +100,19 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
         gripEnd={gripEnd}
       />
       </Beat>}
-      {!only && <HiltDetails
+      {!only && !(cross && (wheel || cap)) && <HiltDetails
         ferrules={!messer}
-        topFerrule={!bareTop}
+        topFerrule={!bareTop && !cross}
+        bottomFerrule={!wheel && !cap}
+        shape={shape}
+        wrap={materials.grip.material}
         tone={config.finish.hardwareTone}
         archetype={config.archetype}
         color={materials.hardware.color}
         emissive={materials.hardware.emissive}
         emissiveIntensity={materials.hardware.emissiveIntensity}
         roughness={materials.hardware.roughness}
-        guard={fitToBlade(guardDef(config.guard.style, config.archetype, config.guard.cm, config.guard.mm), bladeDepthAt(spec, 0))}
+        guard={cross ? { ...guardDef(config.guard.style, config.archetype), blockless: true } : fitToBlade(guardDef(config.guard.style, config.archetype, config.guard.cm, config.guard.mm), bladeDepthAt(spec, 0))}
         guardY={guardY}
         gripTopY={gripTopY}
         gripBottomY={gripBottomY}
@@ -107,9 +131,11 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
       ) : (
       <Beat scope={config.archetype} k={`${config.finish.gripMaterial}|${config.grip.shape ?? ''}`} soft={config.finish.gripMaterial !== 'wire'}>
       <Grip
+        hide={hide}
+        narrowSeat={!!cap && (style === 'lobed5' || style === 'writhen')}
         archetype={config.archetype}
         length={gripTop - gripBottom}
-        shape={config.grip.shape ?? DEFAULT_GRIP_SHAPE[config.archetype]}
+        shape={shape}
         material={materials.grip.material}
         color={materials.grip.color}
         roughness={materials.grip.roughness}
@@ -121,6 +147,8 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
 {!messer && show('pommel') && (
       <Beat scope={config.archetype} k={config.pommel.style}>
       <Pommel
+        fitted={wheel ?? cap}
+        archetype={config.archetype}
         engraved={config.pommel.engraved}
         scale={POMMEL_SCALE[config.archetype] ?? 1}
         enamel={config.pommel.enamel}
