@@ -15,6 +15,10 @@ export function hiltSpec(config: Pick<SwordConfig, 'archetype' | 'guard'>): Hilt
   return { terminal: g.terminal ?? defaultTerminal(config.archetype, g.style), ecusson: !!g.ecusson, rings: g.rings ?? 0 };
 }
 
+/** Whether the long cross, once chosen, is the modelled one. The Arming Sword's modelled cross has the Whittlesea Mere length: other lengths and ends keep the built one. */
+export const wearsModelledLongBar = (config: Pick<SwordConfig, 'archetype' | 'guard'>) =>
+  config.archetype === 'armingSword' && config.guard.cm === 18.5 && (config.guard.terminal ?? defaultTerminal('armingSword', 'longBar')) === 'plain';
+
 /** Which of these a sword type offers in its Guard station. */
 export const HILT_OPTIONS: Record<ArchetypeKey, { terminals: boolean; ecusson: boolean; rings: boolean }> = {
   armingSword: { terminals: true, ecusson: false, rings: false },

@@ -94,13 +94,13 @@ export const MESSER_CAPS: { id: MesserCap; name: string; era: string; years: [nu
   { id: 'beak', name: 'Bird’s beak', era: '15th–16th c.', years: [1400, 1600], note: 'A metal cap over the grip’s end, bent sideways into a beak toward the edge.' },
   { id: 'cylinder', name: 'Plain cap', era: 'c. 1500', years: [1480, 1530], note: 'A short, flat-topped metal cap over the grip’s end.' },
 ];
-// Viking wire inlay (Petersen types H and V; patterns in inlayPatterns.ts): wires hammered flush into close-set furrows
+// Viking wire inlay (Petersen types H and V; drawn in surface.ts): wires hammered flush into close-set furrows
 // across the guards and the cap. A treatment of iron hilts: with brass, bronze or gilt fittings it is not offered.
 export const INLAYS: { id: 'none' | WireInlay; name: string; note: string; anchor?: string; anchorUrl?: string }[] = [
   { id: 'none', name: 'None', note: '' },
-  { id: 'stripes', name: 'Stripes', note: 'Fine wires hammered side by side into close-set furrows, 24 to the centimetre: the commonest inlay of Petersen’s type H. Silver leads here, broken by thin lines of copper.',
+  { id: 'stripes', name: 'Stripes', note: 'Silver wire hammered into the iron in short upright bars, each course standing over the gaps of the last. A cord of silver and copper runs along the pommel’s seam.',
     anchor: 'Petersen, De Norske Vikingesverd, type H', anchorUrl: 'https://id33158.securedata.net/svaerd/petersen/ptsn089h.html' },
-  { id: 'lozenge', name: 'Lozenges', note: 'Silver and copper wire laid in small stepped lozenges: the lattice of Petersen’s type V, 28 wires to the centimetre (KM 15175:1).',
+  { id: 'lozenge', name: 'Lozenges', note: 'A skin of hammered silver wire, broken by small dark lozenges: after the lattice of Petersen’s type V.',
     anchor: 'Finnish Heritage Agency KM 15175:1' },
 ];
 export const INLAY_TONES: HardwareTone[] = ['steel', 'darkIron'];

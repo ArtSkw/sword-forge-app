@@ -5,7 +5,7 @@ import { getSwordLayout } from './swordLayout';
 import { getSwordMaterialRecipes } from '../../presets/materialRecipes';
 import { Blade } from './Blade';
 import { bladeSpec } from '../../lib/bladeSpec';
-import { hiltSpec } from '../../lib/hilt';
+import { hiltSpec, wearsModelledLongBar } from '../../lib/hilt';
 import { currentForm } from '../../lib/forms';
 import { DEFAULT_GRIP_SHAPE, inlayOffered } from '../../presets/forge';
 import { POMMEL_SCALE } from '../../presets/pommelProfiles';
@@ -44,7 +44,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const round = config.guard.style === 'roundCross' && hilt.terminal === 'knob' && !config.guard.cm && !config.guard.mm
     && !hilt.rings && !hilt.ecusson ? swiss?.quillons : undefined;
   const cross = config.guard.style === 'vikingBar' && hilt.terminal === 'plain' ? viking?.bar
-    : config.guard.style === 'longBar' && hilt.terminal === 'plain' && config.guard.cm === 18.5 ? arming?.cross : round;
+    : config.guard.style === 'longBar' && wearsModelledLongBar(config) ? arming?.cross : round;
   const style = config.pommel.style;
   const cap = style === 'writhen' ? swiss?.writhen : style === 'pyramid' ? viking?.pyramid : style === 'lobed5' && viking ? lobed5 : undefined;
   const wheel = style === 'wheel' ? arming?.wheel : undefined;

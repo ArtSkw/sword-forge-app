@@ -7,7 +7,7 @@ import { currentForm, currentProfile, overlaps, periodNote, profileBlade, profil
 import { bladeSpec, profileSpec } from '../../lib/bladeSpec';
 import { POMMEL_FORM } from '../../presets/pommelProfiles';
 import { GUARDS_BY_TYPE } from '../../presets/guardShapes';
-import { HILT_OPTIONS, defaultTerminal, hiltSpec } from '../../lib/hilt';
+import { HILT_OPTIONS, defaultTerminal, hiltSpec, wearsModelledLongBar } from '../../lib/hilt';
 import { PartArt } from './PartArt';
 import { offersPatternWelded } from '../../presets/finishCharacter';
 import { ENGRAVED_FACE_NOTE, GUARD_ENGRAVINGS } from '../../presets/engravings';
@@ -89,8 +89,10 @@ export function useStationChoices(station: StationId | null): StationChoices | n
     if (engraved !== null) engraving('guard', engraved);
     const motif = engraved ? GUARD_ENGRAVINGS[arch] : null;
     if (motif) extraNote = `${extraNote} ${motif.note}`.trim();
+    const guardArt = (style: typeof config.guard.style) =>
+      `guard-${arch}-${style}${arch === 'armingSword' && style === 'longBar' && !wearsModelledLongBar(config) ? '-plain' : ''}`;
     // A measured section belongs to the form's own cross: another style drops it, the form's style brings it back.
-    cards = GUARDS.filter((g) => GUARDS_BY_TYPE[arch].includes(g.id)).sort((a, b) => GUARDS_BY_TYPE[arch].indexOf(a.id) - GUARDS_BY_TYPE[arch].indexOf(b.id)).map((g) => ({ ...g, period: ofForm(g, form?.guard), off: off(g, form?.guard), selected: config.guard.style === g.id, art: <PartArt name={`guard-${arch}-${g.id}`} bleed />, apply: () => update('guard', { style: g.id, mm: g.id === form?.guard ? form.guardMm : undefined }) }));
+    cards = GUARDS.filter((g) => GUARDS_BY_TYPE[arch].includes(g.id)).sort((a, b) => GUARDS_BY_TYPE[arch].indexOf(a.id) - GUARDS_BY_TYPE[arch].indexOf(b.id)).map((g) => ({ ...g, period: ofForm(g, form?.guard), off: off(g, form?.guard), selected: config.guard.style === g.id, art: <PartArt name={guardArt(g.id)} bleed />, apply: () => update('guard', { style: g.id, mm: g.id === form?.guard ? form.guardMm : undefined }) }));
     // With an inlay or an engraving chosen, the inspector's "After …" names its own source, as its note does.
     const source = motif?.anchor ? motif : inlay?.anchor ? inlay : null;
     if (source) cards = cards.map((c) => (c.selected ? { ...c, anchor: source.anchor, anchorUrl: source.anchorUrl } : c));
