@@ -28,28 +28,71 @@ function endSection(terminal: keyof typeof ends, t: number) {
   });
 }
 
-// Four equal circular punches on the axes of the bar. The two diagonal
-// valleys meet a flat centre. The neck replaces a small arc of the inner leaf.
-function quatrefoil(t: number, c: number, b: number) {
-  const neck = .1875;
-  const angle = t < .3125 ? lerp(.248, Math.PI / 4, smooth(t, neck, .3125))
-    : t < .6875 ? Math.PI * (.25 + (t - .3125) / .75) : Math.PI * (.75 + (t - .6875) / 1.25);
-  const x = -Math.cos(angle), y = c * Math.sin(angle), z = b * Math.sin(angle);
-  const rho = Math.hypot(x, y), axis = Math.max(Math.abs(x), Math.abs(y));
-  const direction = axis / Math.max(1e-8, rho);
-  const centre = 5.65, radius = 4.85;
-  const reach = centre * direction;
-  const rim = reach + Math.sqrt(Math.max(0, radius * radius - centre * centre + reach * reach));
-  const scale = lerp(7, rim, smooth(rho, .23, .95));
-  const valley = Math.abs(Math.abs(x) - Math.abs(y));
-  const dome = smooth(valley, .015, .42) * smooth(rho, .16, .64);
-  const socket = Math.min(1, t / neck);
-  const along = (23 - centre - radius + x * scale) * socket;
-  const radial = lerp(2.46 * c, y * scale, socket);
-  const land = Math.sign(z) * 2.04;
-  const face = lerp(2.22 * b, lerp(land, z * (2.04 + 3.27 * dome), smooth(rho, .16, .29)), smooth(t, neck, .3125));
-  const recess = .65 * (1 - smooth(valley, .025, .32)) * smooth(rho, .15, .41);
-  return { along, radial, face, recess };
+// The neck of a quatrefoil runs on into the inner leaf and closes there.
+function leafStem(t: number, c: number, b: number) {
+  const along = 4.6 * Math.min(1, t / .8), close = Math.sqrt(Math.max(0, 1 - (Math.max(0, t - .8) / .2) ** 2));
+  return { along, radial: 2.5 * close * c, face: 2.1 * close * b };
+}
+
+// Four equal domed leaves in a cross round a small flat centre (mm, from the centre of the flower). Each is a solid
+// of its own, so the valleys fall exactly where the domes meet.
+const LEAF = { reach: 5.65, radius: 4.85, depth: 2.9 };
+function flower() {
+  const leaf = new THREE.SphereGeometry(1, LOW_TIER ? 20 : 36, LOW_TIER ? 10 : 18).rotateX(Math.PI / 2);
+  const eye = new THREE.LatheGeometry([[0, 1.5], [1.7, 1.5], [2.3, 1.2], [2.6, 0], [2.3, -1.2], [1.7, -1.5], [0, -1.5]]
+    .map(([r, y]) => new THREE.Vector2(r, -y)), LOW_TIER ? 16 : 28).rotateX(Math.PI / 2);
+  const centres = [[-LEAF.reach, 0], [LEAF.reach, 0], [0, -LEAF.reach], [0, LEAF.reach]];
+  const points: THREE.Vector3[] = [], normals: THREE.Vector3[] = [], recess: number[] = [], index: number[] = [];
+  const add = (g: THREE.BufferGeometry, cx: number, cy: number, sx: number, sz: number, own: number) => {
+    const from = points.length, pos = g.getAttribute('position'), nor = g.getAttribute('normal');
+    for (let i = 0; i < pos.count; i++) {
+      const p = new THREE.Vector3(pos.getX(i) * sx + cx, pos.getY(i) * sx + cy, pos.getZ(i) * sz);
+      // Dirt and shade stay where two leaves close on each other.
+      const gap = Math.min(...centres.map(([x, y], j) => j === own ? 9 : Math.hypot((p.x - x) / LEAF.radius, (p.y - y) / LEAF.radius, p.z / LEAF.depth) - 1));
+      points.push(p);
+      normals.push(new THREE.Vector3(nor.getX(i) / sx, nor.getY(i) / sx, nor.getZ(i) / sz).normalize());
+      recess.push(.6 * (1 - smooth(gap, 0, .3)));
+    }
+    for (const i of g.index!.array) index.push(from + i);
+    g.dispose();
+  };
+  centres.forEach(([x, y], j) => add(j === 3 ? leaf : leaf.clone(), x, y, LEAF.radius, LEAF.depth, j));
+  add(eye, 0, 0, 1, 1, -1);
+  return { points, normals, recess, index };
+}
+
+// Set a flower on both ends of a finished bar. `place` carries a point (mm along the arm, up, out) to the end of an arm.
+function addFlowers(geo: THREE.BufferGeometry, station: number, place: (side: number, p: THREE.Vector3) => THREE.Vector3) {
+  const { points, normals, recess, index } = flower();
+  const count = geo.getAttribute('position').count, added = points.length * 2;
+  for (const [name, old] of Object.entries(geo.attributes)) {
+    const array = new Float32Array((count + added) * old.itemSize);
+    for (let i = 0; i < count; i++) for (let k = 0; k < old.itemSize; k++) array[i * old.itemSize + k] = old.getComponent(i, k);
+    geo.setAttribute(name, new THREE.BufferAttribute(array, old.itemSize));
+  }
+  const { position, normal, tangent, uv, _wire: wire, engraveUv: chart } = geo.attributes;
+  // The leaves share one plain patch of the arm's own bake.
+  let patch = 0;
+  for (let i = 1; i < count; i++) if (Math.abs(Math.abs(position.getX(i)) - .05) < Math.abs(Math.abs(position.getX(patch)) - .05)) patch = i;
+  const origin = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), faces = Array.from(geo.index!.array);
+  [-1, 1].forEach((side, s) => {
+    const from = count + s * points.length, zero = place(side, origin);
+    const arm = place(side, v.set(1, 0, 0).clone()).sub(zero).normalize();
+    points.forEach((p, i) => {
+      const at = place(side, p.clone().multiplyScalar(station)), n = place(side, normals[i]).sub(zero).normalize();
+      v.copy(arm).addScaledVector(n, -arm.dot(n));
+      if (v.lengthSq() < 1e-4) v.copy(up).addScaledVector(n, -up.dot(n));
+      v.normalize();
+      position.setXYZ(from + i, at.x / 1000, at.y / 1000, at.z / 1000);
+      normal.setXYZ(from + i, n.x, n.y, n.z);
+      tangent.setXYZW(from + i, v.x, v.y, v.z, 1);
+      uv.setXY(from + i, uv.getX(patch), uv.getY(patch));
+      wire.setXYZW(from + i, recess[i], 0, 0, 0);
+      chart.setXY(from + i, at.x / 1000, at.y / 1000);
+    });
+    for (let i = 0; i < index.length; i += 3) faces.push(from + index[i], from + index[i + (side > 0 ? 1 : 2)], from + index[i + (side > 0 ? 2 : 1)]);
+  });
+  geo.setIndex(faces);
 }
 
 function barSpan(d: GuardDef) {
@@ -85,7 +128,17 @@ export function fitLongBar(bar: THREE.BufferGeometry, style: GuardStyle, d: Guar
   const h0 = arc ? 4.42 : reverse ? 5.96 : 5.23, d0 = arc ? 6.17 : 6.24;
   const seam = new Map<number, number>();
   const pairs: [number, number][] = [];
-  const petals = end === 'quatrefoil' ? new Map<number, THREE.Vector3>() : undefined;
+  // Past the neck the end piece is carried rigidly by the arm's tangent there.
+  const place = (side: number, root: number, advance: number, y: number, z: number) => {
+    const run = half - 12, u = Math.max(0, (root - 12) / run);
+    const rise = (arc ? .24 : reverse ? .113 : 0) * run, bend = reverse ? .226 * run : 0;
+    const dy = 2 * u * rise / run, dz = 2 * u * bend / run, l = Math.hypot(1, dy, dz), q = Math.hypot(1, dz);
+    return new THREE.Vector3(
+      side * (root + advance / l - y * dy / (l * q) - z * side * dz / q),
+      rise * u * u + advance * dy / l + y * q / l,
+      side * (bend * u * u + advance * dz / l - y * dy * dz / (l * q)) + z / q,
+    );
+  };
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i) * 1000, side = Math.sign(x), a = Math.abs(x);
     let y = pos.getY(i) * 1000, z = pos.getZ(i) * 1000;
@@ -123,9 +176,7 @@ export function fitLongBar(bar: THREE.BufferGeometry, style: GuardStyle, d: Guar
         radial = r * c;
         face = r * b;
       } else if (end === 'quatrefoil') {
-        const leaf = quatrefoil(t, c, b);
-        ({ along, radial, face } = leaf);
-        if (t) wire.setX(i, leaf.recess);
+        ({ along, radial, face } = leafStem(t, c, b));
       } else {
         const section = terminal(end, t);
         const knob = end === 'knob';
@@ -144,38 +195,15 @@ export function fitLongBar(bar: THREE.BufferGeometry, style: GuardStyle, d: Guar
     y += extra;
     // Stop bending at the neck. The last 23 mm are carried by a rigid
     // tangent frame, including the hook's own circular return.
-    const run = half - 12;
     const root = pierced ? s : Math.min(s, neckAt);
-    const u = Math.max(0, (root - 12) / run);
-    const rise = (arc ? .24 : reverse ? .113 : 0) * run;
-    const bend = reverse ? .226 * run : 0;
-    const dy = 2 * u * rise / run, dz = 2 * u * bend / run;
-    const l = Math.hypot(1, dy, dz), q = Math.hypot(1, dz);
     let advance = s - root;
     if (end === 'hooked' && t) {
       const radius = 16.7 * station, angle = advance / radius;
       advance = (radius - y) * Math.sin(angle);
       y = radius - (radius - y) * Math.cos(angle);
     }
-    const px = root + advance / l - y * dy / (l * q) - z * side * dz / q;
-    const py = rise * u * u + advance * dy / l + y * q / l;
-    const pz = side * (bend * u * u + advance * dz / l - y * dy * dz / (l * q)) + z / q;
-    if (petals && t > .1875) {
-      // Use the punch centres for the normals too. Averaging the
-      // triangles here carries the diagonal cuts across the domes.
-      const x = advance - 12.5 * station, radius = 5.65 * station;
-      const weight = smooth((Math.abs(x) - Math.abs(y)) / station, -2.05, 2.05);
-      const face = smooth(Math.hypot(x, y) / station, 1.38, 4.12);
-      const nx = face * (x - Math.sign(x) * radius * weight);
-      const ny = face * (y - Math.sign(y) * radius * (1 - weight));
-      const nz = 1.25 * z;
-      petals.set(i, new THREE.Vector3(
-        side * (nx / l - ny * dy / (l * q)) - nz * dz / q,
-        nx * dy / l + ny * q / l,
-        side * (nx * dz / l - ny * dy * dz / (l * q)) + nz / q,
-      ).normalize());
-    }
-    pos.setXYZ(i, side * px / 1000, py / 1000, pz / 1000);
+    const at = place(side, root, advance, y, z);
+    pos.setXYZ(i, at.x / 1000, at.y / 1000, at.z / 1000);
     chart.setXY(i, side * s / 1000, y / 1000);
     if (a > 15) wire.setZ(i, 0);
     if (a > 10 && Math.abs(z) < .00001) {
@@ -191,7 +219,6 @@ export function fitLongBar(bar: THREE.BufferGeometry, style: GuardStyle, d: Guar
   const normal = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
   geo.setAttribute('normal', normal);
   geo.computeVertexNormals();
-  petals?.forEach((v, i) => normal.setXYZ(i, v.x, v.y, v.z));
   const v = new THREE.Vector3(), w = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
     const x = Math.abs(pos.getX(i));
@@ -206,6 +233,7 @@ export function fitLongBar(bar: THREE.BufferGeometry, style: GuardStyle, d: Guar
     normal.setXYZ(b, v.x, v.y, v.z);
   }
   geo.computeTangents();
+  if (end === 'quatrefoil') addFlowers(geo, station, (side, p) => place(side, neckAt, p.x + 12.5 * station, p.y, p.z));
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
   return geo;
