@@ -16,12 +16,42 @@ export const LONG_CORD = /* glsl */ `
           gResolve = exp(-6.3 * dot(rate, rate));
           gCrown = mix(sqrt(max(0., 1. - roll * roll)), 1., bound);
           gPly = 6.283185 * spun;
-          float fibre = surfNoise(vec3(11. * spun, 1.6 * turn, 3.)) - .5;
-          float light = .96 + .46 * cos(gPly) - .13 * cos(2. * gPly);
-          float shade = mix(1., light + .57 * fibre * fine, gResolve);
-          diffuseColor.rgb = mix(diffuse, vec3(dot(diffuse, vec3(.3, .6, .1))), .18);
-          diffuseColor.rgb *= mix(1.72, 2.58, fine) * shade * (1. - .76 * gGroove);
+          // Short strands within a ply. Fade the finer fibres before the twist itself.
+          float fuzz = surfNoise(vSurfPos * 1060.) - .5;
+          float thread = exp(-32. * dot(rate, rate));
+          float strand = surfNoise(vec3(6. * spun, 2.1 * turn, 1.)) - .5;
+          float lint = surfNoise(vec3(15. * spun, 3. * turn, 2. + fuzz)) - .5;
+          float contact = 1. - smoothstep(.015, .048, abs(vSurfPos.y - .008));
+          gPly += .76 * strand * thread + .4 * fuzz * fine;
+          float light = .97 + .41 * cos(gPly) - .11 * cos(2. * gPly);
+          float fibres = (1.14 * strand + 1.52 * lint + .38 * fuzz) * thread;
+          float shade = mix(1., max(.18, light + fibres), gResolve);
+          float tension = .062 * sin(537. * vSurfPos.y) + .038 * sin(873. * vSurfPos.y + .54);
+          diffuseColor.rgb = mix(diffuse, vec3(dot(diffuse, vec3(.3, .6, .1))), .26);
+          diffuseColor.rgb *= mix(1.75, 2.94, fine) * shade * (1. - .76 * gGroove);
+          diffuseColor.rgb *= 1. + tension * fine - .13 * contact - .075 * bound;
 `;
+
+// Two passes of the same files used for the early crosses. The first
+// follows the bar or the taper of the cap. The second just skims it.
+export const LONG_FILE = /* glsl */ `
+    if (uLongsword) {
+      vec3 mm = 1000. * vSurfPos;
+      vec2 along = uCap ? vec2(mm.y, mm.x * (1. + .005 * mm.y) + .27 * mm.z)
+                        : vec2(mm.x, vEngraveUv.y * 1000. - .22 * mm.z - .013 * mm.x);
+      float flatFace = smoothstep(.72, .98, uCap ? hAn.x : hAn.y);
+      along.y = mix(along.y, 1.4 * mm.z + .014 * along.x, flatFace);
+      vec3 strokes = texture2D(uHeroMap, along / vec2(48., 34.)).rgb;
+      vec3 scuff = texture2D(uHeroMap, (along + vec2(.37 * mm.z, .053 * along.x)) / vec2(31., 46.)).rgb;
+      float scratch = smoothstep(.76, .93, scuff.r) * smoothstep(.47, .71, strokes.b);
+      float file = (strokes.r + .34 * scuff.r - .67 - .85 * scratch) * uHeroReady;
+      float pore = strokes.g * smoothstep(.27, .61, scuff.b) * uHeroReady;
+      float rub = smoothstep(.27, .79, strokes.b) * hEdge;
+      float work = (1. - .72 * aRust) * (1. - .63 * uHiltA.w);
+      diffuseColor.rgb *= 1. + work * (.35 * file - .55 * pore + .19 * rub);
+      hRough += work * (.12 * pore - .135 * file - .035 * rub);
+      filing = work * (.054 * file - .029 * pore);
+    }`;
 
 // Follow the stock along the arms and across the flaring planes of the
 // fish-tail. The last file strokes cut through the earlier hammer flats.
@@ -48,20 +78,25 @@ export const FISHTAIL_METAL = /* glsl */ `
       float worn = clamp(rubLine + .64 * border * polished * smoothstep(.2, .88, abs(vSurfNormal.z)), 0., 1.);
       if (uEarly < -1.5) {
         // The arris and the outside roll show through the blackening.
-        worn = .065 + .13 * worn + .79 * border;
+        worn = .065 + .19 * worn + .39 * border * (.42 + .58 * polished);
         hollow *= .36;
         cavity *= .36;
       }
       diffuseColor.rgb = mix(scale, vec3(.38, .36, .34), worn * (.83 + .17 * aWear)) * grain;
       hRough = -.131 - .016 * polished - .077 * worn - .083 * stroke;
       hScale *= .24;
+      // The return of the leaf is filed to the same finish on both faces.
+      float leaf = (1. - vWire.w) * smoothstep(.008, .012, p.y);
+      diffuseColor.rgb += leaf * (.106 + .058 * crest);
+      hScale = mix(hScale, .94, leaf);
+      hRough += .066 * leaf;
     } else if (uHiltA.w > .5) {
       float exposed = max(border, crest) * (.57 + .43 * polished);
       hWorn = smoothstep(.49, 1., exposed * (.77 + .16 * hBlack + .19 * aWear + .42 * aPatina));
       float channel = max(hollow, border * (1. - crest));
-      vec3 gilt = mix(vec3(.485, .235, .053), vec3(.79, .492, .171), exposed);
+      vec3 gilt = mix(vec3(.56, .301, .092), vec3(.88, .61, .236), exposed);
       diffuseColor.rgb = mix(gilt, vec3(.159, .054, .009), .72 * channel) * grain;
-      hRough = .118 - .056 * exposed - .046 * stroke + .031 * channel;
+      hRough = .112 - .024 * exposed - .062 * stroke + .026 * channel;
       hollow = max(hollow, .5 * channel);
     } else {
       // The final draw-file pass levels out the deeper forging marks.
@@ -72,11 +107,12 @@ export const FISHTAIL_METAL = /* glsl */ `
     // The upset end of the tang is bare iron, even in a gilt casting.
     float head = vWire.w * vWire.z * 3.45;
     if (uEarly < -1.5) {
-      float cut = -p.y - .71 * abs(p.x) - .036 + .00028 * stroke;
-      float wedge = smoothstep(-.00024, .00024, cut) * (1. - head);
-      diffuseColor.rgb += .058 * (1. - smoothstep(.0, .00052, abs(cut + .00035)));
-      diffuseColor.rgb *= 1. - .79 * wedge;
-      hRough += .17 * wedge;
+      // The top ring of the forged body carries the floor of the socket.
+      float floorSeat = p.y < -.030 ? vWire.x * (1. - head) : 0.;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.151, .142, .131) * grain, floorSeat);
+      hRough = mix(hRough, -.075 - .06 * stroke, floorSeat);
+      hollow *= 1. - floorSeat;
+      cavity *= 1. - floorSeat;
     }
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.117, .092, .072) * grain, head);
     diffuseColor.rgb *= 1. - vec3(.65, .76, .83) * hollow;
@@ -88,43 +124,28 @@ export const FISHTAIL_METAL = /* glsl */ `
 // Shallow facets where the hammer has struck from different directions.
 // The lip keeps the rolled edge of the casting.
 export const PEEN_FLATS = /* glsl */ `
-  if (uEarly < -1.5 && vWire.z < .1) {
-    float cut = -vSurfPos.y - .71 * abs(vSurfPos.x) - .036;
-    normal = surfBump(normal, smoothstep(-.00052, .00028, cut), -.00023);
-  }
   if (uEarly < -.5 && vWire.w > .5 && vWire.z > .2) {
     vec2 p = vSurfPos.xz * 1000.;
     float facet = min(min(.54 - p.x, .92 + p.y), min(1.46 + p.x + .37 * p.y, 1.42 - p.y));
     normal = surfBump(normal, facet, .000027 * (1. - smoothstep(2.4, 3.6, length(p))));
   }`;
 
-// Long fibres follow the horn. At the two thin edges a little amber light
-// comes through. The scale joints retain a fine dark line under the polish.
+// A polished horn scale stays dark across the swept shoulders and the back.
 export const HORN = /* glsl */ `
-  float hornGrain = 0., polish = 0.;
+  float polish = 0.;
   float joint = max(0., vSurfRecess - 1.);
   if (vSurfRecess >= .99) {
-    vec3 p = vSurfPos * vec3(582., 31., 629.);
-    p.xz += .25 * sin(p.y * 1.72 + p.zx * .53);
-    float streak = surfNoise(p);
-    float strand = surfNoise(p * vec3(5.1, 2.8, 5.1));
-    hornGrain = .67 * (streak - .5) + .33 * (strand - .5);
     polish = (1. - smoothstep(.013, .054, abs(vSurfPos.y - .008))) * (1. - joint);
-    float rim = pow(abs(cos(vSurfUv.x * 6.2831853)), 5.);
-    diffuseColor.rgb = (vec3(.017, .015, .012) + vec3(.032, .013, .004) * rim)
-                     * (1. + hornGrain * 1.42) * (1. - .79 * joint);
+    diffuseColor.rgb = vec3(.013, .012, .011) * (1. - .76 * joint);
     wLum = dot(diffuseColor.rgb, vec3(.3, .59, .11));
   }`;
 
 export const HORN_GLOSS = /* glsl */ `
   if (vSurfRecess >= .99) {
     float facing = clamp(dot(normal, normalize(vViewPosition)), 0., 1.);
-    float gloss = mix(.18, .41 + .16 * polish, smoothstep(.14, .92, facing)) * (1. - .67 * joint);
-    vec3 amber = mix(vec3(1., .81, .63), vec3(.97, .98, 1.), facing);
-    reflectedLight.indirectDiffuse += vec3(.042, .017, .004) * pow(1. - facing, 2.)
-      * (1. + hornGrain) * (1. - .86 * joint) * (1. - aRust);
-    reflectedLight.indirectSpecular *= amber * gloss;
-    reflectedLight.directSpecular *= amber * (gloss + .08);
+    float gloss = mix(.085, .36 + .085 * polish, smoothstep(.08, .86, facing)) * (1. - .67 * joint);
+    reflectedLight.indirectSpecular *= gloss;
+    reflectedLight.directSpecular *= gloss + .054;
   }`;
 
 // A spray for the two arms and the small punch on the Castillon blade.
@@ -169,14 +190,14 @@ export const HIDE_LAP = /* glsl */ `
       float lip = 0., crease = 0., compressed = 0.;
       if (uLongGrip) {
         float grain = surfNoise(vSurfPos * 851.) - .5;
-        float offset = fract(gTurn - .443 + .014 * grain + .009 * sin(737. * vSurfPos.y)) - .5;
+        float offset = fract(gTurn - .458 + .008 * grain) - .5;
         float pixel = fwidth(gTurn);
-        float edge = 1. - smoothstep(.003, .017 + pixel, abs(offset));
-        lip = (1. - smoothstep(.007, .057 + pixel, abs(offset + .047))) * gFine;
+        float edge = 1. - smoothstep(.003, .026 + pixel, abs(offset));
+        lip = (1. - smoothstep(.01, .066 + pixel, abs(offset + .065))) * gFine;
         float lines = surfNoise(vec3(vSurfPos.xz * 285., gTurn * 27.)) - .5;
         crease = smoothstep(.13, .43, lines) * (1. - smoothstep(.025, .24, abs(offset))) * gFine;
         compressed = (.62 * vSurfEdge + .28 * lip + .29 * gHash) * (1. - aRust);
-        diffuseColor.rgb *= max(.075, 1. + 1.46 * (sDetail - .5) + .36 * grain + .17 * lip
-          + .12 * gHash * gFine - .71 * edge * gFine - .38 * crease);
+        diffuseColor.rgb *= max(.075, 1. + 2.21 * (sDetail - .5) + .51 * grain + .24 * lip
+          + .12 * gHash * gFine - .58 * edge * gFine - .24 * crease);
       }
     #endif`;

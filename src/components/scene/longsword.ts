@@ -127,8 +127,21 @@ export function fitRoundBar(bar: THREE.BufferGeometry, width: number, leaf?: fal
       const t = Math.max(0, wire.getW(i) * 2 - 1), y = pos.getY(i), z = pos.getZ(i);
       if (t > .0001) {
         if (leaf) {
-          const face = leaf[z < 0 ? 1 : 0](y - .002)(Math.abs(x));
-          pos.setZ(i, z + Math.sign(z) * wire.getY(i) * (face - .01 * wire.getZ(i)) * smooth(t, .08, .32));
+          // A fillet runs out of the round stock under each side lobe.
+          // Roll the outer lip down to the blade from both faces.
+          const u = wire.getX(i), v = wire.getY(i);
+          const root = smooth(t, .04, .18) * (1 - smooth(t, .25, .48));
+          const reach = Math.abs(x) + .0026 * root * u ** 2;
+          const face = leaf[z < 0 ? 1 : 0](y - .002)(reach);
+          const rim = (.00104 - .00083 * u ** 2) * (1 - smooth(t, .92, 1));
+          pos.setX(i, Math.sign(x) * reach);
+          pos.setZ(i, z + Math.sign(z) * v * (face + rim - .01 * wire.getZ(i)) * smooth(t, .08, .32));
+          if (t > .18 && v > .8) {
+            const n = new THREE.Vector3().fromBufferAttribute(normal, i);
+            n.z += Math.sign(z) * .63 * smooth(t, .18, .34) * smooth(v, .8, 1) * u ** 2;
+            n.normalize();
+            normal.setXYZ(i, n.x, n.y, n.z);
+          }
         } else {
           const angleAtRoot = 2 * Math.PI * opening;
           const reach = .00768 / (1 + (1 / Math.tan(angleAtRoot)) ** 3.4) ** (1 / 3.4);

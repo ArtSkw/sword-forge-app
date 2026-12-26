@@ -123,9 +123,13 @@ function gripGeometry(len: number, rBot: number, rTop: number, material: GripMat
         - .00032 * (1 - smooth(-.0004, .00048, distance));
       wrapOn *= smooth(1.95 * radius, 2.48 * radius, distance);
       if (hero) {
-        const palm = Math.abs(t - .52) * len;
-        const band = 1 - smooth(.0028, .0028 + span / cords, palm);
-        if (shape !== 'twoStage') base += .00094 * band;
+        // A single level turn rides on the riser, pressed into the winding on either side.
+        const palm = Math.abs(t - .52) * len * 1000;
+        if (shape !== 'twoStage') {
+          binding = Math.min(binding, palm);
+          base += .00179 * Math.sqrt(Math.max(0, 1 - (palm / 1.23) ** 2));
+          wrapOn *= smooth(.85, 1.43, palm);
+        }
         if (shape === 'swell' && narrowSeat && !tailSeat) base *= 1 - .124 * (1 - smooth(.04, .64, t));
       }
     }
@@ -159,8 +163,9 @@ function gripGeometry(len: number, rBot: number, rTop: number, material: GripMat
       : slender ? .74 : narrowSeat && archetype === 'vikingSword' ? GRIP_FLATTEN * (0.77 + 0.23 * smooth(0, 0.016, t * len)) : GRIP_FLATTEN;
     const rowCrown = pMax - pMin > 0.01 ? ((prof(t) - pMin) / (pMax - pMin)) ** 1.5 : 0;
     // Keep the full turns registered between the two level bindings.
-    const lay = cords ? (t * len - foot - 2 * radius) * (w.pitch * cords / span) : hero ? y + .00036 * Math.sin(229 * y) + .00014 * Math.sin(537 * y)
-      + .00012 * Math.sin(782 * y + .42) : y;
+    const tension = cords ? .064 * Math.sin(537 * y) + .038 * Math.sin(873 * y + .54) : 0;
+    const lay = cords ? (t * len - foot - 2 * radius) * (w.pitch * cords / span) + tension * .00068 : hero ? y + .00036 * Math.sin(229 * y) + .00014 * Math.sin(537 * y)
+      + .00012 * Math.sin(782 * y + .42) : long && material === 'leather' ? t * len : y;
     const stitch = 0.65 + 0.35 * Math.cos((y / SEAM_STITCH) * Math.PI * 2);
     for (let j = 0; j <= around; j++, p++) {
       const u = j / around;
@@ -173,12 +178,17 @@ function gripGeometry(len: number, rBot: number, rTop: number, material: GripMat
         const phase = (lay + shift) / w.pitch + u, f = phase - Math.floor(phase);
         if (w.kind === 'cord') {
           const crown = Math.sqrt(Math.max(0, 1 - (2 * f - 1) ** 2));
-          r += w.height * wrapOn * crown * (long ? 1.23 : 1);
+          r += w.height * wrapOn * crown * (long ? 1.23 + tension : 1);
           if (arming && hero) r += wrapOn * crown * (.000075 * Math.cos(2 * Math.PI * (19 * u + .84 * f)) + .000091 * Math.sin(438 * y + 1.34));
         }
         if (w.kind === 'wire') r += w.height * wrapOn * Math.sqrt(Math.max(0, 1 - (2 * f - 1) ** 2)) * (0.72 + 0.28 * bead[j]);
         // Leather strip: thickest at its overlapping edge, then a rounded step down onto the next turn.
-        if (w.kind === 'strip') r += (fitted ? .63 : 1) * w.height * wrapOn * (f < 0.92 ? 0.35 + 0.65 * (f / 0.92) : 1 - smooth(0.92, 1, f));
+        if (w.kind === 'strip') {
+          // The lip rolls down to the next lap at the seam in the grain map.
+          const strip = long ? smooth(0, .9, f) * (1 - smooth(.884, 1, f))
+            : f < .92 ? .35 + .65 * (f / .92) : 1 - smooth(.92, 1, f);
+          r += (fitted ? .63 : 1) * w.height * wrapOn * strip;
+        }
       }
       // Leather: the cover's stitched seam runs straight down the back (away from the default view): a ridge
       // 0.25 mm high and 1.2 mm wide, its stitches every 4 mm.

@@ -40,7 +40,7 @@ const longCaps = {
 export function fittedCap(config: SwordConfig) {
   if (config.archetype !== 'longsword') return armingCap(config);
   if (gothicHilt(config)) return;
-  if (config.pommel.style === 'fishtail') return config.form === 'milanese' ? 'milaneseTail' : 'castillonTail';
+  if (config.pommel.style === 'fishtail') return config.form === 'castillon' ? 'castillonTail' : 'milaneseTail';
   return longCaps[config.pommel.style];
 }
 

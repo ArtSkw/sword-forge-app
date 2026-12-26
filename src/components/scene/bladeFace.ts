@@ -69,6 +69,12 @@ const longFaces = {
 
 export function bladeSection(s: BladeSpec, grooved: boolean) {
   if (s.acutePoint && s.section in longFaces) {
+    // The XX retains the wide, shallow twin scoops of the lenticular
+    // section. The stone still lifts separately at the end of each cut.
+    if (s.typeXX && s.section === 'lenticular' && s.fuller === 'double') {
+      return sectionPerimeter(s.section, grooved ? s.fuller : 'none', s.archetype)
+        .map(([x, z]) => [Math.abs(x) === .97 ? Math.sign(x) * LONG_BEVEL : x, z] as const);
+    }
     const heights = longFaces[s.section as keyof typeof longFaces];
     const groove = grooved && takesFuller(s.section) ? s.fuller : 'none';
     return buildFullProfile(lensX.map((u, i) => {

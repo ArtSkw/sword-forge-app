@@ -22,6 +22,7 @@ export type BladeSpec = {
   typeXI?: boolean;
   typeXII?: boolean;
   typeXIV?: boolean;
+  typeXX?: boolean;
   longRunout?: boolean;
   acutePoint?: boolean;
   sweptPoint?: boolean;
@@ -82,6 +83,7 @@ export function bladeSpec(config: SwordConfig): BladeSpec {
   const profile = profiles.find((p) => p.id === config.blade.profile) ?? profiles[0];
   const spec = build(config.archetype, profile, config.blade);
   if (longGrind(config)) spec.acutePoint = true;
+  if (config.archetype === 'longsword' && profile?.id === 'xx') spec.typeXX = true;
   if (config.archetype === 'longsword' && profile?.id === 'xviiia') spec.sweptPoint = true;
   // Whittlesea has its own single fuller. The broad X and slender XI carry the
   // hollow nearly to the point, the XIV only halfway down the blade.
