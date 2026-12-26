@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { armingCap, wearsModelledLongBar } from '../../lib/hilt';
 import { LOW_TIER } from '../../lib/tier';
 import type { ArchetypeKey, SwordConfig } from '../../store/configStore';
-import { estocBraid } from './estocForge';
+import { estocBraid, smoothCasting } from './estocForge';
 import { estocChoice, estocCounters, estocFiles, type EstocPart } from '../../lib/estoc';
 
 const files = {
@@ -34,6 +34,7 @@ async function load(part: Fitting) {
   if (!(mesh instanceof Mesh) || !['uv', 'normal', 'tangent', '_wire'].every(k => mesh.geometry.hasAttribute(k))) throw Error('Incomplete fitting');
   tooling[part].value = relief;
   const geo: BufferGeometry = mesh.geometry;
+  if (LOW_TIER && (part === 'three' || part === 'five' || part === 'ring')) smoothCasting(geo);
   if (part === 'estocOrnate') estocBraid(geo, LOW_TIER);
   geo.computeBoundingBox();
   if (part === 'hooks' || part === 'square' || part === 'dragons' || part === 'normanBar' || part === 'imperialBar' || part === 'cross' || part === 'bar' || part === 'quillons') {

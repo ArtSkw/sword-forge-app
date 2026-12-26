@@ -158,6 +158,7 @@ const FIN_BLADE = {
 };
 // The fittings' and grip's finish of the sword on screen (rows in finishCharacter: tone × type, material × type).
 const ESTOC = { value: false };
+const ESTOC_SHAPED_BAR = { value: false };
 const FIN_HILT = {
   uSilver: { value: false },
   uHiltA: { value: new THREE.Vector4() },     // tile (m), amp, roughAmp, gilt
@@ -192,6 +193,7 @@ export function setSurfaceFinish(config: SwordConfig, bladeLength: number) {
   setInlay(config);
   const h = hiltFinish(config.archetype, config.finish.hardwareTone), g = gripFinish(config.archetype, config.finish.gripMaterial);
   ESTOC.value = config.archetype === 'estoc';
+  ESTOC_SHAPED_BAR.value = ESTOC.value && config.guard.style !== 'longBar';
   FIN_HILT.uSilver.value = silverWire(config);
   FIN_HILT.uHiltA.value.set(h.tile, h.amp, h.roughAmp, h.gilt);
   FIN_HILT.uHiltMix.value.set(h.filed, h.forgeBlack, h.cast, h.scale);
@@ -265,6 +267,7 @@ uniform float uHeroReady;
 uniform sampler2D uRelief;
 uniform float uEarly;
 uniform float uEstoc;
+uniform bool uEstocBurnish;
 varying vec4 vBarTangent;
 varying vec4 vWire;
 #endif
@@ -549,6 +552,9 @@ const FINISH_HILT = /* glsl */ `
       #endif
       vec3 tool = texture2D(uHeroMap, (dressed + vSurfPos.z * vec2(.51, .32)) / vec2(.032, .046)).rgb;
       float pits = tool.g * uHeroReady * (0.32 + 0.46 * cavity);
+      #ifdef SURF_FITTED
+        if (uEstocBurnish) pits *= .06;
+      #endif
       float shortCut = texture2D(uHiltMap, (dressed + vSurfPos.z * vec2(-.64, .48)) / vec2(.024, .031)).r;
       float dish = vWire.w * (1.0 - smoothstep(.011, .015, length(vSurfPos.xy)));
       float filing = (mix(shortCut, tool.r, .46 * smoothstep(.26, .76, tool.b)) - .5) * (1.0 - .29 * dish);
@@ -667,6 +673,14 @@ const FINISH_HILT = /* glsl */ `
             float scuff = smoothstep(.13, .32, filing) * (.21 + .79 * polish);
             diffuseColor.rgb *= 1. + .24 * scuff;
             hRough -= .057 * scuff;
+            if (uEstocBurnish) {
+              // Short glancing marks from the stone, separate from the long file grain.
+              vec3 stroke = texture2D(uHeroMap, (filePlane + vec2(.37 * vSurfPos.z, .053 * filePlane.x)) / vec2(.031, .046)).rgb;
+              float scratch = smoothstep(.74, .92, stroke.r) * smoothstep(.47, .71, tool.b);
+              float buff = (.11 * hEdge * (.6 + .4 * stroke.b) + .64 * scratch) * (1. - cavity) * hKeep;
+              diffuseColor.rgb *= 1. + buff;
+              hRough -= .083 * buff;
+            }
             diffuseColor.rgb *= (1. - .68 * seat) * (.94 + .082 * pressure - .31 * pits);
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.104,.095,.086), vWire.z);
             hRough += .094 * seat + .14 * vWire.z;
@@ -1504,6 +1518,8 @@ export function surface(kind: Recipe['kind'], engrave?: EngraveUniforms, inlay?:
       shader.uniforms.uRelief = tooling[opts.fitting];
       const part = opts.fitting;
       shader.uniforms.uEstoc = { value: ['plain', 'knob', 'finial', 'flared', 'hooked', 'quatrefoil'].includes(part) ? 2 : +isEstocFitting(part) };
+      shader.uniforms.uEstocBurnish = part === 'plain' || part === 'hooked' ? ESTOC_SHAPED_BAR
+        : { value: ['knob', 'finial', 'flared', 'quatrefoil', 'tail', 'three', 'five', 'estocPyramid', 'estocDisc'].includes(part) };
       shader.uniforms.uEarly = { value: part === 'imperialCap' || part === 'normanCap' ? 2 : part === 'imperialBar' || part === 'normanBar' ? 1 : 0 };
     }
   } : base;

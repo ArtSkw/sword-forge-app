@@ -62,11 +62,14 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const bareTop = !only && !messer && !!config.guard.mm?.holdsGrip;
   // …and the cross's centre covers that grip end as it covers the blade (fitToBlade): the most the grip reaches there.
   const gripEnd = bareTop ? { x: gripEndReach(config.archetype, 'top') * (getGripDetailRecipe(config.archetype).sectionX ?? 1), z: gripEndReach(config.archetype, 'top') * GRIP_FLATTEN } : undefined;
-  const gripTop = cross ? gripTopY + (only ? 0 : 0.00055) : bareTop ? (gripTopY + guardY) / 2 : gripTopY - gripInset;
+  const tucked = estoc.cross && !estoc.bar && config.finish.gripMaterial === 'leather'
+    && (config.guard.style === 'curvedDown' || config.guard.style === 'arched');
+  const gripTop = cross ? gripTopY + (only ? 0 : tucked ? .003 : .00055) : bareTop ? (gripTopY + guardY) / 2 : gripTopY - gripInset;
   // The uncollared wheel curves away under the wider wooden and wire grips.
   const sink = hide ? 0.001 : 0.0058;
   const rim = estoc.counter && (style === 'wheel' || style === 'disc' || style === 'ornate');
-  const capInset = rim ? .0028 : style === 'writhen' ? 0.00025 : 0.0016;
+  // The wheel's saddle sits outside the rim. Leave the deeper seat for the fallback.
+  const capInset = rim && estoc.pommel ? -.00185 : rim ? .0028 : style === 'writhen' ? 0.00025 : 0.0016;
   const gripBottom = cap && !only ? gripBottomY - capInset : wheel && !only ? gripBottomY - sink : gripBottomY + gripInset;
 
   const { age, steelFinish } = config.finish;
