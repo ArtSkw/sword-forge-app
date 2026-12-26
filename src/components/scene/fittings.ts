@@ -34,7 +34,7 @@ async function load(part: Fitting) {
   if (!(mesh instanceof Mesh) || !['uv', 'normal', 'tangent', '_wire'].every(k => mesh.geometry.hasAttribute(k))) throw Error('Incomplete fitting');
   tooling[part].value = relief;
   const geo: BufferGeometry = mesh.geometry;
-  if (LOW_TIER && (part === 'three' || part === 'five' || part === 'ring')) smoothCasting(geo);
+  if (LOW_TIER && (part === 'three' || part === 'five' || part === 'tail' || part === 'ring')) smoothCasting(geo);
   if (part === 'estocOrnate') estocBraid(geo, LOW_TIER);
   geo.computeBoundingBox();
   if (part === 'hooks' || part === 'square' || part === 'dragons' || part === 'normanBar' || part === 'imperialBar' || part === 'cross' || part === 'bar' || part === 'quillons') {

@@ -45,7 +45,9 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
   const turned = broad && !flat;
   const arm = broad ? 10.65 : round ? 5.85 : y0 * .88;
   // Four equal leaves span 21 mm on the blank, the root spans 9.6 mm.
-  const scale = flower ? 1.3 * arm / 10.5 : Math.min(1, half / 76) * (broad ? 1.09 : curved ? .92 : 1);
+  const slimFlower = flower && !broad;
+  const scale = flower ? (broad ? 1.3 : round ? 1.82 : 1.78) * arm / 10.5 : Math.min(1, half / 76) * (broad ? 1.09 : curved ? .92 : 1);
+  const stem = slimFlower ? .8 : 1;
   const end = ends[terminal] * scale;
   const run = half - end / Math.hypot(1, 2 * bend / half);
   const mix = MathUtils.lerp;
@@ -55,12 +57,12 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
   const slopeAt = (u: number) => lift / run * u * (.88 + 1.68 * u);
   const riseAt = (u: number) => lift * u * u * (.44 + .56 * u);
   const turn = Math.atan(slopeAt(1));
-  const y1 = flat ? (broad ? flare ? 8.13 : 12.62 : round ? 5.26 : 4.93) : (flower ? 4.8 : wideHook ? 8.6 : 5) * scale;
-  const z1 = flat ? (broad ? 4.08 : round ? 5.26 : 5.56) : (flower ? 2.63 : wideHook ? 3.65 : 5) * scale;
+  const y1 = flat ? (broad ? flare ? 8.13 : 12.62 : round ? 5.26 : 4.93) : (flower ? 4.8 * stem : wideHook ? 8.6 : 5) * scale;
+  const z1 = flat ? (broad ? 4.08 : round ? 5.26 : 5.56) : (flower ? 2.63 * stem : wideHook ? 3.65 : 5) * scale;
   const endPower = flat ? (flare ? Math.max(4, section) : section) : 2;
   const straight = style === 'longBar' && (terminal === 'plain' || hook);
   // Reserve the final quarter of the stations for the short draw.
-  const draw = Math.min(14, run * .34);
+  const draw = slimFlower ? Math.min(22, run * .48) : Math.min(14, run * .34);
   function station(x: number) {
     return turned || flower ? x < 60 ? x * (run - draw) / 60 : run + (x - 80) * draw / 20 : x * run / 80;
   }
@@ -75,7 +77,10 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
       sz = mix(mix(z0, broad ? 4.71 : 6.51, shoulder), z1, neck);
       power = mix(mix(12, section, shoulder), endPower, neck);
     } else {
+      // Draw the depth down before the height. The last bend then flows
+      // into the oval stem without a raised shoulder on the inside.
       const neck = smooth(at, run - draw, run);
+      const flatten = slimFlower ? smooth(at, run - 1.45 * draw, run) : neck;
       const shoulder = smooth(at, 0, Math.min(run, broad ? 53 : 61));
       const taper = u * u * (2 - u);
       const height = round ? 7.16 : y0;
@@ -84,9 +89,9 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
       // the oval of the grip even where the arm has begun to lift.
       const stock = turned ? mix(y0, arm, Math.min(1, at / (run - draw))) : mix(height, drawEnd ? arm : y1, taper);
       sy = mix(stock, y1, drawEnd ? neck : 0);
-      sz = mix(mix(z0, broad ? 4.36 : round ? 6.22 : 6.54, shoulder), z1, drawEnd ? neck : taper);
+      sz = mix(mix(z0, broad ? 4.36 : round ? 6.22 : 6.54, shoulder), z1, drawEnd ? flatten : taper);
       const seatPower = round ? 3.18 : bend ? 5.6 : 8;
-      power = mix(mix(seatPower, section, shoulder), endPower, neck);
+      power = mix(mix(seatPower, section, shoulder), endPower, flatten);
       if (bend) sy += .36 * (1 - smooth(at, 9, 29));
     }
     const c = Math.cos(a), b = Math.sin(a), r = (Math.abs(c) ** power + Math.abs(b) ** power) ** (-1 / power);
@@ -112,7 +117,27 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
       let advance = (x - 80) * scale;
       at = run + advance;
       let h = y * scale, w = z * scale;
-      if (wideHook) {
+      if (slimFlower) {
+        // The domes share a small chart at mid-height. Recover each centre
+        // from the spherical UVs and move the four leaves clear of the eye.
+        const v = uv.getY(i) - .5;
+        if (Math.abs(v) < .011) {
+          const angle = 2 * Math.PI * uv.getX(i);
+          const radius = 4.85 * Math.cos(50 * Math.PI * v);
+          const dx = Math.round((x - 92.5 - radius * Math.sin(angle)) / 5.65);
+          const dy = Math.round((y + radius * Math.cos(angle)) / 5.65);
+          if (dx || dy) {
+            advance = (12.5 + 6.32 * dx + .862 * (x - 92.5 - 5.65 * dx)) * scale;
+            h = (6.32 * dy + .862 * (y - 5.65 * dy)) * scale;
+            w *= .862;
+          }
+        } else {
+          advance *= stem;
+          h *= stem;
+          w *= stem;
+        }
+        at = run + advance;
+      } else if (wideHook) {
         // Flatten the returning tip in its own moving radial frame.
         const radius = 14.6 * scale, theta = Math.min(1.73, Math.atan2(advance, radius - h));
         const c = Math.cos(theta), b = Math.sin(theta);

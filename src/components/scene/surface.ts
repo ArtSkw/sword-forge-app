@@ -268,6 +268,7 @@ uniform sampler2D uRelief;
 uniform float uEarly;
 uniform float uEstoc;
 uniform bool uEstocBurnish;
+uniform float uEstocFileStart;
 varying vec4 vBarTangent;
 varying vec4 vWire;
 #endif
@@ -561,6 +562,14 @@ const FINISH_HILT = /* glsl */ `
       float pressure = (tool.b - .5) * uHeroReady;
       hMarks = mix(hMarks, filing * 1.74 + .28 * hCast, .77 * uHeroReady);
       #ifdef SURF_FITTED
+        // A projected file stroke spreads into rings where the surface
+        // turns parallel to its rows. Let the finer relief take over there.
+        float fileWeight = 1.;
+        if (uEstocFileStart >= 0.) {
+          float across = abs(dot(normalize(vSurfNormal), vec3(0., .958, .287)));
+          float rim = smoothstep(uEstocFileStart, uEstocFileStart + .003, length(vSurfPos.xy));
+          fileWeight -= rim * smoothstep(.34, .87, across);
+        }
         if (uHiltB.w < .5) {
           // On the wheel and long bar the last pass of the stone runs
           // uninterrupted across the older, overlapping file cuts.
@@ -569,6 +578,7 @@ const FINISH_HILT = /* glsl */ `
           filing = (.43 * tool.r + .57 * grain.r - .5) * uHeroReady
                  * (.55 - .10 * dish - 1.65 * vWire.z + .33 * pressure);
           pressure = .23 * pressure + .14 * (grain.b - .5) * uHeroReady;
+          filing *= fileWeight;
           hMarks = 1.65 * filing + .21 * hCast;
         }
       #endif
@@ -657,7 +667,7 @@ const FINISH_HILT = /* glsl */ `
             float high = smoothstep(.56, .86, relief.b + .13 * pressure + .024 * hBlack);
             float polish = clamp(.21 + .51 * high + .21 * hEdge + .028 * hBlack + .13 * pressure, 0., 1.);
             vec2 filePlane = uEstoc > 1.5 ? vEngraveUv : vSurfPos.xy + vec2(.18, .27) * vSurfPos.z;
-            filing = (texture2D(uHeroMap, filePlane / vec2(.084, .019)).r - .5) * uHeroReady;
+            filing = (texture2D(uHeroMap, filePlane / vec2(.084, .019)).r - .5) * uHeroReady * fileWeight;
             if (hBlackK > .5) {
               diffuseColor.rgb = mix(vec3(.058, .053, .049), vec3(.231, .224, .217), polish);
               hRough = -.15 - .111 * polish - .13 * filing + .06 * pits;
@@ -676,7 +686,7 @@ const FINISH_HILT = /* glsl */ `
             if (uEstocBurnish) {
               // Short glancing marks from the stone, separate from the long file grain.
               vec3 stroke = texture2D(uHeroMap, (filePlane + vec2(.37 * vSurfPos.z, .053 * filePlane.x)) / vec2(.031, .046)).rgb;
-              float scratch = smoothstep(.74, .92, stroke.r) * smoothstep(.47, .71, tool.b);
+              float scratch = smoothstep(.74, .92, stroke.r) * smoothstep(.47, .71, tool.b) * fileWeight;
               float buff = (.11 * hEdge * (.6 + .4 * stroke.b) + .64 * scratch) * (1. - cavity) * hKeep;
               diffuseColor.rgb *= 1. + buff;
               hRough -= .083 * buff;
@@ -1517,6 +1527,8 @@ export function surface(kind: Recipe['kind'], engrave?: EngraveUniforms, inlay?:
     if (opts.fitting) {
       shader.uniforms.uRelief = tooling[opts.fitting];
       const part = opts.fitting;
+      shader.uniforms.uEstocFileStart = { value: ['tail', 'three', 'five', 'nut'].includes(part) ? 0
+        : ['estocWheel', 'estocDisc', 'estocOrnate'].includes(part) ? .018 : -1 };
       shader.uniforms.uEstoc = { value: ['plain', 'knob', 'finial', 'flared', 'hooked', 'quatrefoil'].includes(part) ? 2 : +isEstocFitting(part) };
       shader.uniforms.uEstocBurnish = part === 'plain' || part === 'hooked' ? ESTOC_SHAPED_BAR
         : { value: ['knob', 'finial', 'flared', 'quatrefoil', 'tail', 'three', 'five', 'estocPyramid', 'estocDisc'].includes(part) };
