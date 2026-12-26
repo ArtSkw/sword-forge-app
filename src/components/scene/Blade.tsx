@@ -105,6 +105,14 @@ function ringStations(s: BladeSpec, base: number, nicks: number): number[] {
     while (k < F - 1 && arc[k + 1] < target) k++;
     ts.push(i === n ? 1 : (k + (target - arc[k]) / Math.max(1e-12, arc[k + 1] - arc[k])) / F);
   }
+  if (s.typeXX) {
+    // The XX has two straight tapers. Keep the full sampling of the
+    // shoulder, the lifts of the stone and the ends of the cutting land.
+    const chips = nicks ? [...EDGE_NICK_POSITIONS, ...SPINE_NICK_POSITIONS] : [];
+    return ts.filter((t, i) => i % 9 === 0 || t > .98 || Math.abs(t - s.taperEnd) < .037
+      || Math.abs(t - s.fullerStart - .025) < .033 || Math.abs(t - s.fullerEnd + .025) < .033
+      || chips.some(c => Math.abs(t - c) < .009));
+  }
   if (s.acutePoint) {
     // Spend rings on the changing section, the nicks and the last bevel.
     const chips = nicks ? [...EDGE_NICK_POSITIONS, ...SPINE_NICK_POSITIONS] : [];
@@ -137,7 +145,8 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   if (s.longRunout && (s.fuller === 'double' || s.typeXI || s.typeXIV)) { hard.add(7); hard.add(21); }
   const steps = s.acutePoint ? 3 : 4;
   const plainR = refine(bladeSection(s, false), hard, steps), fullerR = refine(bladeSection(s, true), hard, steps);
-  const collapsedTip = s.acutePoint || s.longRunout;
+  const pointed = s.acutePoint || s.typeXX;
+  const collapsedTip = pointed || s.longRunout;
   const plain = plainR.pts, fullered = fullerR.pts, crease = plainR.crease;
   const hiltPer = sectionAtHilt(s.section), hilt = hiltPer ? refine(hiltPer, hard, steps).pts : null;
   const N = plain.length;
@@ -182,7 +191,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
       if (ricasso > 0 && nz !== 0) nz += ricasso * Math.sign(nz) * Math.max(0, BLUNT - Math.abs(nz));
       // Keep the small chips inside the cutting bevel.
       const cut = nick && nx * nick > 0 ? nick * Math.max(0, (Math.abs(nx) - 0.965) / 0.035) : 0;
-      if (s.acutePoint && i === segments) return new THREE.Vector3(0, y, 0);
+      if (pointed && i === segments) return new THREE.Vector3(0, y, 0);
       return new THREE.Vector3(shift - cut + nx * (nx >= 0 ? spineW : edgeW) + off * nx * nx * nx * nx, y, nz * thick);
     }));
   }
@@ -199,14 +208,14 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   // case (the collapsed point ring) falls back to the direction from the ring's centre.
   const facing = (a: THREE.Vector3, v: THREE.Vector3, cx: number, cz: number) => {
     n.crossVectors(a, along);
-    if (n.lengthSq() > (narrowLand ? 1e-22 : 1e-14)) return n.normalize();
+    if (n.lengthSq() > (narrowLand || s.typeXX ? 1e-22 : 1e-14)) return n.normalize();
     out.set(v.x - cx, 0, v.z - cz);
     return out.lengthSq() > 1e-14 ? n.copy(out).normalize() : n.set(0, 1, 0);
   };
   for (let i = 0; i <= segments; i++) {
     const ring = rings[i];
     // Carry each facet's tangent through the apex, where the perimeter is zero.
-    const perimeter = s.acutePoint && i === segments ? rings[i - 1] : ring;
+    const perimeter = pointed && i === segments ? rings[i - 1] : ring;
     let cx = 0, cz = 0;
     for (const v of ring) { cx += v.x; cz += v.z; }
     cx /= N; cz /= N;

@@ -46,8 +46,10 @@ export function hornGrip(len: number, shape: GripShape, tail: boolean, round: bo
     // Tighter stations around the returning tips of both carved leaves.
     const u = i / rows;
     const t = u < .59 ? u * .68 / .59 : u < .81 ? .68 + (u - .59) * .5 : .79 + (u - .81) * .21 / .19;
-    const foot = smooth(t, .741, .80);
-    const shoulder = .127 + .31 * t + .39 * t ** 3 + .83 * Math.min(1, t / .79) ** 17;
+    // End the cut before the outside stations meet at the edge of the oval.
+    const tip = Math.min(t, .786);
+    const foot = smooth(t, .59, .775);
+    const shoulder = .127 + .31 * tip + .39 * tip ** 3 + .83 * (tip / .79) ** 17;
     const carve = smooth(t, .015, .11) * (1 - foot);
     const swell = shape === 'swell' ? 1 + .13 * Math.sin(Math.PI * t) : shapeAt(shape, t);
     const moulding = shape === 'twoStage' ? 2 * Math.exp(-(((t - .52) * len / .004) ** 2)) : 0;
@@ -64,10 +66,12 @@ export function hornGrip(len: number, shape: GripShape, tail: boolean, round: bo
       const s = Math.cos(angle) * (quadrant < 2 ? 1 : -1);
       const border = Math.exp(-(((d - .049) / .046) ** 2));
       const cut = Math.exp(-(((d + .045) / .035) ** 2));
-      const fluting = smooth(d, -.04, .035) * (1.16 - .44 * smooth(d, .082, .51));
+      const fluting = smooth(d, -.029, .028) * (1.08 - .36 * smooth(d, .082, .51));
       const edge = Math.exp(-((s / .052) ** 2));
-      const lip = Math.exp(-(((t - .754) / .019) ** 2));
-      const relief = (fluting * (1 + .12 * lip) + .32 * border - .15 * cut) * carve - .088 * edge;
+      // Sink the return into the shoulder as the carved ridge approaches
+      // the narrow edge. The oval continues unbroken up to the cross.
+      const returnCut = smooth(t, .42, .69) * smooth(Math.abs(c), .16, .69);
+      const relief = (fluting + .19 * border - .29 * cut) * carve * (1 - returnCut) - .088 * edge;
       const width = (11.75 + 2.4 * smooth(t, .05, .83)) * swell + moulding + relief;
       const deep = (9.1 + .83 * Math.sin(Math.PI * t)) * swell + moulding + relief;
       const seat = smooth(t, .78, .989);
@@ -76,7 +80,7 @@ export function hornGrip(len: number, shape: GripShape, tail: boolean, round: bo
       const base = (slimNeck ? .78 + .22 * smooth(t, 0, .23) : tail ? 1 : .91 + .09 * smooth(t, 0, .13)) * (1 - .067 * smooth(t, .978, 1));
       pos.push(.001 * c * x * base, (t - .5) * len, .001 * s * z * base);
       uv.push(Math.atan2(s, c) / (2 * Math.PI) + (quadrant >= 2 ? 1 : 0), t * len);
-      shade.push(1 + .19 * edge + .56 * cut * carve + .5 * (1 - smooth(Math.min(t, 1 - t), 0, .04)));
+      shade.push(1 + .19 * edge + .56 * cut * carve * (1 - returnCut) + .5 * (1 - smooth(Math.min(t, 1 - t), 0, .04)));
       if (i && j) {
         const b = i * (n + 1) + j, a = b - n - 1;
         index.push(a - 1, b - 1, a, a, b - 1, b);
@@ -113,7 +117,7 @@ export function broadEnd(finial: boolean) {
 
 // A different span changes only the shaft. Keep the two forged ends round
 // and the flat seat over the mouth at its original width.
-export function fitRoundBar(bar: THREE.BufferGeometry, width: number, leaf?: false | Array<(y: number) => (x: number) => number>, opening = LOW_TIER ? 5 / 28 : 8 / 48) {
+export function fitRoundBar(bar: THREE.BufferGeometry, width: number, leaf?: false | Array<(y: number) => (x: number) => number>, opening?: number) {
   const half = bar.boundingBox!.max.x, shift = width / 2 - half;
   if (leaf === undefined && Math.abs(shift) < 1e-6) return bar;
   const geo = bar.clone();
@@ -126,7 +130,12 @@ export function fitRoundBar(bar: THREE.BufferGeometry, width: number, leaf?: fal
     if (leaf !== undefined && wire.getW(i) > .49) {
       const t = Math.max(0, wire.getW(i) * 2 - 1), y = pos.getY(i), z = pos.getZ(i);
       if (t > .0001) {
-        if (leaf) {
+        if (leaf && opening === undefined) {
+          // Castillon's plate is forged over a 6.2 mm half-section. Fit the
+          // solid to the ridge without bending either face over the bevels.
+          const face = leaf[z < 0 ? 1 : 0](y - .002)(0);
+          pos.setZ(i, z + Math.sign(z) * wire.getY(i) * (face - .0062) * smooth(t, 0, 4.2 / 20.3));
+        } else if (leaf) {
           // A fillet runs out of the round stock under each side lobe.
           // Roll the outer lip down to the blade from both faces.
           const u = wire.getX(i), v = wire.getY(i);
@@ -143,7 +152,7 @@ export function fitRoundBar(bar: THREE.BufferGeometry, width: number, leaf?: fal
             normal.setXYZ(i, n.x, n.y, n.z);
           }
         } else {
-          const angleAtRoot = 2 * Math.PI * opening;
+          const angleAtRoot = 2 * Math.PI * (opening ?? (LOW_TIER ? 5 / 28 : 8 / 48));
           const reach = .00768 / (1 + (1 / Math.tan(angleAtRoot)) ** 3.4) ** (1 / 3.4);
           const depth = reach * wire.getY(i) * (1 - .94 * t);
           const height = .00795 * (1 - (depth / .00768) ** 3.4) ** (1 / 3.4);

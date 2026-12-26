@@ -86,7 +86,7 @@ export const FISHTAIL_METAL = /* glsl */ `
       hRough = -.131 - .016 * polished - .077 * worn - .083 * stroke;
       hScale *= .24;
       // The return of the leaf is filed to the same finish on both faces.
-      float leaf = (1. - vWire.w) * smoothstep(.008, .012, p.y);
+      float leaf = uEarly > -.9 ? 0. : (1. - vWire.w) * smoothstep(.008, .012, p.y);
       diffuseColor.rgb += leaf * (.106 + .058 * crest);
       hScale = mix(hScale, .94, leaf);
       hRough += .066 * leaf;
@@ -94,6 +94,12 @@ export const FISHTAIL_METAL = /* glsl */ `
       float exposed = max(border, crest) * (.57 + .43 * polished);
       hWorn = smoothstep(.49, 1., exposed * (.77 + .16 * hBlack + .19 * aWear + .42 * aPatina));
       float channel = max(hollow, border * (1. - crest));
+      if (uEarly > -.9 && vWire.w > .5) {
+        // Chased channels collect oxide. The rolled edge stays burnished.
+        channel = max(.56 * seat, .29 * hollow);
+        hollow *= .24;
+        cavity *= .38;
+      }
       vec3 gilt = mix(vec3(.56, .301, .092), vec3(.88, .61, .236), exposed);
       diffuseColor.rgb = mix(gilt, vec3(.159, .054, .009), .72 * channel) * grain;
       hRough = .112 - .024 * exposed - .062 * stroke + .026 * channel;
@@ -114,7 +120,8 @@ export const FISHTAIL_METAL = /* glsl */ `
       hollow *= 1. - floorSeat;
       cavity *= 1. - floorSeat;
     }
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.117, .092, .072) * grain, head);
+    vec3 iron = uEarly > -.9 ? vec3(.233, .192, .142) : vec3(.117, .092, .072);
+    diffuseColor.rgb = mix(diffuseColor.rgb, iron * grain, head);
     diffuseColor.rgb *= 1. - vec3(.65, .76, .83) * hollow;
     hRough += .103 * hollow + .031 * head;
     cavity = max(cavity, hollow);
@@ -132,18 +139,26 @@ export const PEEN_FLATS = /* glsl */ `
 
 // A polished horn scale stays dark across the swept shoulders and the back.
 export const HORN = /* glsl */ `
-  float polish = 0.;
+  float polish = 0., fibre = 0.;
   float joint = max(0., vSurfRecess - 1.);
   if (vSurfRecess >= .99) {
     polish = (1. - smoothstep(.013, .054, abs(vSurfPos.y - .008))) * (1. - joint);
-    diffuseColor.rgb = vec3(.013, .012, .011) * (1. - .76 * joint);
+    // Short, fine striations follow the length of the horn. Lose the fine
+    // scratches before they become narrower than a pixel.
+    vec3 cut = vSurfPos * vec3(1750., 35., 1750.);
+    cut.xz += .45 * surfNoise(cut * .47);
+    float pitch = length(fwidth(vSurfPos.xz));
+    fibre = (surfNoise(cut) - .5) * (1. - smoothstep(.00024, .0008, pitch))
+      + .87 * (surfNoise(2.63 * cut) - .5) * (1. - smoothstep(.00009, .0003, pitch));
+    diffuseColor.rgb = vec3(.013, .011, .009) * (1. - .76 * joint + .69 * fibre);
     wLum = dot(diffuseColor.rgb, vec3(.3, .59, .11));
   }`;
 
 export const HORN_GLOSS = /* glsl */ `
   if (vSurfRecess >= .99) {
     float facing = clamp(dot(normal, normalize(vViewPosition)), 0., 1.);
-    float gloss = mix(.085, .36 + .085 * polish, smoothstep(.08, .86, facing)) * (1. - .67 * joint);
+    float gloss = mix(.078, .39 + .085 * polish, smoothstep(.08, .86, facing)) * (1. - .67 * joint - .53 * fibre);
+    reflectedLight.indirectDiffuse += vec3(.023, .009, .002) * pow(1. - facing, 2.) * (1. - joint);
     reflectedLight.indirectSpecular *= gloss;
     reflectedLight.directSpecular *= gloss + .054;
   }`;
@@ -191,13 +206,14 @@ export const HIDE_LAP = /* glsl */ `
       if (uLongGrip) {
         float grain = surfNoise(vSurfPos * 851.) - .5;
         float offset = fract(gTurn - .458 + .008 * grain) - .5;
+        float lap = gFine * (1. - vSurfRecess);
         float pixel = fwidth(gTurn);
         float edge = 1. - smoothstep(.003, .026 + pixel, abs(offset));
-        lip = (1. - smoothstep(.01, .066 + pixel, abs(offset + .065))) * gFine;
+        lip = (1. - smoothstep(.01, .066 + pixel, abs(offset + .065))) * lap;
         float lines = surfNoise(vec3(vSurfPos.xz * 285., gTurn * 27.)) - .5;
-        crease = smoothstep(.13, .43, lines) * (1. - smoothstep(.025, .24, abs(offset))) * gFine;
+        crease = smoothstep(.13, .43, lines) * (1. - smoothstep(.025, .24, abs(offset))) * lap;
         compressed = (.62 * vSurfEdge + .28 * lip + .29 * gHash) * (1. - aRust);
         diffuseColor.rgb *= max(.075, 1. + 2.21 * (sDetail - .5) + .51 * grain + .24 * lip
-          + .12 * gHash * gFine - .58 * edge * gFine - .24 * crease);
+          + .12 * gHash * gFine - .58 * edge * lap - .24 * crease) * (1. - .37 * vSurfRecess);
       }
     #endif`;

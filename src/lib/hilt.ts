@@ -49,12 +49,12 @@ export function gothicHilt(c: SwordConfig) {
   return c.archetype === 'longsword' && (c.form ?? 'italianGothic') === 'italianGothic'
     && c.guard.style === 'flatBroad' && !c.guard.cm && !c.guard.mm && !c.guard.ecusson
     && hiltSpec(c).terminal === 'plain' && c.pommel.style === 'scentStopper'
-    && c.finish.hardwareTone === 'steel' && c.finish.gripMaterial === 'cord'
+    && c.finish.hardwareTone === 'steel' && (c.finish.gripMaterial === 'cord' || c.finish.gripMaterial === 'wire')
     && (c.grip.shape ?? 'swell') === 'swell' && !c.grip.cm;
 }
 
 export function longGrind(c: Pick<SwordConfig, 'archetype' | 'form' | 'blade'>) {
-  return c.archetype === 'longsword' && !((c.form ?? 'italianGothic') === 'italianGothic' && (c.blade.profile ?? 'xv') === 'xv'
+  return c.archetype === 'longsword' && c.blade.profile !== 'xx' && !((c.form ?? 'italianGothic') === 'italianGothic' && (c.blade.profile ?? 'xv') === 'xv'
     && (c.blade.section ?? 'diamond') === 'diamond' && c.blade.fuller === 'none');
 }
 
