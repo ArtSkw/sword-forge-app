@@ -1,5 +1,6 @@
+import { falchionCuts, falchionGlass, falchionGrip, falchionMetal } from './falchionFinish';
 import { bladeScratches } from './bladeScratches';
-import { tooling, type Fitting } from './fittings';
+import { falchionFiles, tooling, type Fitting } from './fittings';
 import * as THREE from 'three';
 import { silverWire } from '../../lib/hilt';
 import { LOW_TIER } from '../../lib/tier';
@@ -186,7 +187,7 @@ function setInlay(config: SwordConfig) {
 }
 
 export function setSurfaceFinish(config: SwordConfig, bladeLength: number) {
-  if (['longsword', 'bastardSword', 'armingSword', 'vikingSword'].includes(config.archetype)) requestToolMarks();
+  if (['longsword', 'bastardSword', 'armingSword', 'vikingSword', 'falchion'].includes(config.archetype)) requestToolMarks();
   setInlay(config);
   const h = hiltFinish(config.archetype, config.finish.hardwareTone), g = gripFinish(config.archetype, config.finish.gripMaterial);
   FIN_HILT.uSilver.value = silverWire(config);
@@ -335,12 +336,15 @@ float surfNoise(vec3 p) {
   vec4 m = mix(a, b, f.z);
   return mix(mix(m.x, m.y, f.x), mix(m.z, m.w, f.x), f.y);
 }
-vec3 surfBump(vec3 n, float h, float scale) {
+vec3 surfSlope(vec3 n, vec2 slope, float scale) {
   vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
   vec3 r1 = cross(sy, n), r2 = cross(n, sx);
   float det = dot(sx, r1);
-  vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+  vec3 grad = sign(det) * (slope.x * r1 + slope.y * r2);
   return normalize(abs(det) * n - grad * scale);
+}
+vec3 surfBump(vec3 n, float h, float scale) {
+  return surfSlope(n, vec2(dFdx(h), dFdy(h)), scale);
 }`;
 
 // Per kind: [scratch tile, detail channel or none, detail tile, detail bump, detail roughness].
@@ -487,6 +491,7 @@ const FINISH_BLADE = /* glsl */ `
 // skin with pinholes, by tone; the edges and rims rubbed brighter; gilt burnished and frosted, thinning on the high
 // points and wearing through on the edges and bosses with age.
 const FINISH_HILT = /* glsl */ `
+    vec3 substrate = diffuseColor.rgb;
     vec4 hT = hiltSample(uHiltA.x);
     // The part's edges, rims, bosses and corners: where the normal lies between two of the part's own axes (the
     // fittings are built axis-aligned). Broad, stable in orbit (no screen derivatives) and the same on both tiers.
@@ -623,6 +628,7 @@ const FINISH_HILT = /* glsl */ `
           diffuseColor.rgb *= (.68 + .27 * burnish + .18 * filing + .61 * corner)
                             * (1. - shadow * vec3(.53, .59, .66));
           hRough += .066 - .098 * burnish - .064 * corner + .071 * shadow + .16 * vWire.z;
+          ${falchionMetal}
           if (uEarly > .5) {
             // Oxide holds at the grip and in the incisions. The ends of the bar
             // and the crown are rubbed back first, then the arrises.
@@ -986,6 +992,8 @@ function compile(recipe: Recipe) {
   // field may hold enamel (champlevé: glass sunk in its metal cell, the device left as metal).
   const engraveCut = eg ? `
     float sCut = 0.0, sField = 0.0, eH = 0.0, eKeep = 1.0, eHalo = 0.0, eRel = 0.0, eWall = 0.0, eGloss = 0.45;
+    vec2 eSlope = vec2(0.);
+    ${falchionCuts}
     if (uEngOn.x > 0.5) {
       vec3 eN = normalize(vSurfNormal);
       float eFace = smoothstep(0.18, 0.4, abs(eN.z)) * uEngReady;
@@ -1058,6 +1066,9 @@ function compile(recipe: Recipe) {
         eH = -eDepth * sCut + 0.3 * eHalo;
       }
       eH -= 0.5 * sField;
+      #ifdef SURF_BAKED
+        if (uEarly < -.5) eH *= .13;
+      #endif
     }` : '';
   const engraveEnamel = eg ? `
     if (uEngOn.x > 1.5 && uEngA.y > 0.5) {
@@ -1068,6 +1079,7 @@ function compile(recipe: Recipe) {
       // Seen through the glass, the metal floor lifts the middle of each cell a little; the walls shade its edges.
       float eDeep = clamp(1.0 - 2.5 * eWall, 0.0, 1.0);
       vec3 eGlass = uEngB.rgb * mix(0.25, 1.15, eDeep) * (1.0 - 0.35 * aPatina);
+      if (uEngOn.x > 2.5 && uEngOn.w == 1. && vSurfUv.x > .5) eGlass = vec3(.003, .002, .003);
       eGlass = mix(eGlass, vec3(0.03, 0.021, 0.015), 0.85 * aRust);   // buried: crazed and dirtied over
       diffuseColor.rgb = mix(diffuseColor.rgb, eGlass, sField);
     }` : '';
@@ -1125,6 +1137,7 @@ function compile(recipe: Recipe) {
         hand += 1.64 * vWire.z * (1. - aPatina);
         diffuseColor.rgb *= 1. + .24 * vWire.z;
       }
+      ${falchionGrip}
     #endif
     #endif
     // Leather and cord: the dye takes unevenly (cloudy 1–3 cm); handling grimes it over (mottle fades with age).
@@ -1214,7 +1227,7 @@ function compile(recipe: Recipe) {
     roughnessFactor = mix(roughnessFactor, max(roughnessFactor, hone), vSurfEdge);` : ''}
     ${k === 'wood' ? '// Oiled wood: glossier where the grain is pale, drier in the dark late wood.\n    roughnessFactor = 0.44 + 0.17 * (1.0 - clamp(wLum * 3.0, 0.0, 1.0));' : ''}
     // The groove: niello satin, the bare floor and the cut steel rougher; a relief's ground matte. Enamel is glass.
-    ${eg ? 'roughnessFactor = mix(mix(roughnessFactor, mix(mix(0.6, eGloss, eKeep), 0.6, uEngOn.y), sCut * (1.0 - eRel)) + 0.3 * eHalo * eRel - 0.08 * sCut * eRel, 0.05 + 0.3 * aPatina + 0.5 * aRust, sField);' : ''}
+    ${eg ? 'roughnessFactor = mix(mix(roughnessFactor, mix(mix(0.6, eGloss, eKeep), 0.6, uEngOn.y), sCut * (1.0 - eRel)) + 0.3 * eHalo * eRel - 0.08 * sCut * eRel, (uEngOn.x > 2.5 ? .195 : .05) + 0.3 * aPatina + 0.5 * aRust, sField);' : ''}
     ${organic ? 'roughnessFactor = mix(roughnessFactor - 0.06 * aWear * (1.0 - aPatina), 0.72, aRust);' : 'roughnessFactor = mix(roughnessFactor + 0.18 * aPatina, 0.9, max(sRust, 0.5 * aRust));'}
     ${recipe.fitting && organic ? 'roughnessFactor = clamp(roughnessFactor - 0.112 * hand + 0.14 * cavity, 0.27, 0.98);' : ''}
     ${norse && organic ? 'roughnessFactor = clamp(roughnessFactor + .103 - .056 * hand + .097 * crown - .12 * grain - .038 * press - hide * .058 * hand - .18 * pores, .39 - .04 * hide, 1.0);' : ''}
@@ -1230,7 +1243,7 @@ function compile(recipe: Recipe) {
       vec3 fileAxis = normalize(vBarTangent.xyz - normal * dot(normal, vBarTangent.xyz));
       vec2 slopes = (relief.rg * 2.0 - 1.0) / 3.25;
       #ifdef SURF_FITTED
-        slopes *= ${organic ? '0.84' : '0.95'};
+        slopes *= ${organic ? '(uEarly < -2.5 ? .58 : .84)' : '0.95'};
       #endif
       #ifdef SURF_NORSE
         slopes *= .32 + .55 * smoothstep(.06, .42, abs(dot(normal, normalize(vViewPosition))));
@@ -1244,6 +1257,7 @@ function compile(recipe: Recipe) {
     vec3 widthAxis = cross(vSurfAxis, normal);
     float rock = 0.009 * sin(67.0 * station + across * 4.0) + 0.004 * sin(161.0 * station - across);
     float honing = sign(across * vSurfNormal.z) * vSurfEdge * (abs(across) - 0.982) * 2.7;
+    if (uFinC.w > .5) honing *= .064;
     #if defined(SURF_VIKING) || defined(SURF_SWISS)
     normal = normalize(normal + widthAxis * (honing + .73 * rock + .012 * (tool.b - .5) + .009 * pressure - .03 * scuff) + vSurfAxis * (.3 * rock + .004 * fGrind));
     #else
@@ -1275,7 +1289,7 @@ function compile(recipe: Recipe) {
       }
     #endif
     // The groove's walls and burr, or the relief's: from the mip-filtered cut, so they hold at every distance.
-    ${eg ? 'if (uEngOn.x > 0.5) normal = surfBump(normal, eH, 0.00022);' : ''}`;
+    ${eg ? 'if (uEngOn.x > 2.5) normal = surfSlope(normal, eSlope, .00019); else if (uEngOn.x > 0.5) normal = surfBump(normal, eH, 0.00022);' : ''}`;
   return (shader: THREE.WebGLProgramParametersWithUniforms) => {
     shader.uniforms.uSurfMap = { value: MAP };
     shader.uniforms.uSurfTarnish = { value: TARNISH };
@@ -1301,12 +1315,16 @@ function compile(recipe: Recipe) {
       // Dried, grimed leather, cord and wood lose their sheen: the room's cool reflection on them fades with age,
       // so an old grip goes black-brown rather than blue-grey.
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${organic ? 'reflectedLight.indirectSpecular *= mix(1.0, 0.3, max(aPatina, aRust) * (1.0 - 0.6 * vSurfEdge * (1.0 - aRust)));' : ''}${recipe.wrap === 'cord' ? CORD_RIM : ''}
+      ${eg ? falchionGlass : ''}
       #ifdef SURF_HIDE
         reflectedLight.indirectSpecular *= 1. - hide * (.68 + .125 * hand);
         reflectedLight.directSpecular *= 1. - hide * .56;
       #endif
       #if defined(SURF_FITTED) && !defined(SURF_HIDE)
         ${organic ? `
+        if (uEarly < -.5 && uEarly > -2.5) {
+          reflectedLight.indirectSpecular *= .46;
+        }
         if (uHiltB.w > .5) {
           // Oiled hide takes a warm polish. Its fibres screen the window
           // reflection most strongly when looking along the grip.
@@ -1411,7 +1429,7 @@ export function surface(kind: Recipe['kind'], engrave?: EngraveUniforms, inlay?:
     if (opts.fitting) {
       shader.uniforms.uRelief = tooling[opts.fitting];
       const part = opts.fitting;
-      shader.uniforms.uEarly = { value: part === 'imperialCap' || part === 'normanCap' ? 2 : part === 'imperialBar' || part === 'normanBar' ? 1 : 0 };
+      shader.uniforms.uEarly = { value: part === 'wire' ? -3 : part === 'ash' ? -2 : part === 'imperialCap' || part === 'normanCap' ? 2 : part === 'imperialBar' || part === 'normanBar' ? 1 : part in falchionFiles ? -1 : 0 };
     }
   } : base;
   return { key, props: { onBeforeCompile, customProgramCacheKey: () => key } };

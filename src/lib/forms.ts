@@ -35,9 +35,9 @@ export function applyForm(config: SwordConfig, form: Form): SwordConfig {
     ...config,
     form: form.id,
     blade: { ...config.blade, ...(profile ? profileBlade(profile) : {}) },
-    guard: { ...config.guard, style: form.guard, terminal: form.terminal, ecusson: form.ecusson, rings: form.rings, wire: form.wire, cm: form.guardCm, mm: form.guardMm },
+    guard: { ...config.guard, style: form.guard, ...(config.archetype === 'falchion' && { engraved: form.engravedGuard }), terminal: form.terminal, ecusson: form.ecusson, rings: form.rings, wire: form.wire, cm: form.guardCm, mm: form.guardMm },
     grip: { ...config.grip, length: form.gripLength ?? preset.defaults.grip.length, hilt: form.hilt, cap: form.cap, cm: form.gripCm },
-    pommel: { ...config.pommel, style: form.pommel, enamel: form.enamel, engraved: form.enamel ? true : config.pommel.engraved },
+    pommel: { ...config.pommel, style: form.pommel, enamel: form.enamel, engraved: form.enamel ? true : config.archetype === 'falchion' ? form.engravedPommel : config.pommel.engraved },
     finish: {
       ...config.finish,
       gripMaterial: form.grip,
@@ -54,6 +54,7 @@ export function matchesForm(config: SwordConfig, form: Form): boolean {
   const b = config.blade;
   return (b.profile ?? profilesOf(config)[0]?.id) === form.blade && b.section === undefined && b.ricasso === undefined && !b.flame
     && config.guard.style === form.guard
+    && (config.archetype !== 'falchion' || (!!config.guard.engraved === !!form.engravedGuard && (form.hilt || !!config.pommel.engraved === !!(form.enamel || form.engravedPommel))))
     && sameHilt(config, form) && config.guard.wire === form.wire && config.pommel.enamel === form.enamel
     && config.grip.hilt === form.hilt && (config.grip.hilt !== 'messer' || (config.grip.cap ?? 'beak') === (form.cap ?? 'beak'))
     && (config.grip.hilt === 'messer' || config.pommel.style === form.pommel)

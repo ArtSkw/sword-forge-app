@@ -81,22 +81,22 @@ export const BLADE_PROFILES: Record<ArchetypeKey, BladeProfile[]> = {
   falchion: [
     // Measured on the Conyers falchion (Hodges 1892, Archaeologia Aeliana 2/XV, and the Durham
     // photograph): 74 cm, ~3.8 cm at the hilt widening almost straight to 10.8 cm at 0.8 of the
-    // length (10.85 before its corner is rounded), then one convex sweep to a point on the straight back; an incised
+    // length, then one convex sweep to a point on the straight back; an incised
     // groove from the cross to nine tenths of the length, 1.8 cm from the back at the hilt running out to 2.5 cm
     // (about 1 in, Hodges) by mid-blade, as measured on the photograph.
     { id: 'cleaver', name: 'Cleaver', era: c('1250–1350'), length: 'medium', width: 'wide', cm: 74, widthCm: 3.8, fuller: 'single', clip: 0.8, fullerSpan: [0, 0.9],
       backPoint: { widestCm: 10.85, backCm: 3.1, grooveCm: 2.5, grooveHiltCm: 1.8 }, shape: { bodyTaperEnd: 0.78, bodyTaperMidWidth: 0.92, tipShoulderRound: 0.04 },  // 'single' = the groove near the back
       note: 'A straight back to the point and an edge that widens toward a broad, rounded end.',
       story: 'The Conyers type: a thin, light blade whose edge widens from about 4 cm at the hilt to 11 cm near the end, then curves round in one sweep to a point on the straight back. In place of a fuller it has a narrow groove about 25 mm from the back.' },
-    { id: 'narrow', name: 'Narrow', era: c('1275–1350'), length: 'medium', width: 'narrow', cm: 80, widthCm: 4.8, fuller: 'single', swell: 0.33, clip: 0.85, shape: { bodyTaperEnd: 0.82, bodyTaperMidWidth: 0.85, tipShoulderRound: 0 },  // Thorpe: 48 → 56 mm; its fuller is on one face only, shown here as a groove
+    { id: 'narrow', name: 'Narrow', era: c('1275–1350'), length: 'medium', width: 'narrow', cm: 80, widthCm: 4.8, fuller: 'single', swell: 0.33, clip: 0.69, fullerSpan: [0, .69], shape: { bodyTaperEnd: 0.82, bodyTaperMidWidth: 0.85, tipShoulderRound: 0 },  // Thorpe: 48 → 56 mm, short hooked groove on the left face
       note: 'Narrow, widening only slightly toward a clipped point.',
       story: 'The Thorpe type of the late thirteenth and early fourteenth centuries: 48 mm wide at the hilt and 56 mm at its widest, with a false edge bevelled like the true one.' },
     { id: 'short', name: 'Short broad', era: c('1250'), length: 'short', width: 'wide', cm: 64, widthCm: 5.5, fuller: 'none', swell: 1.6, clip: 0.76, shape: { bodyTaperEnd: 0.72, bodyTaperMidWidth: 0.95, tipShoulderRound: 0.05 },
       note: 'Short and broad, swelling to the tip, as painted in thirteenth-century manuscripts.',
       story: 'Known mostly from pictures: the Maciejowski Bible of about 1250 shows short, broad falchions swelling toward the tip. Surviving falchion blades run from 62 to 80 cm; this is the short end.' },
-    { id: 'messer', name: 'Messer', era: c('1500'), length: 'long', width: 'standard', cm: 101, widthCm: 4.4, fuller: 'none', swell: 0.04, clip: 0.9, shape: { bodyTaperEnd: 0.9, bodyTaperMidWidth: 0.95, tipShoulderRound: 0 },
-      note: 'Dead straight and parallel, the back cut off at a steep angle near the point.',
-      story: 'The blade of a Grosses Messer of about 1500: straight, parallel and single-edged, with plain flat faces and the back cut off steeply near the point, a chisel-like clip.' },
+    { id: 'messer', name: 'Messer', era: c('1500'), length: 'long', width: 'standard', cm: 101, widthCm: 4.4, fuller: 'none', swell: 0, clip: 0.9, shape: { bodyTaperEnd: 0.9, bodyTaperMidWidth: 0.95, tipShoulderRound: 0 },
+      note: 'A straight back with a short clip and an edge that widens slightly before curving up to meet it.',
+      story: 'The blade of a Grosses Messer of about 1500: single-edged, with broad flats and a short diagonal cut across the back near the point.' },
   ],
   estoc: [
     { id: 'gothicStiff', name: 'Gothic stiff', era: c('1375–1400'), length: 'long', width: 'narrow', cm: 88, widthCm: 3.4, fuller: 'none', section: 'diamond', shape: { bodyTaperEnd: 0.8, bodyTaperMidWidth: 0.45 },
@@ -232,22 +232,22 @@ export const FORMS: Record<ArchetypeKey, Form[]> = {
       anchorUrl: 'https://www.durhamcathedral.co.uk/explore/treasures-collections/our-most-famous-items/the-conyers-falchion',
       note: 'A straight bronze cross with down-turned tips, a bronze disc pommel and a broad cleaver blade.',
       story: 'Made before 1272 and kept at Durham Cathedral, where it was presented to each new Bishop of Durham. The straight bronze cross is engraved with winged dragons, and its tips turn down toward the blade. The bronze disc pommel shows the arms of England in red enamel on one face and a black eagle on the other.',
-      blade: 'cleaver', guard: 'longBar', pommel: 'disc', grip: 'wood', steel: 'satin', fittings: 'bronze', terminal: 'hooked', guardCm: 16.8,
+      engravedGuard: true, enamel: 'gules', blade: 'cleaver', guard: 'longBar', pommel: 'disc', grip: 'wood', steel: 'satin', fittings: 'bronze', terminal: 'hooked', guardCm: 16.8,
       // Hodges 1892: ¾ in high at the centre widening to 1 in toward the ends, ¾ in thick round the blade thinning to
       // ¼ in; the turned-down ends taper to points (pl. XXI–XXII); the grip meets the cross with no collar.
       guardMm: { high: [19, 25], deep: [19, 6], point: 6, holdsGrip: true } },
     { id: 'thorpe', name: 'Thorpe', era: c('1320'), years: [1300, 1340],
       anchor: 'After the Thorpe falchion, Norwich Castle Museum',
-      anchorUrl: 'https://nhe.esdm.co.uk/Monument/MNF9645',
-      note: 'A narrow clipped blade, a straight pierced cross and engraved brass fittings.',
-      story: 'The Thorpe falchion in Norwich Castle Museum is dated about 1320 by its straight cross, pierced with a cruciform hole. The blade is 80 cm long and narrow, with a fuller on one face only and a small brass crown inlaid. The brass pommel is engraved with animals and monsters.',
-      blade: 'narrow', guard: 'longBar', pommel: 'disc', grip: 'leather', steel: 'satin', fittings: 'brass' },
+      anchorUrl: 'https://norwichcastle.wordpress.com/2020/07/13/the-thorpe-falchion/',
+      note: 'A narrow clipped blade, a pierced iron cross and a brass pommel with a raised medallion.',
+      story: 'The Thorpe falchion in Norwich Castle Museum is dated about 1320 by its cross, pierced with a cruciform hole at each end. The blade is 80 cm long and narrow, with a short groove that hooks inwards near the cross on one face and a small inlaid brass crown. The brass pommel is engraved with animals and monsters.',
+      engravedPommel: true, blade: 'narrow', guard: 'longBar', pommel: 'disc', grip: 'leather', steel: 'satin', fittings: 'brass' },
     { id: 'grossesMesser', name: 'Grosses Messer', era: c('1500'), years: [1480, 1530],
       anchor: 'After Kunsthistorisches Museum A 173',
       anchorUrl: 'https://www.khm.at/en/object/372127/',
-      note: 'A straight knife-hilted blade with a steep clip, a lug on the cross and a plain end cap.',
-      story: 'The German Messer was the falchion’s knife-hilted cousin of the fifteenth and sixteenth centuries: a flat tang between riveted wooden grip plates, a lug (Nagel) on the cross to guard the knuckles, and a metal cap over the end. This Grosses Messer in Vienna, of about 1500 and 135 cm long, has a dead-straight blade cut off at a steep angle near the point, a small lug at the centre of the cross, a plain flat-topped cap, and a grip long enough for one and a half hands.',
-      blade: 'messer', guard: 'roundCross', pommel: 'disc', grip: 'leather', steel: 'satin', fittings: 'darkIron', gripLength: 'long', hilt: 'messer', cap: 'cylinder', terminal: 'plain', gripCm: 27 },
+      note: 'A long knife hilt in tooled leather with a bright steel cross, fluted side guard and plain cap.',
+      story: 'The German Messer has a flat tang between two grip plates. A side guard called a Nagel protects the knuckles. On this 135 cm example in Vienna, the polished steel cross widens towards square ends. A feather pattern runs the length of the dark leather grip, up to a plain steel cap.',
+      blade: 'messer', guard: 'roundCross', pommel: 'disc', grip: 'leather', steel: 'satin', fittings: 'steel', gripLength: 'long', hilt: 'messer', cap: 'cylinder', terminal: 'plain', gripCm: 27 },
   ],
   estoc: [
     // The saddle estoc leads: its triangular hollow-ground blade is the most documented estoc section.
@@ -326,7 +326,7 @@ export const FORMS: Record<ArchetypeKey, Form[]> = {
  *   (the knife hilt and beak cap now exist; A 123 is a two-handed Kriegsmesser, kept out by design).
  * - Medici · Wallace A710 · gilt lion's-head pommel; etched and gilt blade.
  * - Venetian · Met 1984.73 · knuckle bow and S-quillons; spiked disc pommel.
- * - All falchions: single-edged wedge section with a back groove.
+ * - Falchions: single-edged wedge section. Only the Conyers and Thorpe blades are grooved.
  *
  * Estoc
  * - Crutch pommel · AIC 1982.2120 · crutch (T-bar) pommel.

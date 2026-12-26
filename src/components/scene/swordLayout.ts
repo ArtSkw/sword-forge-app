@@ -3,6 +3,7 @@ import { guardDef, guardHalfHeight } from '../../presets/guardShapes';
 import { POMMEL_HALF_HEIGHTS, POMMEL_SCALE } from '../../presets/pommelProfiles';
 import { bladeSpec } from '../../lib/bladeSpec';
 import { armingCap, BAR_HALF, CAP_HALF, wearsModelledLongBar } from '../../lib/hilt';
+import { falchionParts } from '../../lib/falchion';
 import { gripLengthM } from '../../lib/hiltSize';
 
 export const MESSER_CAP_HALF = 0.0065;
@@ -21,7 +22,8 @@ export function getSwordLayout(config: SwordConfig) {
   const guardHalf = bar ? BAR_HALF[bar] : guardHalfHeight(guardDef(config.guard.style, config.archetype, config.guard.cm, config.guard.mm));
   // A Messer ends in a short cap over the grip instead of a pommel.
   const cap = armingCap(config);
-  const pommelHalfH = cap ? CAP_HALF[cap] : config.archetype === 'falchion' && config.grip.hilt === 'messer' ? MESSER_CAP_HALF : POMMEL_HALF_HEIGHTS[config.pommel.style] * (POMMEL_SCALE[config.archetype] ?? 1);
+  const { disc } = falchionParts(config);
+  const pommelHalfH = disc === 'arms' ? .022 : disc === 'beasts' ? .0255 : cap ? CAP_HALF[cap] : config.archetype === 'falchion' && config.grip.hilt === 'messer' ? .014 : POMMEL_HALF_HEIGHTS[config.pommel.style] * (POMMEL_SCALE[config.archetype] ?? 1);
   const total       = bladeLen + guardHalf * 2 + gripLen + pommelHalfH * 2 - JOIN * 3;
   const tipY        = total / 2;
   const guardY      = tipY - bladeLen + JOIN - guardHalf;

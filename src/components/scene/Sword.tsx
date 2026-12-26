@@ -1,4 +1,6 @@
-import { useEarlyHilts, useFittings, useLobes } from './fittings';
+import { falchionParts } from '../../lib/falchion';
+import { FalchionGrip, FalchionMetal, KnifeHilt } from './Falchion';
+import { useFalchion, useEarlyHilts, useFittings, useLobes } from './fittings';
 import { useLayoutEffect } from 'react';
 import { useConfigStore } from '../../store/configStore';
 import { getSwordLayout } from './swordLayout';
@@ -25,7 +27,8 @@ import { Beat } from './Beat';
 export type SwordPart = 'blade' | 'guard' | 'grip' | 'pommel';
 export function Sword({ only }: { only?: SwordPart } = {}) {
   const show = (p: SwordPart) => !only || only === p;
-  const config = useConfigStore((s) => s.config);
+  const requested = useConfigStore((s) => s.config);
+  const { config, falchion } = useFalchion(requested);
   const spec = bladeSpec(config);
   const hilt = hiltSpec(config);
   const messer = config.archetype === 'falchion' && config.grip.hilt === 'messer';
@@ -43,6 +46,10 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const lobed5 = useLobes(config.archetype === 'vikingSword' && config.pommel.style === 'lobed5');
   const round = config.guard.style === 'roundCross' && hilt.terminal === 'knob' && !config.guard.cm && !config.guard.mm
     && !hilt.rings && !hilt.ecusson ? swiss?.quillons : undefined;
+  const parts = falchionParts(config);
+  const forgedBar = parts.cross && falchion[parts.cross];
+  const disc = parts.disc && falchion[parts.disc];
+  const handle = parts.handle && falchion[parts.handle];
   const early = useEarlyHilts(config);
   const bar = config.guard.style === 'longBar' && wearsModelledLongBar(config);
   const capName = armingCap(config);
@@ -60,11 +67,12 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const bareTop = !only && !messer && !!config.guard.mm?.holdsGrip;
   // …and the cross's centre covers that grip end as it covers the blade (fitToBlade): the most the grip reaches there.
   const gripEnd = bareTop ? { x: gripEndReach(config.archetype, 'top') * (getGripDetailRecipe(config.archetype).sectionX ?? 1), z: gripEndReach(config.archetype, 'top') * GRIP_FLATTEN } : undefined;
-  const gripTop = cross ? gripTopY + (only ? 0 : 0.00055) : bareTop ? (gripTopY + guardY) / 2 : gripTopY - gripInset;
+  const gripTop = forgedBar || cross ? gripTopY + (only ? 0 : 0.00055) : bareTop ? (gripTopY + guardY) / 2 : gripTopY - gripInset;
   // The uncollared wheel curves away under the wider wooden and wire grips.
   const sink = hide ? 0.001 : 0.0058;
   const capInset = style === 'writhen' ? 0.00025 : 0.0016;
-  const gripBottom = cap && !only ? gripBottomY - capInset : wheel && !only ? gripBottomY - sink : gripBottomY + gripInset;
+  const depth = style === 'disc' || style === 'wheel' || style === 'ornate' ? .0052 : style === 'scentStopper' ? .002 : .0008;
+  const gripBottom = disc && !only ? gripBottomY - depth : cap && !only ? gripBottomY - capInset : wheel && !only ? gripBottomY - sink : gripBottomY + gripInset;
 
   const { age, steelFinish } = config.finish;
   // Wood keeps its grain colour, unless a Form names one (black horn).
@@ -76,7 +84,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const gripMetal = { silver: silverWire(config), color: materials.hardware.color, roughness: materials.hardware.roughness, tone: (config.finish.hardwareTone === 'brass' || config.finish.hardwareTone === 'bronze' ? 'copper' : 'iron') as 'iron' | 'copper' };
 
   return (
-    <group>
+    <group userData={{ config }}>
       {/* A single-edged blade turns its edge to face the same way as the curved guards and the swell. */}
       {show('blade') && <group position={[0, bladeY, 0]} rotation={[0, spec.singleEdged ? Math.PI : 0, 0]}>
         <Beat scope={config.archetype} k={`${config.blade.profile}|${spec.section}|${spec.ricasso?.cover ?? ''}|${spec.flame}`}>
@@ -84,6 +92,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
         </Beat>
       </group>}
       {show('guard') && <Beat scope={config.archetype} k={`${config.guard.style}|${hilt.terminal}|${hilt.rings}|${hilt.ecusson}`}>
+      {forgedBar && parts.cross ? <FalchionMetal part={parts.cross} geo={forgedBar} config={config} materials={materials} y={guardY} /> :
       <Crossguard
         cross={cross}
         bar={bar || undefined}
@@ -102,12 +111,12 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
         position={[0, guardY, 0]}
         blade={spec}
         gripEnd={gripEnd}
-      />
+      />}
       </Beat>}
-      {!only && !(cross && (wheel || cap)) && <HiltDetails
+      {!only && !((cross || forgedBar) && (wheel || cap || disc || messer)) && <HiltDetails
         ferrules={!messer}
-        topFerrule={!bareTop && !cross}
-        bottomFerrule={!wheel && !cap}
+        topFerrule={!bareTop && !cross && !forgedBar}
+        bottomFerrule={!wheel && !cap && !disc}
         shape={shape}
         wrap={materials.grip.material}
         tone={config.finish.hardwareTone}
@@ -116,12 +125,13 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
         emissive={materials.hardware.emissive}
         emissiveIntensity={materials.hardware.emissiveIntensity}
         roughness={materials.hardware.roughness}
-        guard={cross ? { ...guardDef(config.guard.style, config.archetype), blockless: true } : fitToBlade(guardDef(config.guard.style, config.archetype, config.guard.cm, config.guard.mm), bladeDepthAt(spec, 0))}
+        guard={cross || forgedBar ? { ...guardDef(config.guard.style, config.archetype), blockless: true } : fitToBlade(guardDef(config.guard.style, config.archetype, config.guard.cm, config.guard.mm), bladeDepthAt(spec, 0))}
         guardY={guardY}
         gripTopY={gripTopY}
         gripBottomY={gripBottomY}
       />}
       {(!only || only === 'grip') && (messer ? (
+        falchion.scales ? <KnifeHilt parts={falchion} config={config} materials={materials} top={gripTopY} bottom={gripBottomY} guardY={guardY} /> :
         <MesserHilt
           gripTopY={gripTopY}
           gripBottomY={gripBottomY}
@@ -134,7 +144,9 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
         />
       ) : (
       <Beat scope={config.archetype} k={`${config.finish.gripMaterial}|${config.grip.shape ?? ''}`} soft={config.finish.gripMaterial !== 'wire'}>
-      <Grip
+      {handle && parts.handle && parts.handle !== 'scales' ? (
+        <FalchionGrip part={parts.handle} geo={handle} materials={materials} lengthScale={(gripTop - gripBottom) / .11} y={(gripTop + gripBottom) / 2} />
+      ) : <Grip
         hide={hide}
         narrowSeat={!!cap && (!!capName || style === 'lobed5' || style === 'writhen')}
         archetype={config.archetype}
@@ -145,11 +157,12 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
         roughness={materials.grip.roughness}
         metal={gripMetal}
         position={[0, (gripTop + gripBottom) / 2, 0]}
-      />
+      />}
       </Beat>
       ))}
 {!messer && show('pommel') && (
       <Beat scope={config.archetype} k={config.pommel.style}>
+      {disc && parts.disc ? <FalchionMetal part={parts.disc} geo={disc} config={config} materials={materials} y={pommelY} /> :
       <Pommel
         fitted={wheel ?? cap}
         cap={capName}
@@ -164,8 +177,8 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
         emissive={materials.hardware.emissive}
         emissiveIntensity={materials.hardware.emissiveIntensity}
         roughness={materials.hardware.roughness}
-        position={[0, capName && !cap ? pommelY + pommelHalfH - POMMEL_HALF_HEIGHTS[style] : pommelY, 0]}
-      />
+        position={[0, (capName && !cap) || parts.disc ? pommelY + pommelHalfH - POMMEL_HALF_HEIGHTS[style] : pommelY, 0]}
+      />}
       </Beat>
       )}
     </group>

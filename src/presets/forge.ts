@@ -145,6 +145,8 @@ export type Form = {
   hilt?: 'messer';
   cap?: MesserCap;
   wire?: WireInlay;
+  engravedGuard?: boolean;
+  engravedPommel?: boolean;
   enamel?: 'azure' | 'gules';
   ecusson?: boolean;
   rings?: 1 | 2;

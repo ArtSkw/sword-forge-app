@@ -1170,6 +1170,9 @@ async function renderOne(index: number, id: KeepsakeId, opts: RenderOptions, bg:
   const { gl, scene } = handle;
   const group = handle.getSwordGroup();
   if (!group) throw new Error('Sword geometry is not ready.');
+  if (opts.config.archetype === 'falchion' && group.children[0]?.userData.config !== opts.config) {
+    throw new Error('The sword changed before the image was ready.');
+  }
   const [nW, nH] = keepsakeSize(id);
   const [W, H] = clampSize(gl, nW, nH);
   const seed = configSeed(opts.config, id.charCodeAt(0));

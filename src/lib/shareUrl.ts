@@ -177,6 +177,9 @@ function baseFor(archetype: ArchetypeKey, formId?: string): SwordConfig {
   const raw: SwordConfig = { archetype, ...SWORD_TYPES[archetype].defaults };
   const forms = formsOf(raw);
   const form = (formId ? forms.find((f) => f.id === formId) : undefined) ?? forms[0];
+  // The original falchions left both faces plain. Keep that base for decoding
+  // and write the new decoration explicitly so older readers see it too.
+  if (archetype === 'falchion' && form) return applyForm(raw, { ...form, fittings: form.id === 'grossesMesser' ? 'darkIron' : form.fittings, engravedGuard: undefined, engravedPommel: undefined, enamel: undefined });
   return form ? applyForm(raw, form) : raw;
 }
 
@@ -271,6 +274,12 @@ if (import.meta.env.DEV) {
   })))?.config.pommel;
   if (imperial(1)?.style !== 'disc' || imperial(2)?.style !== 'disc' || !imperial(2)?.engraved || imperial(2, 'wheel')?.style !== 'wheel'
     || imperial(3)?.style !== 'brazilNut') console.error('[shareUrl] the Imperial lost its pommel');
+  const oldKnife = decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v: 3, a: 'falchion', f: 'grossesMesser' })))?.config;
+  if (oldKnife?.finish.hardwareTone !== 'darkIron') console.error('[shareUrl] the earlier Messer changed metal');
+  for (const f of ['conyers', 'thorpe']) {
+    const plain = decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v: 3, a: 'falchion', f })))?.config;
+    if (!plain || plain.guard.engraved || plain.pommel.engraved || plain.pommel.enamel) console.error('[shareUrl] the earlier falchion acquired engraving');
+  }
   const hostile = toBase64Url('{"v":1,"a":"armingSword","g":{"cm":1e9,"style":"nope","mm":{},"__proto__":{"x":1}},"x":{"gripColor":1,"age":1e999},"b":{"length":"huge"}}');
   const got = decodeSwordHash(`s=${hostile}`)?.config, def = baseFor('armingSword');
   if (!got || got.guard.cm !== GUARD_CM[1] || got.guard.style !== def.guard.style || got.guard.mm !== def.guard.mm || got.finish.gripColor !== def.finish.gripColor

@@ -1,11 +1,14 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { Mesh, TextureLoader, MathUtils, type Texture, Float32BufferAttribute, type BufferGeometry, type WebGLRenderer } from 'three';
+import { Mesh, RepeatWrapping, TextureLoader, MathUtils, type Texture, Float32BufferAttribute, type BufferGeometry, type WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { armingCap, wearsModelledLongBar } from '../../lib/hilt';
+import { falchionFiles, falchionStore } from './falchionLoad';
 import { LOW_TIER } from '../../lib/tier';
 import type { ArchetypeKey, SwordConfig } from '../../store/configStore';
 
+export { falchionFiles };
 const files = {
+  ...falchionFiles,
   quillons: 'swiss-cross', writhen: 'swiss-writhen', waist: 'swiss-grip',
   normanBar: 'norman-cross', normanCap: 'norman-cap', imperialBar: 'imperial-cross', imperialCap: 'imperial-cap',
   cross: 'arming-cross', wheel: 'arming-wheel', grip: 'arming-grip',
@@ -19,19 +22,24 @@ function subscribe(notify: () => void) {
   return () => { listeners.delete(notify); };
 }
 
+export const incisions: Partial<Record<Fitting, Texture>> = {};
+
 async function load(part: Fitting) {
   const path = `${import.meta.env.BASE_URL}models/${files[part]}${LOW_TIER ? '-low' : ''}`;
-  const [{ scene }, relief] = await Promise.all([
+  const [{ scene }, relief, cuts] = await Promise.all([
     new GLTFLoader().loadAsync(`${path}.glb`),
     new TextureLoader().loadAsync(`${path}.webp`),
+    ['conyers', 'arms', 'beasts'].includes(part) ? new TextureLoader().loadAsync(`${path}-cuts.webp`) : null,
   ]);
+  if (cuts) { cuts.anisotropy = 4; incisions[part] = cuts; }
   relief.anisotropy = 4;
+  if (part === 'wire' || part === 'cord') relief.wrapS = relief.wrapT = RepeatWrapping;
   const mesh = scene.children[0];
   if (!(mesh instanceof Mesh) || !['uv', 'normal', 'tangent', '_wire'].every(k => mesh.geometry.hasAttribute(k))) throw Error('Incomplete fitting');
   tooling[part].value = relief;
   const geo: BufferGeometry = mesh.geometry;
   geo.computeBoundingBox();
-  if (part === 'normanBar' || part === 'imperialBar' || part === 'cross' || part === 'bar' || part === 'quillons') {
+  if (part === 'pierced' || part === 'messer' || part === 'normanBar' || part === 'imperialBar' || part === 'cross' || part === 'bar' || part === 'quillons') {
     const pos = geo.getAttribute('position');
     const chart = new Float32BufferAttribute(new Float32Array(pos.count * 2), 2);
     for (let i = 0; i < pos.count; i++) chart.setXY(i, pos.getX(i), pos.getY(i));
@@ -70,6 +78,9 @@ function assembly<T extends Fitting>(...parts: T[]) {
   return { request, read: () => ready };
 }
 
+const falchion = falchionStore(load, subscribe, () => listeners.forEach(notify => notify()));
+export const useFalchion = falchion.useFalchion;
+
 const arming = assembly('cross', 'wheel', 'grip');
 const norman = assembly('normanBar', 'normanCap');
 const imperial = assembly('imperialBar', 'imperialCap');
@@ -103,13 +114,15 @@ export function useEarlyHilts(config: SwordConfig) {
 }
 
 /** Warm the other Arming Sword Forms only after the first sword has appeared. */
-export function prepareEarlyHilts(gl: WebGLRenderer) {
-  for (const set of [norman, imperial]) {
+export function prepareEarlyHilts(gl: WebGLRenderer, type: ArchetypeKey) {
+  for (const set of type === 'falchion' ? falchion.forms : [norman, imperial]) {
     set.request().then(() => {
       if (gl.getContext().isContextLost()) return;
       for (const part of Object.keys(set.read() ?? {}) as Fitting[]) {
         const map = tooling[part].value;
         if (map) gl.initTexture(map);
+        const cuts = incisions[part];
+        if (cuts) gl.initTexture(cuts);
       }
     });
   }
@@ -129,6 +142,6 @@ export function prepareLobes(gl: WebGLRenderer) {
 /** Settles when this sword's fittings are in, or could not be had: an export must not change parts halfway. */
 export function fittingsSettled(config: SwordConfig, most = 8000): Promise<unknown> {
   const five = config.archetype === 'vikingSword' && config.pommel.style === 'lobed5';
-  const ready = Promise.all([setOf(config.archetype)?.request(), five && lobes.request(), ...earlySets(config).map(set => set?.request())]);
+  const ready = Promise.all([setOf(config.archetype)?.request(), five && lobes.request(), falchion.settle(config), ...earlySets(config).map(set => set?.request())]);
   return Promise.race([ready, new Promise((r) => setTimeout(r, most))]);
 }

@@ -1,5 +1,6 @@
 import { sectionAtHilt, sectionPerimeter, takesFuller } from '../../presets/bladeSections';
 import { VIKING_LENTICULAR_SINGLE, buildFullProfile, type ProfilePoint } from '../../presets/bladeProfiles';
+import { wedgeFace } from './falchionBlade';
 import { halfWidths, type BladeSpec } from '../../lib/bladeSpec';
 
 // The blade's section along its length, shared by the blade's own geometry and by parts that lie on it.
@@ -79,7 +80,7 @@ export function fullerBlend(t: number, s: BladeSpec): number {
 export function bladeFaceAt(s: BladeSpec, t: number, side: 1 | -1 = 1, whole = false): (x: number) => number {
   const plain = withHilt(bladeSection(s, false), sectionAtHilt(s.section), hiltBlend(t, s)), fullered = bladeSection(s, true);
   const { spine, edge, ricasso, shift } = halfWidths(s, t), ft = fullerBlend(t, s), thick = s.halfThick * (1 - t * (1 - TIP_THICK_T));
-  const pts = plain.map(([px, pz], j) => {
+  const pts = s.archetype === 'falchion' && s.singleEdged ? wedgeFace(s, t, side).map(p => [p.x, p.z * side] as const) : plain.map(([px, pz], j) => {
     const nx = px + (fullered[j][0] - px) * ft;
     let nz = pz + (fullered[j][1] - pz) * ft;
     if (ricasso > 0 && nz !== 0) nz += ricasso * Math.sign(nz) * Math.max(0, BLUNT - Math.abs(nz));

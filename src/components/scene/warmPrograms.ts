@@ -8,7 +8,7 @@ import type { ArchetypeKey } from '../../store/configStore';
 // shows (a knob, a wire grip, pattern-welded steel) and disposed when the part is swapped out, its program with it;
 // each time, the program was compiled on the main thread as it appeared (up to 230 ms on a fast laptop, 680 ms
 // with a cold shader cache): a visible hitch on the click. Once the sword has faded in, these stand-in materials
-// compile every program in the background (KHR_parallel_shader_compile), one at a time while the browser is idle,
+// compile every program in the background (KHR_parallel_shader_compile) while the browser is idle,
 // and stay alive for the session, so no program is ever dropped and no choice compiles again.
 // The sword's own first materials compiled during its fade-in, while they were transparent: the programs here are
 // the opaque ones that every later material asks for.
@@ -71,11 +71,16 @@ export async function warmPrograms(gl: THREE.WebGLRenderer, scene: THREE.Scene, 
   if (warmed.has(gl)) return;
   warmed.add(gl);
   const mesh = new THREE.Mesh(GEO);
-  for (const m of materials(first)) {
+  const queue = materials(first);
+  // The falchion also warms two sets of relief maps. Share an idle slot
+  // between materials when the driver can link their programs in parallel.
+  const batch = first === 'falchion' && gl.extensions.has('KHR_parallel_shader_compile') ? 3 : 1;
+  for (let i = 0; i < queue.length; i += batch) {
     await idle();
     if (gl.getContext().isContextLost()) return;
-    KEEP.push(m);
-    mesh.material = m;
+    const next = queue.slice(i, i + batch);
+    KEEP.push(...next);
+    mesh.material = batch === 1 ? next[0] : next;
     await gl.compileAsync(mesh, camera, scene);
   }
 }

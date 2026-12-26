@@ -18,6 +18,7 @@ export type BladeSpec = {
   archetype: ArchetypeKey;
   swiss?: boolean;
   typeX?: boolean;
+  outline?: string;
   length: number;               // m
   halfWidth: number;            // m
   halfThick: number;            // m, at the base
@@ -45,7 +46,8 @@ function build(archetype: ArchetypeKey, profile: BladeProfile | undefined, blade
   const ricassoT = cover ? Math.min(0.4, (profile?.ricasso?.cm ?? 24) / 100 / length) : 0;
   const [fs, fe] = profile?.fullerSpan ?? [preset.fullerStart ?? DEFAULT_FULLER[0], preset.fullerEnd ?? DEFAULT_FULLER[1]];
   return {
-    archetype, typeX: archetype === 'armingSword' && profile?.id === 'x', length, halfWidth, halfThick: sectionHalfThickness(section, halfWidth), section,
+    archetype, typeX: archetype === 'armingSword' && profile?.id === 'x', length, halfWidth, halfThick: profile?.backPoint ? .0032 : sectionHalfThickness(section, halfWidth), section,
+    outline: singleEdged ? profile?.id : undefined,
     fuller: blade.fuller,
     fullerStart: Math.max(fs, ricassoT ? ricassoT + 0.03 : 0), fullerEnd: fe,
     taperEnd: blade.shape?.bodyTaperEnd ?? profile?.shape?.bodyTaperEnd ?? preset.bodyTaperEnd,
@@ -115,25 +117,44 @@ function taper(s: BladeSpec, t: number) {
 // Single-edged blades. The back runs straight and turns down at the clip (rounded like a shoulder); the edge
 // swells to the clip, then sweeps up to meet the back in a point. The sweep, top·(1 − g(u)), starts with the
 // swell's own curvature (the a·u² part) and reaches the point at a finite angle, so the tip is a point.
-const CLIP_ROUND = 0.04, SWEEP = 2.6, BACK_POINT_ROUND = 0.06, GROOVE_SETTLE = 0.45;
-// A back that runs straight to the point (the Conyers cleaver: Hodges 1892, pl. XX, and the Durham photograph): the
-// width W grows in a nearly straight line from the root to its widest at `clipT`, rounded over BACK_POINT_ROUND into
-// the end, which curves round in one convex sweep, W·(1 − u^SWEEP), to a point on the back's line. The section
-// keeps its own back half (the groove sits at a fixed place in it; the half grows from backHilt to back by
-// GROOVE_SETTLE, so the groove runs out from the back as on the original) as long as the edge side is at least a fifth
-// of the width; the section is moved across (`shift`) so the back stays on one straight line, centred on the tang at
-// the root.
+const CLIP_ROUND = 0.04, SWEEP = 2.6, GROOVE_SETTLE = 0.45;
+// Width and tangent of the returning edge, after Hodges pl. XX. The
+// shoulder starts to turn well before the final fifth of the blade.
+const returnEdge = [[.71, .945, 1], [.8, 1, 0], [.845, .936, -2.94], [.92, .611, -5.31], [.98, .242, -7.6], [1, 0, -19]];
+function cleaverWidth(t: number, root: number, widest: number) {
+  if (t >= 1) return 0;
+  const [start, w] = returnEdge[0];
+  if (t <= start) return root + (widest * w - root) * t / start;
+  const i = returnEdge.findIndex(([end]) => end >= t);
+  const [a, h, m] = returnEdge[i - 1], [b, k, n] = returnEdge[i];
+  const u = (t - a) / (b - a);
+  const slope = i === 1 ? (w - root / widest) / a : m;
+  return widest * (h + (k - h) * smooth(0, 1, u) + u * (1 - u) * (b - a) * ((1 - u) * slope - u * n));
+}
+
 function backPointEdged(s: BladeSpec & { backPoint: { widest: number; back: number; backHilt: number } }, t: number) {
-  const hw = s.halfWidth, W0 = 2 * hw, Wm = s.backPoint.widest, peak = Math.min(s.clipT, 0.92);
+  const hw = s.halfWidth;
   const S = s.backPoint.backHilt + (s.backPoint.back - s.backPoint.backHilt) * Math.min(1, t / GROOVE_SETTLE);
-  const u = Math.max(0, (t - peak) / (1 - peak));
-  const W = Math.max(0, corner(t, peak, Wm, (Wm - W0) / peak, 0, Math.min(BACK_POINT_ROUND, 0.45 * (1 - peak))) * (1 - Math.min(1, u) ** SWEEP));
+  const W = cleaverWidth(t, 2 * hw, s.backPoint.widest);
   const edge = Math.max(W - S, 0.18 * W), spine = W - edge;
   return { spine, edge, shift: hw - spine };
 }
 
 function singleEdged(s: BladeSpec, t: number): { spine: number; edge: number; shift?: number } {
   if (s.backPoint) return backPointEdged(s as BladeSpec & { backPoint: { widest: number; back: number; backHilt: number } }, t);
+  if (s.outline === 'messer') {
+    const hw = s.halfWidth, u = Math.max(0, (t - s.clipT) / (1 - s.clipT));
+    // The short straight clip meets the swept cutting edge off centre.
+    const tip = .55 * hw;
+    const flare = hw * .47 * smooth(0, s.clipT, t);
+    return { spine: hw * (1 - u), edge: (hw + flare) * (1 - u ** 2.26) + tip * (u - u ** 2.26), shift: tip * u };
+  }
+  if (s.outline === 'narrow') {
+    const swell = .008 * smooth(.06, .69, t);
+    const u = Math.max(0, (t - .69) / .31);
+    const spine = .024 * (1 - u * u * (1.72 - .72 * u));
+    return { spine, edge: (.024 + swell) * (1 - u ** 3.18) };
+  }
   const hw = s.halfWidth, clip = s.clipT, peak = Math.min(clip, 0.92), top = hw * (1 + s.swell);
   const spine = Math.max(0, corner(t, clip, hw, 0, -hw / (1 - clip), Math.min(CLIP_ROUND, 0.45 * (1 - clip))));
   if (t <= peak) return { spine, edge: hw + (top - hw) * Math.sin((Math.PI / 2) * (t / peak)) };
