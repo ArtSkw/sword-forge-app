@@ -3,7 +3,7 @@ import { chaseTools, chasing } from './armingChase';
 import { bladeScratches } from './bladeScratches';
 import { tooling, type Fitting } from './fittings';
 import * as THREE from 'three';
-import { gothicHilt, longGrind, silverWire } from '../../lib/hilt';
+import { longGrind, silverWire } from '../../lib/hilt';
 import { LOW_TIER } from '../../lib/tier';
 import type { ArchetypeKey, SwordConfig } from '../../store/configStore';
 import { isNaturalGrip } from '../../presets/materialRecipes';
@@ -211,7 +211,7 @@ export function setSurfaceFinish(config: SwordConfig, bladeLength: number, longR
   FIN_BLADE.uLongGrind.value = longGrind(config);
   FIN_BLADE.uFineGrind.value = config.archetype === 'longsword' && config.blade.profile === 'xviiia';
   FIN_BLADE.uTypeXX.value = config.archetype === 'longsword' && config.blade.profile === 'xx';
-  FIN_HILT.uLongGrip.value = config.archetype === 'longsword' && !gothicHilt(config);
+  FIN_HILT.uLongGrip.value = config.archetype === 'longsword';
   FIN_HILT.uSilver.value = silverWire(config);
   FIN_HILT.uArmingGrip.value = config.archetype === 'armingSword';
   FIN_HILT.uHiltA.value.set(h.tile, h.amp, h.roughAmp, h.gilt);
@@ -745,11 +745,21 @@ const FINISH_HILT = /* glsl */ `
       float sheen = hEdge * (1.0 - cavity);
       float rub = hBlackK * (1.0 - 0.6 * aPatina);
       diffuseColor.rgb *= (0.51 + 0.115 * filing + 0.062 * pressure - 0.48 * pits + 0.093 * sheen + 0.5 * rub - 0.12 * stain) * (1.0 - 0.75 * seat);
+      #ifdef SURF_HERO
+        if (uLongsword && uHiltA.w > .5) {
+          // One warm gilding with the cast crosses and tails: deeper on the faces, pale where rubbed, red-brown in the cuts.
+          float rubbed = clamp(.2 + .62 * sheen + .24 * pressure, 0., 1.);
+          vec3 gold = mix(vec3(.56, .301, .092), vec3(.88, .61, .236), rubbed) * (.96 + .16 * filing - .2 * pits);
+          gold = mix(gold, vec3(.159, .054, .009), .72 * max(seat, .6 * stain));
+          diffuseColor.rgb = mix(gold, vec3(.2, .13, .075), .85 * hWorn);
+          hRough -= .1 * hFrost;
+        }
+      #endif
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.33, 0.34), rivet);
       hRough += 0.021 - 0.067 * pressure + 0.18 * pits + 0.13 * stain - 0.045 * sheen + 0.14 * cavity - 0.089 * filing - rub * 0.14;
       #ifdef SURF_HERO
         // The flat chisel removed the forged skin inside the shields.
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * (.36 + .10 * filing + .054 * pressure), vSurfZone.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, (uLongsword && uHiltA.w > .5 ? vec3(1.1, .61, .19) : diffuse) * (.36 + .10 * filing + .054 * pressure), vSurfZone.y);
         hRough = mix(hRough, .115 - .05 * filing, vSurfZone.y);
         hScale *= 1. - vSurfZone.y;
       #endif
@@ -1490,7 +1500,7 @@ function compile(recipe: Recipe) {
           if (uHiltA.w > .5) {
             // The plane on the cross is slightly crowned under the burnisher.
             slopes *= mix(.13, .50, vWire.w);
-            slopes.x -= (1. - vWire.w) * smoothstep(.91, .997, hAn.z) * vSurfPos.y * 35.;
+            slopes.x -= (1. - vWire.w) * smoothstep(.91, .997, hAn.z) * clamp(vEngraveUv.y, -.0085, .0085) * 35.;
           } else if (uEarly < -1.5) slopes *= .47;
           slopes.x += filing;
         }` : ''}

@@ -111,7 +111,7 @@ function ringStations(s: BladeSpec, base: number, nicks: number): number[] {
     const chips = nicks ? [...EDGE_NICK_POSITIONS, ...SPINE_NICK_POSITIONS] : [];
     return ts.filter((t, i) => i % 9 === 0 || t > .98 || Math.abs(t - s.taperEnd) < .037
       || Math.abs(t - s.fullerStart - .025) < .033 || Math.abs(t - s.fullerEnd + .025) < .033
-      || chips.some(c => Math.abs(t - c) < .009));
+      || chips.some(c => Math.abs(t - c) < .016));
   }
   if (s.acutePoint) {
     // Spend rings on the changing section, the nicks and the last bevel.

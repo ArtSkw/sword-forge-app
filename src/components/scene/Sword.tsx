@@ -146,7 +146,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
         horn={horn}
         wheelSeat={!!cap && wheelSeat}
         tailSeat={!!cap && capName === 'castillonTail'}
-        slimNeck={!!cap && (capName === 'longDisc' || capName === 'longSpiral' || capName === 'longFig' || capName === 'lobed5')}
+        slimNeck={!!cap && (capName === 'longDisc' || capName === 'longSpiral' || capName === 'lobed5')}
         roundSeat={!!cross && config.archetype === 'longsword'}
         slimBar={!!cross && !!armingCross && armingCross !== 'cross'}
         slender={silverWire(config) && !wheel}

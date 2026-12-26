@@ -5,12 +5,12 @@ import { armingBar, armingCap, fittedCap, longswordBar } from '../../lib/hilt';
 import { LOW_TIER } from '../../lib/tier';
 import type { ArchetypeKey, SwordConfig } from '../../store/configStore';
 
-const longBars = { longBar: 'longsword-bar', longArc: 'longsword-arc', longReverse: 'longsword-reverse', longBroad: 'longsword-broad' };
+const longBars = { longBar: 'longsword-bar', longArc: 'longsword-arc', longReverse: 'longsword-reverse' };
 const files = {
   ...longBars,
   longWheel: 'longsword-wheel', longDisc: 'longsword-disc', longOrnate: 'longsword-ornate',
   longNut: 'longsword-nut', longSpiral: 'longsword-spiral',
-  longFig: 'longsword-fig', longTrefoil: 'longsword-trefoil',
+  longTrefoil: 'longsword-trefoil',
   castillonBar: 'castillon-cross', castillonTail: 'castillon-tail', milaneseBar: 'milanese-cross', milaneseTail: 'milanese-tail',
   quillons: 'swiss-cross', writhen: 'swiss-writhen', waist: 'swiss-grip',
   normanBar: 'norman-cross', normanCap: 'norman-cap', imperialBar: 'imperial-cross', imperialCap: 'imperial-cap',
@@ -91,7 +91,7 @@ function assembly<T extends Fitting>(...parts: T[]) {
 
 const arming = assembly('cross', 'wheel', 'grip');
 const blanks = { bowBlank: assembly('bowBlank'), barBlank: assembly('barBlank') };
-const bars = { longBar: assembly('longBar'), longArc: assembly('longArc'), longReverse: assembly('longReverse'), longBroad: assembly('longBroad') };
+const bars = { longBar: assembly('longBar'), longArc: assembly('longArc'), longReverse: assembly('longReverse') };
 const castillon = assembly('castillonBar', 'castillonTail');
 const milanese = assembly('milaneseBar', 'milaneseTail');
 const norman = assembly('normanBar', 'normanCap');
@@ -100,7 +100,7 @@ const viking = assembly('bar', 'pyramid', 'binding');
 const lobes = assembly('lobed5');
 const caps = {
   longWheel: assembly('longWheel'), longDisc: assembly('longDisc'), longOrnate: assembly('longOrnate'),
-  longFig: assembly('longFig'), longTrefoil: assembly('longTrefoil'), longNut: assembly('longNut'),
+  longTrefoil: assembly('longTrefoil'), longNut: assembly('longNut'),
   pyramid: assembly('pyramid'), lobed5: lobes, longSpiral: assembly('longSpiral'),
 };
 const swiss = assembly('quillons', 'writhen', 'waist');
@@ -186,7 +186,7 @@ export function prepareEarlyHilts(gl: WebGLRenderer, guard: boolean) {
 }
 
 export function prepareLongParts(gl: WebGLRenderer, station?: 'guard' | 'pommel') {
-  warmSets(gl, station === 'guard' ? Object.values(bars) : station === 'pommel' ? Object.values(caps) : [castillon, milanese, bars.longBroad, caps.longFig]);
+  warmSets(gl, station === 'guard' ? Object.values(bars) : station === 'pommel' ? Object.values(caps) : [castillon, milanese]);
 }
 
 function warmSets(gl: WebGLRenderer, sets: { request(): Promise<void>; read(): Partial<Record<Fitting, BufferGeometry>> | undefined }[]) {

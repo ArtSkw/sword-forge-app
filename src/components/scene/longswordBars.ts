@@ -113,9 +113,9 @@ export function broadEngravedReach(d: GuardDef, end: GuardTerminal) {
 // the centre with a horizontal tangent, and changes hand across it.
 export function fitLongBar(bar: THREE.BufferGeometry, style: GuardStyle, d: GuardDef, end: GuardTerminal,
   leaf: false | Array<(y: number) => (x: number) => number>) {
-  const broad = style === 'flatBroad', pierced = broad && end === 'plain';
+  const broad = style === 'flatBroad';
   const round = style === 'roundCross', arc = style === 'curvedDown', reverse = style === 'recurved';
-  const n = LOW_TIER ? (pierced ? 24 : 20) : 32;
+  const n = LOW_TIER ? 20 : 32;
   const geo = fitRoundBar(bar, .2, leaf, Math.round(n / 6) / n);
   const pos = geo.getAttribute('position'), wire = geo.getAttribute('_wire');
   const chart = geo.getAttribute('engraveUv');
@@ -149,11 +149,9 @@ export function fitLongBar(bar: THREE.BufferGeometry, style: GuardStyle, d: Guar
     const seat = 1 - (broad ? smooth(a, 30, 57) : smooth(a, 12, 48));
     const offset = THREE.MathUtils.clamp(y / 7.95, -1, 1);
     const extra = centre * seat * (broad ? Math.sin(Math.PI * .5 * offset) : offset);
-    // Keep the seat and the pierced panels at their original size.
+    // Keep the seat at its original size.
     let s = a + (half - 100 + 23 * (1 - station)) * THREE.MathUtils.clamp((a - 30) / 47, 0, 1);
-    if (pierced) {
-      if (a > 77) s = half - station * (100 - a);
-    } else if (a > 12) {
+    if (a > 12) {
       const angle = Math.atan2(z / d0, y / h0);
       const c = Math.cos(angle), b = Math.sin(angle);
       let along, radial, face;
@@ -195,7 +193,7 @@ export function fitLongBar(bar: THREE.BufferGeometry, style: GuardStyle, d: Guar
     y += extra;
     // Stop bending at the neck. The last 23 mm are carried by a rigid
     // tangent frame, including the hook's own circular return.
-    const root = pierced ? s : Math.min(s, neckAt);
+    const root = Math.min(s, neckAt);
     let advance = s - root;
     if (end === 'hooked' && t) {
       const radius = 16.7 * station, angle = advance / radius;

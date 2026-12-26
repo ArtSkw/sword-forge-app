@@ -33,24 +33,14 @@ export function armingCap({ archetype, pommel, form }: Pick<SwordConfig, 'archet
 }
 
 const longCaps = {
-  wheel: 'longWheel', disc: 'longDisc', ornate: 'longOrnate', scentStopper: 'longFig',
+  wheel: 'longWheel', disc: 'longDisc', ornate: 'longOrnate',
   brazilNut: 'longNut', pyramid: 'pyramid', lobed3: 'longTrefoil', lobed5: 'lobed5', writhen: 'longSpiral',
 } as const;
 
 export function fittedCap(config: SwordConfig) {
   if (config.archetype !== 'longsword') return armingCap(config);
-  if (gothicHilt(config)) return;
   if (config.pommel.style === 'fishtail') return config.form === 'castillon' ? 'castillonTail' : 'milaneseTail';
-  return longCaps[config.pommel.style];
-}
-
-// Keep the original pierced bar, shielded fig and binding together.
-export function gothicHilt(c: SwordConfig) {
-  return c.archetype === 'longsword' && (c.form ?? 'italianGothic') === 'italianGothic'
-    && c.guard.style === 'flatBroad' && !c.guard.cm && !c.guard.mm && !c.guard.ecusson
-    && hiltSpec(c).terminal === 'plain' && c.pommel.style === 'scentStopper'
-    && c.finish.hardwareTone === 'steel' && (c.finish.gripMaterial === 'cord' || c.finish.gripMaterial === 'wire')
-    && (c.grip.shape ?? 'swell') === 'swell' && !c.grip.cm;
+  return config.pommel.style === 'scentStopper' ? undefined : longCaps[config.pommel.style];
 }
 
 export function longGrind(c: Pick<SwordConfig, 'archetype' | 'form' | 'blade'>) {
@@ -59,14 +49,15 @@ export function longGrind(c: Pick<SwordConfig, 'archetype' | 'form' | 'blade'>) 
 }
 
 export function longswordBar(config: SwordConfig) {
-  if (config.archetype !== 'longsword' || config.guard.mm || config.guard.rings || gothicHilt(config)) return;
+  if (config.archetype !== 'longsword' || config.guard.mm || config.guard.rings) return;
   const { terminal } = hiltSpec(config);
   switch (config.guard.style) {
     case 'roundCross': return terminal === 'knob' ? 'castillonBar' : terminal === 'finial' ? 'milaneseBar' : 'longBar';
     case 'longBar': return 'longBar';
     case 'curvedDown': return 'longArc';
     case 'recurved': return 'longReverse';
-    case 'flatBroad': return terminal === 'plain' ? 'longBroad' : 'longBar';
+    // The pierced bar and the shielded fig (scent stopper) are built, not loaded, and keep their collars.
+    case 'flatBroad': return terminal === 'plain' ? undefined : 'longBar';
   }
 }
 
@@ -76,7 +67,7 @@ export const silverWire = ({ archetype, finish }: SwordConfig) =>
 export const BAR_HALF = { normanBar: .0067, imperialBar: .00535, cross: GUARD_DEFS.longBar.secY };
 export const CAP_HALF = {
   normanCap: .0193, imperialCap: .02225, castillonTail: .048, milaneseTail: .036,
-  longWheel: .027, longDisc: .027, longOrnate: .027, longFig: .026, longTrefoil: .0275,
+  longWheel: .027, longDisc: .027, longOrnate: .027, longTrefoil: .0275,
   pyramid: .0245, lobed5: .0205, longSpiral: .026, longNut: .0193,
 };
 
