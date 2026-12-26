@@ -1170,6 +1170,10 @@ async function renderOne(index: number, id: KeepsakeId, opts: RenderOptions, bg:
   const { gl, scene } = handle;
   const group = handle.getSwordGroup();
   if (!group) throw new Error('Sword geometry is not ready.');
+  const shown = group.children[0]?.userData.config;
+  if ((opts.config.archetype === 'estoc' || shown?.archetype === 'estoc') && shown !== opts.config) {
+    throw new Error('The selected sword has changed.');
+  }
   const [nW, nH] = keepsakeSize(id);
   const [W, H] = clampSize(gl, nW, nH);
   const seed = configSeed(opts.config, id.charCodeAt(0));
@@ -1228,6 +1232,10 @@ async function renderOne(index: number, id: KeepsakeId, opts: RenderOptions, bg:
     drawGrain(ctx, W, H, seed);
   }
   if (opts.signal?.aborted) throw abortError();
+  if (opts.config.archetype === 'estoc' && (group.children[0]?.userData.config !== opts.config || useConfigStore.getState().config !== opts.config)) {
+    release(out);
+    throw new Error('The selected sword has changed.');
+  }
   pCtx.globalAlpha = 1;
   pCtx.imageSmoothingEnabled = true;
   pCtx.imageSmoothingQuality = 'high';

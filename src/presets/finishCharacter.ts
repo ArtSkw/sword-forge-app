@@ -93,8 +93,8 @@ const BLADE: Record<ArchetypeKey, TypeRows> = {
     tint: { satin: [0.93, 0.96, 1.00], polished: [0.96, 0.98, 1.00] }, tileA: 0.16, tileB: 0.36,
     rows: {
       // No forge-skin islands at the forte (author, 2026-11-18): on a new blade they read as soot, as on the greatsword.
-      satin: r(0.18, 0, 0.03, 0, 'forte', 0, 0, 0.20, 0.31, 0.10, 0.80, 0.12),
-      polished: r(0.05, 0, 0.05, 0, 'forte', 0, 0, 0.14, 0.07, 0.04, 0.25, 0.05),
+      satin: r(0.09, 0, 0.012, 0, 'forte', 0, 0.12, 0.17, 0.295, 0.06, 0.64, 0.06),
+      polished: r(0.047, 0, 0.008, 0, 'forte', 0, 0.08, 0.13, 0.19, 0.038, 0.36, 0.04),
     },
   },
 };

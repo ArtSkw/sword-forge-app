@@ -2,7 +2,7 @@ import type { ArchetypeKey, BladeWidth, FullerStyle, SwordConfig } from '../stor
 import { SWORD_TYPES } from '../presets/swordTypes';
 import { BLADE_PROFILES } from '../presets/catalogue';
 import { BLADE_LENGTHS } from '../components/scene/dimensions';
-import { sectionHalfThickness, type Section } from '../presets/bladeSections';
+import { sectionArea, sectionHalfThickness, type Section } from '../presets/bladeSections';
 import type { BladeProfile, RicassoCover } from '../presets/forge';
 
 // The full description of a blade, merged from the sword type, the chosen blade profile and the user's
@@ -38,14 +38,21 @@ function build(archetype: ArchetypeKey, profile: BladeProfile | undefined, blade
   const preset = SWORD_TYPES[archetype];
   // A profile's measured size wins over the length/width classes (which remain for older saved configs).
   const length = profile?.cm ? profile.cm / 100 : BLADE_LENGTHS[blade.length];
-  const halfWidth = profile?.widthCm ? profile.widthCm / 200 : BLADE_HALF_WIDTHS[blade.width];
-  const section = blade.section ?? profile?.section ?? preset.section;
+  const width = profile?.widthCm ? profile.widthCm / 200 : BLADE_HALF_WIDTHS[blade.width];
+  const original = profile?.section ?? preset.section;
+  const section = blade.section ?? original;
+  // Reforge the same stock into a narrower square spike. Equal diagonals
+  // preserve the area of the original forte without enlarging the tang.
+  const square = archetype === 'estoc' && section === 'square';
+  const halfWidth = square ? Math.sqrt(width * sectionHalfThickness(original, width)
+    * sectionArea(original, archetype) / sectionArea(section, archetype)) : width;
   const singleEdged = section === 'wedge';
   const cover = blade.ricasso === undefined ? profile?.ricasso?.cover : blade.ricasso === 'none' ? undefined : blade.ricasso;
   const ricassoT = cover ? Math.min(0.4, (profile?.ricasso?.cm ?? 24) / 100 / length) : 0;
   const [fs, fe] = profile?.fullerSpan ?? [preset.fullerStart ?? DEFAULT_FULLER[0], preset.fullerEnd ?? DEFAULT_FULLER[1]];
   return {
-    archetype, typeX: archetype === 'armingSword' && profile?.id === 'x', length, halfWidth, halfThick: sectionHalfThickness(section, halfWidth), section,
+    archetype, typeX: archetype === 'armingSword' && profile?.id === 'x', length, halfWidth, section,
+    halfThick: square ? halfWidth : sectionHalfThickness(section, halfWidth),
     fuller: blade.fuller,
     fullerStart: Math.max(fs, ricassoT ? ricassoT + 0.03 : 0), fullerEnd: fe,
     taperEnd: blade.shape?.bodyTaperEnd ?? profile?.shape?.bodyTaperEnd ?? preset.bodyTaperEnd,
@@ -70,6 +77,11 @@ export function bladeSpec(config: SwordConfig): BladeSpec {
   const profiles = BLADE_PROFILES[config.archetype] ?? [];
   const profile = profiles.find((p) => p.id === config.blade.profile) ?? profiles[0];
   const spec = build(config.archetype, profile, config.blade);
+  // Estimate the exposed blade of C 104 from its overall 112.5 cm and the short sheathed grip.
+  // The earlier, longer grip used the profile's usual blade.
+  if (config.archetype === 'estoc' && config.form === 'hungarian' && config.grip.cm === 8.3 && profile?.id === 'panzerstecher') {
+    return { ...spec, length: .9905 };
+  }
   // Cleveland 1921.1253 shares a profile choice with the longer-fullered blued hilt.
   if (config.archetype === 'bastardSword' && (config.form ?? 'swiss') === 'swiss' && profile?.id === 'fullered') {
     const halfWidth = 0.0235;

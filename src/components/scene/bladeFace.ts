@@ -6,6 +6,12 @@ import { halfWidths, type BladeSpec } from '../../lib/bladeSpec';
 
 export const TIP_THICK_T = 0.02;
 const FULLER_BLEND = 0.05;
+export function halfDepth(s: BladeSpec, t: number) {
+  if (s.archetype === 'estoc' && s.section === 'square') return halfWidths(s, t).edge;
+  const taper = 1 - t * (1 - TIP_THICK_T);
+  // A thrusting point keeps its arrises all the way to the end of the taper.
+  return s.halfThick * (s.archetype === 'estoc' ? .26 * (1 - t) + .74 * halfWidths(s, t).edge / s.halfWidth : taper);
+}
 export const BLUNT = 0.6;           // ricasso: the edges are flattened to this share of the thickness
 
 // A section with its own form at the hilt (the estoc's flat forte) keeps it this far up the blade (m), then eases
@@ -14,7 +20,7 @@ const HILT_FROM = 0.015, HILT_TO = 0.06;
 
 /** How much of the hilt's section the blade has at t (1 at the hilt, 0 past HILT_TO; 0 for sections without one). */
 export function hiltBlend(t: number, s: BladeSpec): number {
-  if (!sectionAtHilt(s.section)) return 0;
+  if (s.archetype === 'estoc' || !sectionAtHilt(s.section)) return 0;
   const u = Math.max(0, Math.min(1, (t * s.length - HILT_FROM) / (HILT_TO - HILT_FROM)));
   return 1 - u * u * (3 - 2 * u);
 }
@@ -78,7 +84,7 @@ export function fullerBlend(t: number, s: BladeSpec): number {
  */
 export function bladeFaceAt(s: BladeSpec, t: number, side: 1 | -1 = 1, whole = false): (x: number) => number {
   const plain = withHilt(bladeSection(s, false), sectionAtHilt(s.section), hiltBlend(t, s)), fullered = bladeSection(s, true);
-  const { spine, edge, ricasso, shift } = halfWidths(s, t), ft = fullerBlend(t, s), thick = s.halfThick * (1 - t * (1 - TIP_THICK_T));
+  const { spine, edge, ricasso, shift } = halfWidths(s, t), ft = fullerBlend(t, s), thick = halfDepth(s, t);
   const pts = plain.map(([px, pz], j) => {
     const nx = px + (fullered[j][0] - px) * ft;
     let nz = pz + (fullered[j][1] - pz) * ft;

@@ -1,3 +1,5 @@
+import { estocGrip } from './estocGrip';
+import { estocGrips } from '../../lib/estoc';
 import * as THREE from 'three';
 import { useEffect, useMemo } from 'react';
 import type { ArchetypeKey, GripMaterial, GripShape } from '../../store/configStore';
@@ -91,7 +93,8 @@ function gripGeometry(len: number, rBot: number, rTop: number, material: GripMat
       // The strands immediately under the binding sit in its shadow.
       binding = 0.61 * (1 - smooth(0.1, 0.7, Math.abs(turns - 2.3))) + 0.31 * band;
     }
-    // A writhen pommel receives the end of the core inside its narrow neck.
+    // The core runs into the narrow neck of the fitted pommel.
+    if (narrowSeat && archetype === 'estoc') base *= .693 + .307 * smooth(0, .034, t * len);
     if (narrowSeat && archetype === 'bastardSword') base *= .74 + .26 * smooth(0, .036, t * len);
     if (!silver && narrowSeat && archetype === 'armingSword') base *= .79 + .21 * smooth(0, .028, t * len);
     // The short upper bar of a five-lobe has a shallower bearing face.
@@ -143,6 +146,7 @@ function gripGeometry(len: number, rBot: number, rTop: number, material: GripMat
 type GripProps = {
   narrowSeat: boolean;
   hide?: THREE.BufferGeometry;
+  estocWrap?: keyof typeof estocGrips;
   archetype: ArchetypeKey;
   length: number;          // m
   shape: GripShape;
@@ -153,23 +157,26 @@ type GripProps = {
   position: [number, number, number];
 };
 
-export function Grip({ hide, narrowSeat, archetype, length, shape, material, color, roughness, metal, position }: GripProps) {
+export function Grip({ hide, estocWrap, narrowSeat, archetype, length, shape, material, color, roughness, metal, position }: GripProps) {
   const len = length;
   const recipe = getGripDetailRecipe(archetype);
   const rTop = recipe.coreRadiusTop ?? GRIP_RADIUS_TOP, rBot = recipe.coreRadiusBottom ?? GRIP_RADIUS_BOT;
-  const hero = archetype === 'longsword' && material === 'cord';
+  const core = estocWrap === 'core' && hide;
+  const hero = (archetype === 'longsword' || !!core) && material === 'cord';
   const { silver } = metal;
-  const geo = useMemo(() => hide ?? gripGeometry(len, rBot, rTop, material, shape, archetype, narrowSeat, silver), [hide, len, rBot, rTop, material, shape, archetype, narrowSeat, silver]);
-  useEffect(() => () => { if (!hide) geo.dispose(); }, [geo, hide]);
+  const geo = useMemo(() => core ? estocGrip(core, len, material, shape)
+    : hide ?? gripGeometry(len, rBot, rTop, material, shape, archetype, narrowSeat, silver),
+    [core, hide, len, rBot, rTop, material, shape, archetype, narrowSeat, silver]);
+  useEffect(() => () => { if (geo !== hide) geo.dispose(); }, [geo, hide]);
   // Each wrap reads its helix from the grip's uv (u around, v along in metres): strip, cord or wire.
-  const fitting = hide && (archetype === 'vikingSword' ? 'binding' : archetype === 'bastardSword' ? 'waist' : 'grip');
-  const leather = surface('leather', undefined, undefined, { hero, fitting, wrap: hide ? undefined : material === 'cord' ? 'cord' : 'strip' });
-  const wire = surface(metal.tone, undefined, undefined, { wrap: 'wire' }), wood = surface('wood');
+  const fitting = core && material !== 'leather' ? undefined : hide && (estocWrap ?? (archetype === 'vikingSword' ? 'binding' : archetype === 'bastardSword' ? 'waist' : 'grip'));
+  const leather = surface('leather', undefined, undefined, { hero, fitting, wrap: fitting ? undefined : material === 'cord' ? 'cord' : 'strip' });
+  const wire = surface(metal.tone, undefined, undefined, fitting === 'sleeve' ? { fitting } : { wrap: 'wire' }), wood = surface('wood');
   return (
     <group position={position}>
-      <mesh geometry={geo} scale={hide ? [1, len / (fitting === 'binding' ? 0.095 : fitting === 'waist' ? 0.21 : 0.105), 1] : [recipe.sectionX ?? 1, 1, 1]}>
-        {material === 'wire' && <meshStandardMaterial key={wire.key} {...wire.props} color={silver ? '#bbb9b6' : metal.color} metalness={1} roughness={silver ? .39 : metal.roughness} />}
-        {material === 'wood' && <meshStandardMaterial key={wood.key} {...wood.props} map={woodTexture()} color={color} metalness={0} roughness={Math.max(0.38, roughness - 0.3)} />}
+      <mesh geometry={geo} scale={hide && !core ? [1, len / (estocWrap ? estocGrips[estocWrap] : fitting === 'binding' ? 0.095 : fitting === 'waist' ? 0.21 : 0.105), 1] : [recipe.sectionX ?? 1, 1, 1]}>
+        {material === 'wire' && <meshStandardMaterial key={wire.key + (fitting ?? '')} {...wire.props} color={silver ? '#bbb9b6' : metal.color} metalness={1} roughness={silver ? .39 : metal.roughness} />}
+        {material === 'wood' && <meshStandardMaterial key={wood.key} {...wood.props} map={woodTexture()} color={core ? new THREE.Color(color).multiplyScalar(.42) : color} metalness={0} roughness={Math.max(0.38, roughness - 0.3)} />}
         {(material === 'leather' || material === 'cord') && <meshStandardMaterial key={leather.key + (fitting ?? '')} {...leather.props} color={color} metalness={0} roughness={roughness} />}
       </mesh>
     </group>

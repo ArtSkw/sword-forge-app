@@ -1,5 +1,5 @@
 import { bladeScratches } from './bladeScratches';
-import { tooling, type Fitting } from './fittings';
+import { isEstocFitting, tooling, type Fitting } from './fittings';
 import * as THREE from 'three';
 import { silverWire } from '../../lib/hilt';
 import { LOW_TIER } from '../../lib/tier';
@@ -156,6 +156,7 @@ const FIN_BLADE = {
   uFinLen: { value: 1 },                   // blade length (m): "under the guard" is measured from its base
 };
 // The fittings' and grip's finish of the sword on screen (rows in finishCharacter: tone × type, material × type).
+const ESTOC = { value: false };
 const FIN_HILT = {
   uSilver: { value: false },
   uHiltA: { value: new THREE.Vector4() },     // tile (m), amp, roughAmp, gilt
@@ -186,15 +187,16 @@ function setInlay(config: SwordConfig) {
 }
 
 export function setSurfaceFinish(config: SwordConfig, bladeLength: number) {
-  if (['longsword', 'bastardSword', 'armingSword', 'vikingSword'].includes(config.archetype)) requestToolMarks();
+  if (['longsword', 'bastardSword', 'armingSword', 'vikingSword', 'estoc'].includes(config.archetype)) requestToolMarks();
   setInlay(config);
   const h = hiltFinish(config.archetype, config.finish.hardwareTone), g = gripFinish(config.archetype, config.finish.gripMaterial);
+  ESTOC.value = config.archetype === 'estoc';
   FIN_HILT.uSilver.value = silverWire(config);
   FIN_HILT.uHiltA.value.set(h.tile, h.amp, h.roughAmp, h.gilt);
   FIN_HILT.uHiltMix.value.set(h.filed, h.forgeBlack, h.cast, h.scale);
   FIN_HILT.uGripA.value.set(g.tile, g.mottle, g.turnVar, g.overlap);
   const swiss = config.archetype === 'bastardSword';
-  const undyed = (swiss || config.archetype === 'vikingSword') && config.finish.gripMaterial === 'leather'
+  const undyed = (swiss || config.archetype === 'vikingSword' || config.archetype === 'estoc') && config.finish.gripMaterial === 'leather'
     && isNaturalGrip(config.archetype, config.finish.gripColor);
   FIN_HILT.uHiltB.value.set(h.hammer, h.edge, undyed ? 1 : 0, swiss ? 1 : 0);
   const steel = config.finish.steelFinish, f = bladeFinish(config.archetype, steel);
@@ -261,6 +263,7 @@ uniform float uHeroReady;
 #ifdef SURF_BAKED
 uniform sampler2D uRelief;
 uniform float uEarly;
+uniform float uEstoc;
 varying vec4 vBarTangent;
 varying vec4 vWire;
 #endif
@@ -268,6 +271,7 @@ uniform sampler2D uSurfMap;
 uniform sampler2D uSurfTarnish;
 uniform float uSurfReady;
 uniform float uSurfAge;
+uniform bool uEstocType;
 
 varying vec2 vEngraveUv;
 varying vec2 vSurfUv;
@@ -453,6 +457,13 @@ const FINISH_BLADE = /* glsl */ `
       #endif
     #elif defined(SURF_HERO)
       float ridge = (1.0 - smoothstep(0.0, max(0.014, 1.2 * fwidth(vSurfZone.x)), abs(vSurfZone.x))) * (1.0 - vSurfRecess);
+      if (uFinE.y < .5) {
+        // The hollow back has two arrises but no ridge of its own.
+        float span = max(.001, fwidth(vSurfZone.x));
+        ridge *= smoothstep(.1, .5, abs(vSurfZone.z)) * min(1., .048 / span);
+        float land = smoothstep(.83, .96, abs(vSurfZone.x));
+        diffuseColor.rgb *= .82 + .43 * ridge + .56 * land - .14 * fFacet;
+      }
       diffuseColor.rgb *= 1.0 + 0.16 * ridge - 0.16 * vSurfRecess;
       // The polished bevel catches a narrower, brighter band than the rest of the grind.
       diffuseColor.rgb *= 1.0 + 0.32 * vSurfEdge * (1.0 - aPatina);
@@ -623,7 +634,29 @@ const FINISH_HILT = /* glsl */ `
           diffuseColor.rgb *= (.68 + .27 * burnish + .18 * filing + .61 * corner)
                             * (1. - shadow * vec3(.53, .59, .66));
           hRough += .066 - .098 * burnish - .064 * corner + .071 * shadow + .16 * vWire.z;
-          if (uEarly > .5) {
+          if (uEstoc > .5) {
+            // Oxide at the seat, stone polish broken by the last few hammer blows.
+            float high = smoothstep(.56, .86, relief.b + .13 * pressure + .024 * hBlack);
+            float polish = clamp(.21 + .51 * high + .21 * hEdge + .028 * hBlack + .13 * pressure, 0., 1.);
+            vec2 filePlane = vec2(vSurfPos.x, mix(vSurfPos.y, vSurfPos.z, hAn.y));
+            filing = (texture2D(uHeroMap, filePlane / vec2(.084, .019)).r - .5) * uHeroReady;
+            if (hBlackK > .5) {
+              diffuseColor.rgb = mix(vec3(.058, .053, .049), vec3(.231, .224, .217), polish);
+              hRough = -.15 - .111 * polish - .13 * filing + .06 * pits;
+            }
+            if (uHiltA.w > .5) {
+              // Fire-gilt silver wears through on the high ribbons first.
+              float thin = .61 * high + .12 * hCast + .62 * pressure + .13 * hBlack;
+              hWorn = smoothstep(.71, 1.17, thin + .21 * aWear + .43 * aPatina) * (1. - cavity);
+              vec3 ground = mix(vec3(.152,.061,.019), vec3(.583,.32,.101), smoothstep(.13,.652,relief.b));
+              diffuseColor.rgb = mix(ground, vec3(.396,.341,.265), hWorn);
+              hRough = .193 - .066 * polish + .09 * cavity - .078 * filing;
+            }
+            diffuseColor.rgb *= (1. - .68 * seat) * (.94 + .082 * pressure - .31 * pits);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.104,.095,.086), vWire.z);
+            hRough += .094 * seat + .14 * vWire.z;
+          }
+          else if (uEarly > .5) {
             // Oxide holds at the grip and in the incisions. The ends of the bar
             // and the crown are rubbed back first, then the arrises.
             float high = uEarly > 1.5 ? smoothstep(.007, .019, -vSurfPos.y) : smoothstep(.057, .093, abs(vSurfPos.x));
@@ -698,7 +731,7 @@ const FINISH_GRIP = /* glsl */ `
       #else
         // Twisted wire: bright crowns, dark valleys between turns, and the twist's diagonal ridges on each turn.
         vec2 strandSlope = vec2(0.);
-        if (uSilver) {
+        if (uSilver || uEstocType) {
           // Continuous helices on an oval core. Resolve the lay and the pitch
           // independently, blending to satin silver before either can alias.
           float u = vSurfUv.x, mm = vSurfUv.y * 1000.;
@@ -713,11 +746,12 @@ const FINISH_GRIP = /* glsl */ `
           float lay = .5 - .5 * cos(ply);
           float glint = mix(.53, smoothstep(.01,.65,crest), fine) * mix(.79, .29 + .83 * smoothstep(.04,.77,lay), resolve);
           glint = mix(glint, .60 + .13 * hFiled, binding);
-          diffuseColor.rgb = vec3(.514, .502, .482) * (.143 + glint) * (1. + .115 * hBlack + .16 * hFiled);
+          diffuseColor.rgb = (uSilver ? vec3(.514, .502, .482) : diffuseColor.rgb * 1.16) * (.143 + glint) * (1. + .115 * hBlack + .16 * hFiled);
           // Uneven winding tension survives as groups of a few turns at a distance.
           float tension = .10 * sin(1.37 * mm + .51 * sin(mm * .62)) + .07 * sin(.94 * mm + 6.2832 * u);
           diffuseColor.rgb *= 1. + tension * (1. - binding) * (1. - smoothstep(.81, 1.62, footprint));
           hRough = .062 - .116 * glint + .025 * hBlack;
+          if (uEstocType) hRough += .086 + .071 * (1. - fine);
           strandSlope = (1. - binding) * vec2(.29 * sin(ply) * resolve, .43 * sin(angle) * fine + .24 * sin(ply) * resolve);
         } else {
           float gValley = 1.0 - sqrt(max(0.0, 1.0 - (2.0 * gF - 1.0) * (2.0 * gF - 1.0)));
@@ -996,6 +1030,7 @@ function compile(recipe: Recipe) {
       // (On a small motif the same wander would eat the drawing: it scales with the motif, full from 10 mm tall.)
       float eSmall = uEngOn.x < 1.5 ? clamp(min(uEngA.w, uEngB.w) / 0.010, 0.4, 1.0) : 1.0;
       vec2 eWob = (vec2(eN1, eN2) - 0.5) * 0.00016 * eSmall;
+      if (uEstocType) eWob *= .32;
       vec2 eUv; float eIn;
       if (uEngOn.x < 1.5) {
         // The guard: x along the arm from the centre (m, signed), y across it from its centre line (m). The arm on the
@@ -1015,14 +1050,17 @@ function compile(recipe: Recipe) {
       eRel = step(1.5, uEngOn.z);
       // Sharp, and blurred over a few texels: the burr beside a cut, or the narrow ground sunk round a relief.
       vec4 eTex = texture2D(uEngMap, eUv), eBlur = texture2D(uEngMap, eUv, 2.5);
+      if (uEstocType) eTex = mix(eTex, eBlur, .24);
       // The line's weight wanders ±0.2 along a stroke (the graver pressed harder or lighter), its edges ragged.
       float eInk = 1.0 - eTex.r, eTh = 0.5 + 0.4 * (eN3 - 0.5) + 0.16 * (eN4 - 0.5) * eSmall, eW = max(fwidth(eInk), 0.04);
+      if (uEstocType) eTh = mix(.5, eTh, .42);
       sCut = smoothstep(eTh - eW, eTh + eW, eInk) * eIn;
       // Just outside the cut (the blurred ink reaches past the sharp): the burr, or a relief's cut-away ground.
       eHalo = clamp(min(1.0, (1.0 - eBlur.r) * 1.8) - eInk, 0.0, 1.0) * eIn;
       float eDepth = 0.7 + 0.3 * eN1;
       if (uEngOn.x > 1.5) {
         sField = uEngA.y * clamp((eTex.g - 0.25) * 2.0, 0.0, 1.0) * eIn;
+        if (uEstocType) sField = uEngA.y * smoothstep(.05, .95, eTex.g) * eIn;
         eWall = clamp(eTex.g - eBlur.g, 0.0, 1.0) * uEngA.y * eIn;   // the enamel's edge against its cell wall
         if (uEngA.y > 0.5) sCut = 0.0;   // enamelled: the device stays metal
       }
@@ -1058,6 +1096,12 @@ function compile(recipe: Recipe) {
         eH = -eDepth * sCut + 0.3 * eHalo;
       }
       eH -= 0.5 * sField;
+      // The ground is broader than the lip of the cut. Derive its slope
+      // from the wider footprint so a glancing light follows one edge.
+      if (uEstocType) {
+        float bed = uEngOn.x > 1.5 && uEngA.y > .5 ? -.36 * eBlur.g : -.64 * (1. - eBlur.r);
+        eH = mix(eH * .25, bed * eIn, .84);
+      }
     }` : '';
   const engraveEnamel = eg ? `
     if (uEngOn.x > 1.5 && uEngA.y > 0.5) {
@@ -1112,14 +1156,21 @@ function compile(recipe: Recipe) {
       float hand = (0.39 * palm + 0.61 * crown + 0.48 * palm * crown) * (1.0 - aPatina);
       float lift = 1.0 - smoothstep(0.02, 0.16, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
       diffuseColor.rgb *= (1.0 + 1.21 * lift) * (1.0 - 0.22 * palm + 0.29 * crown - 0.48 * cavity);
-      if (uHiltB.w > .5) {
+      if (uHiltB.w > .5 || uEstoc > .5) {
         float grain = relief.b - .5;
         float turns = smoothstep(.72, .99, abs(vSurfNormal.x));
         float abrasion = surfNoise(vSurfPos * vec3(163., 87., 182.));
         float rub = smoothstep(.74, 1., abrasion + grain * .75 + .13 * turns) * (1. - cavity);
         hand = (vWire.x + grain * 1.4 - .34 * vWire.z + .21 * abrasion) * (1. - aPatina);
         diffuseColor.rgb *= mix(1., .27, uHiltB.z) * (.93 + 1.23 * grain);
-        diffuseColor.rgb += vec3(.044, .014, .004) * (rub + .124 * turns) * (.32 + .68 * uHiltB.z);
+        if (uEstoc < .5) {
+          diffuseColor.rgb += vec3(.044, .014, .004) * (rub + .124 * turns) * (.32 + .68 * uHiltB.z);
+        } else {
+          hand += (.16 + .28 * palm) * (1. - aPatina);
+          diffuseColor.rgb *= 1. + .51 * uHiltB.z;
+          float buff = smoothstep(.22, 1.29, abrasion + .31 * turns + .61 * grain);
+          diffuseColor.rgb += vec3(.023,.018,.014) * (.59 + buff + .67 * crown) * uHiltB.z * (1. - cavity);
+        }
       } else {
         // The ridges flatten under the fingers and the exposed skin takes a gloss.
         hand += 1.64 * vWire.z * (1. - aPatina);
@@ -1212,7 +1263,7 @@ function compile(recipe: Recipe) {
     // A honed land, a little rougher at the ends of the stone's pass.
     float hone = 0.379 + 0.048 * fCloud - 0.041 * fGrind + 0.075 * vSurfZone.y;
     roughnessFactor = mix(roughnessFactor, max(roughnessFactor, hone), vSurfEdge);` : ''}
-    ${k === 'wood' ? '// Oiled wood: glossier where the grain is pale, drier in the dark late wood.\n    roughnessFactor = 0.44 + 0.17 * (1.0 - clamp(wLum * 3.0, 0.0, 1.0));' : ''}
+    ${k === 'wood' ? '// Oiled wood: glossier where the grain is pale, drier in the dark late wood.\n    roughnessFactor = (uEstocType ? .33 : .44) + 0.17 * (1.0 - clamp(wLum * 3.0, 0.0, 1.0));' : ''}
     // The groove: niello satin, the bare floor and the cut steel rougher; a relief's ground matte. Enamel is glass.
     ${eg ? 'roughnessFactor = mix(mix(roughnessFactor, mix(mix(0.6, eGloss, eKeep), 0.6, uEngOn.y), sCut * (1.0 - eRel)) + 0.3 * eHalo * eRel - 0.08 * sCut * eRel, 0.05 + 0.3 * aPatina + 0.5 * aRust, sField);' : ''}
     ${organic ? 'roughnessFactor = mix(roughnessFactor - 0.06 * aWear * (1.0 - aPatina), 0.72, aRust);' : 'roughnessFactor = mix(roughnessFactor + 0.18 * aPatina, 0.9, max(sRust, 0.5 * aRust));'}
@@ -1231,6 +1282,7 @@ function compile(recipe: Recipe) {
       vec2 slopes = (relief.rg * 2.0 - 1.0) / 3.25;
       #ifdef SURF_FITTED
         slopes *= ${organic ? '0.84' : '0.95'};
+        if (uEstoc > .5) slopes *= .32 + .68 * smoothstep(.04, .43, abs(dot(normal, normalize(vViewPosition))));
       #endif
       #ifdef SURF_NORSE
         slopes *= .32 + .55 * smoothstep(.06, .42, abs(dot(normal, normalize(vViewPosition))));
@@ -1268,7 +1320,7 @@ function compile(recipe: Recipe) {
     ${inlay && !norse ? `
     normal = surfBump(normal, chart.x * 0.001, -barSlope);` : ''}
     #ifdef SURF_WIRE
-      if (uSilver) {
+      if (uSilver || uEstocType) {
         vec3 axis = normalize(vSurfAxis);
         vec3 acrossWire = normalize(cross(normal, axis));
         normal = normalize(normal + acrossWire * strandSlope.x - axis * strandSlope.y);
@@ -1281,6 +1333,7 @@ function compile(recipe: Recipe) {
     shader.uniforms.uSurfTarnish = { value: TARNISH };
     shader.uniforms.uSurfReady = READY;
     shader.uniforms.uSurfAge = AGE;
+    shader.uniforms.uEstocType = ESTOC;
     if (lens) shader.uniforms.uBladeScratches = { value: bladeScratches(recipe.viking) };
     if ((recipe.hero || recipe.fitting || lens) && metalPart) Object.assign(shader.uniforms, { uHeroMap: HERO_MAP, uHeroReady: HERO_READY });
     if (hiltMetal || k === 'leather') Object.assign(shader.uniforms, FIN_HILT, { uHiltMap: { value: HILT_MAP }, uHiltReady: HILT_READY });
@@ -1307,7 +1360,7 @@ function compile(recipe: Recipe) {
       #endif
       #if defined(SURF_FITTED) && !defined(SURF_HIDE)
         ${organic ? `
-        if (uHiltB.w > .5) {
+        if (uHiltB.w > .5 || uEstoc > .5) {
           // Oiled hide takes a warm polish. Its fibres screen the window
           // reflection most strongly when looking along the grip.
           float facing = clamp(dot(nonPerturbedNormal, normalize(vViewPosition)), 0., 1.);
@@ -1318,6 +1371,11 @@ function compile(recipe: Recipe) {
         }` : ''}
       #endif
       #ifdef SURF_BAKED
+        if (uEstoc > .5) {
+          float glancing = smoothstep(.025, .48, abs(dot(nonPerturbedNormal, normalize(vViewPosition))));
+          reflectedLight.indirectSpecular *= .31 + .69 * glancing;
+          reflectedLight.directSpecular *= .47 + .53 * glancing;
+        }
         reflectedLight.indirectSpecular *= 1.0 - 0.59 * cavity;
         reflectedLight.indirectDiffuse *= 1.0 - 0.59 * cavity;
         reflectedLight.directSpecular *= 1.0 - 0.36 * cavity;
@@ -1350,6 +1408,10 @@ function compile(recipe: Recipe) {
           #else
             float excess = max(0.0, peak - mix(1.16, .64, vSurfRecess));
             float knee = .60 + .86 * vSurfRecess;
+            if (uFinE.y < .5) {
+              excess = max(0., peak - .68);
+              knee = 1.54;
+            }
           #endif
           float rolloff = (peak - excess + excess / (1.0 + knee * excess)) / max(peak, 0.00001);
           // At grazing angles the near shoulder screens reflections in the hollow.
@@ -1411,6 +1473,7 @@ export function surface(kind: Recipe['kind'], engrave?: EngraveUniforms, inlay?:
     if (opts.fitting) {
       shader.uniforms.uRelief = tooling[opts.fitting];
       const part = opts.fitting;
+      shader.uniforms.uEstoc = { value: +isEstocFitting(part) };
       shader.uniforms.uEarly = { value: part === 'imperialCap' || part === 'normanCap' ? 2 : part === 'imperialBar' || part === 'normanBar' ? 1 : 0 };
     }
   } : base;

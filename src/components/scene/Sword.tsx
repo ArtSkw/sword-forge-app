@@ -1,4 +1,4 @@
-import { useEarlyHilts, useFittings, useLobes } from './fittings';
+import { useEstoc, useEarlyHilts, useFittings, useLobes } from './fittings';
 import { useLayoutEffect } from 'react';
 import { useConfigStore } from '../../store/configStore';
 import { getSwordLayout } from './swordLayout';
@@ -25,7 +25,8 @@ import { Beat } from './Beat';
 export type SwordPart = 'blade' | 'guard' | 'grip' | 'pommel';
 export function Sword({ only }: { only?: SwordPart } = {}) {
   const show = (p: SwordPart) => !only || only === p;
-  const config = useConfigStore((s) => s.config);
+  const estoc = useEstoc(useConfigStore((s) => s.config), useConfigStore((s) => s.config.archetype === 'estoc' && s.claiming));
+  const { config } = estoc;
   const spec = bladeSpec(config);
   const hilt = hiltSpec(config);
   const messer = config.archetype === 'falchion' && config.grip.hilt === 'messer';
@@ -45,15 +46,16 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
     && !hilt.rings && !hilt.ecusson ? swiss?.quillons : undefined;
   const early = useEarlyHilts(config);
   const bar = config.guard.style === 'longBar' && wearsModelledLongBar(config);
-  const capName = armingCap(config);
-  const cross = config.guard.style === 'vikingBar' && hilt.terminal === 'plain' ? viking?.bar
-    : bar === 'cross' ? arming?.cross : bar ? early[bar] : round;
+  const earlyCap = armingCap(config);
+  const capName = estoc.cap ?? estoc.counter ?? earlyCap;
+  const cross = estoc.cross ?? (config.guard.style === 'vikingBar' && hilt.terminal === 'plain' ? viking?.bar
+    : bar === 'cross' ? arming?.cross : bar ? early[bar] : round);
   const style = config.pommel.style;
-  const cap = capName ? early[capName] : style === 'writhen' ? swiss?.writhen : style === 'pyramid' ? viking?.pyramid : style === 'lobed5' && viking ? lobed5 : undefined;
+  const cap = estoc.pommel ?? (earlyCap ? early[earlyCap] : style === 'writhen' ? swiss?.writhen : style === 'pyramid' ? viking?.pyramid : style === 'lobed5' && viking ? lobed5 : undefined);
   const wheel = style === 'wheel' ? arming?.wheel : undefined;
   const shape = config.grip.shape ?? DEFAULT_GRIP_SHAPE[config.archetype];
-  const hide = config.finish.gripMaterial !== 'leather' ? undefined
-    : shape === 'waisted' ? swiss?.waist : shape === 'straight' ? viking?.binding : shape === 'swell' ? arming?.grip : undefined;
+  const hide = estoc.grip ?? (config.finish.gripMaterial !== 'leather' ? undefined
+    : shape === 'waisted' ? swiss?.waist : shape === 'straight' ? viking?.binding : shape === 'swell' ? arming?.grip : undefined);
   // The grip's ends sit inside the ferrules, clear of their chamfered outer faces (no edge lies flush with one).
   // A grip with no collar at the top runs on into the cross, halfway to its centre line, so it seats with no seam.
   const gripInset = only ? 0 : ferruleHalfHeight(config.archetype) * 0.5;
@@ -63,7 +65,8 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const gripTop = cross ? gripTopY + (only ? 0 : 0.00055) : bareTop ? (gripTopY + guardY) / 2 : gripTopY - gripInset;
   // The uncollared wheel curves away under the wider wooden and wire grips.
   const sink = hide ? 0.001 : 0.0058;
-  const capInset = style === 'writhen' ? 0.00025 : 0.0016;
+  const rim = estoc.counter && (style === 'wheel' || style === 'disc' || style === 'ornate');
+  const capInset = rim ? .0028 : style === 'writhen' ? 0.00025 : 0.0016;
   const gripBottom = cap && !only ? gripBottomY - capInset : wheel && !only ? gripBottomY - sink : gripBottomY + gripInset;
 
   const { age, steelFinish } = config.finish;
@@ -76,7 +79,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const gripMetal = { silver: silverWire(config), color: materials.hardware.color, roughness: materials.hardware.roughness, tone: (config.finish.hardwareTone === 'brass' || config.finish.hardwareTone === 'bronze' ? 'copper' : 'iron') as 'iron' | 'copper' };
 
   return (
-    <group>
+    <group userData={{ config }}>
       {/* A single-edged blade turns its edge to face the same way as the curved guards and the swell. */}
       {show('blade') && <group position={[0, bladeY, 0]} rotation={[0, spec.singleEdged ? Math.PI : 0, 0]}>
         <Beat scope={config.archetype} k={`${config.blade.profile}|${spec.section}|${spec.ricasso?.cover ?? ''}|${spec.flame}`}>
@@ -86,6 +89,9 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
       {show('guard') && <Beat scope={config.archetype} k={`${config.guard.style}|${hilt.terminal}|${hilt.rings}|${hilt.ecusson}`}>
       <Crossguard
         cross={cross}
+        estocBar={estoc.bar}
+        leaf={estoc.leaf}
+        ring={estoc.ring}
         bar={bar || undefined}
         cm={config.guard.cm}
         mm={config.guard.mm}
@@ -136,6 +142,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
       <Beat scope={config.archetype} k={`${config.finish.gripMaterial}|${config.grip.shape ?? ''}`} soft={config.finish.gripMaterial !== 'wire'}>
       <Grip
         hide={hide}
+        estocWrap={estoc.wrap}
         narrowSeat={!!cap && (!!capName || style === 'lobed5' || style === 'writhen')}
         archetype={config.archetype}
         length={gripTop - gripBottom}

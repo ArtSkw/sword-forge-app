@@ -1,3 +1,4 @@
+import type { estocCaps, EstocCounter } from '../../lib/estoc';
 import type { BufferGeometry } from 'three';
 import { figPommel } from './heroPommel';
 import type { ArchetypeKey, HardwareTone, PommelStyle } from '../../store/configStore';
@@ -12,7 +13,7 @@ export { POMMEL_HALF_HEIGHTS };
 
 type PommelProps = {
   fitted?: BufferGeometry;
-  cap?: 'normanCap' | 'imperialCap';
+  cap?: 'normanCap' | 'imperialCap' | keyof typeof estocCaps | EstocCounter;
   archetype: ArchetypeKey;
   tone: HardwareTone;
   engraved?: boolean;
