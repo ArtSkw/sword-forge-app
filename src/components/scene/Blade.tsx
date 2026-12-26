@@ -192,6 +192,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   let M = 0;
   for (let j = 0; j < N; j++) { slotA[j] = M; slotB[j] = crease[j] ? M + 1 : M; M += crease[j] ? 2 : 1; }
 
+  const planes = s.acutePoint && (s.section === 'hexagonal' || s.sweptPoint && s.section === 'diamond');
   const positions: number[] = [], normals: number[] = [], uvs: number[] = [], index: number[] = [], edgeAttr: number[] = [], recessAttr: number[] = [], zoneAttr: number[] = [];
   const around = new THREE.Vector3(), along = new THREE.Vector3(), n = new THREE.Vector3(), out = new THREE.Vector3();
   // The perimeter winds consistently, so the cross product already points outward; only a degenerate
@@ -216,14 +217,17 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
       // side of the ridge a face lies on (+1 = the faces that sit in shade in the default view, 0 = no ridge).
       // `x`: where across the section the face this normal belongs to lies (a crease's two faces lie either side of it).
       const push = (nrm: THREE.Vector3, x: number) => {
-        if (s.acutePoint && s.section === 'hexagonal' && Math.abs(x) < .253) {
-          const t = stations[i];
-          // A shallow crown on the central flat and two fine shoulders.
-          const tilt = .29 * x + .036 * Math.sin(8.7 * t + .7) + .012 * Math.sin(21 * t);
-          nrm.setX(nrm.x + tilt * (1 - fullerAt[i])).normalize();
+        const table = planes && s.section === 'hexagonal' && Math.abs(x) < .253;
+        if (planes && Math.abs(x) < LONG_BEVEL) {
+          // A shallow crown on the central flat. The two broad planes
+          // take a slightly different cant with each pass of the stone.
+          const t = stations[i], side = Math.sign(x);
+          const lean = table ? .42 * x : .098 * (x - .54 * side);
+          const drift = .061 * Math.sin(7.5 * t + (table ? .3 : side)) + .014 * Math.sin(17 * t);
+          nrm.setX(nrm.x + (lean + drift) * (1 - fullerAt[i])).normalize();
         }
         if (convex) nrm.setX(nrm.x + crownLean(x, hollowTo)).normalize();
-        const side = ridged && Math.abs(nrm.x) > 0.02 ? Math.sign(nrm.x) * Math.sign(nrm.z) * (1 - fullerAt[i]) : 0;
+        const side = ridged && !table && Math.abs(nrm.x) > 0.02 ? Math.sign(nrm.x) * Math.sign(nrm.z) * (1 - fullerAt[i]) : 0;
         positions.push(v.x, v.y, v.z); normals.push(nrm.x, nrm.y, nrm.z); uvs.push(j / N, stations[i]); edgeAttr.push(narrowLand ? +(Math.abs(x) > bevel) : ground ? +(Math.abs(x) > 0.93) : edgeness[j]); recessAttr.push(recesses[i][j]); zoneAttr.push(plain[j][0], stations[i], side);
       };
       if (crease[j]) {

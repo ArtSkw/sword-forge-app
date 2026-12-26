@@ -138,9 +138,16 @@ export function fitRoundBar(bar: THREE.BufferGeometry, width: number, leaf?: fal
             height, Math.sign(z) * depth);
         }
       }
+      if (leaf && t < .21) {
+        // Carry the barrel normal over the foot before turning up the stem.
+        const barrel = new THREE.Vector3(0, (pos.getY(i) / .00795) ** 2.4 / .00795,
+          Math.sign(z) * (Math.abs(z) / .00768) ** 2.4 / .00768).normalize();
+        barrel.lerp(new THREE.Vector3().fromBufferAttribute(normal, i), smooth(t, .019, .19)).normalize();
+        normal.setXYZ(i, barrel.x, barrel.y, barrel.z);
+      }
       // Continue the bar's bearing mask right through the closed socket.
       const bearing = (1 - smooth(Math.abs(pos.getZ(i)), .0052, .007)) * smooth(pos.getY(i), .0055, .0064);
-      wire.setXYZW(i, leaf ? 0 : .47 * bearing, 0, 0, 0);
+      wire.setXYZW(i, leaf ? 0 : .47 * bearing, 0, leaf ? .72 * (1 - smooth(t, .045, .18)) : 0, 0);
       chart.setXY(i, pos.getX(i), pos.getY(i));
       continue;
     }

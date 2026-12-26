@@ -74,7 +74,7 @@ export function bladeSection(s: BladeSpec, grooved: boolean) {
     return buildFullProfile(lensX.map((u, i) => {
       const j = Math.min(i, 14 - i);
       let z = heights[j];
-      if (groove === 'double') z -= [0, 0, 0, 0, .097, .424, .178, 0][j];
+      if (groove === 'double') z -= [0, 0, 0, 0, .124, .382, .158, 0][j];
       if (groove === 'single' || groove === 'decorative') {
         z = Math.min(z, [1, 1, 1, 1, .887, .71, .576, .525][j] + (groove === 'decorative' ? .08 : 0));
       }
@@ -118,8 +118,16 @@ export function fullerBlend(t: number, s: BladeSpec, x = 0): number {
     // Separate lifts of the stone on the paired fullers. The lips
     // finish before each floor, closing it into a rounded runout.
     const pair = s.fuller === 'double';
-    const offset = pair ? Math.abs(Math.abs(x) - .253) : Math.abs(x) * .5;
-    const run = s.fullerEnd - (pair && x < 0 ? .032 : 0) - .087 * offset;
+    if (pair) {
+      // Lift each pass before starting the next. Keep both walls parallel
+      // as they shallow out, so the two highlights never pinch together.
+      const offset = Math.abs(Math.abs(x) - .253);
+      const end = s.fullerEnd - (x < 0 ? .112 : 0) - .052 * offset;
+      const u = Math.max(0, Math.min(1, (t - s.fullerStart - .028 * offset) / .057, (end - t) / .123));
+      return u * u * (3 - 2 * u);
+    }
+    const offset = Math.abs(x) * .5;
+    const run = s.fullerEnd - .087 * offset;
     const u = Math.max(0, Math.min(1, (t - s.fullerStart - .047 * offset) / .041, (run - t) / .069));
     return u ** 3 * (10 + u * (6 * u - 15));
   }

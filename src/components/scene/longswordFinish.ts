@@ -23,6 +23,12 @@ export const FISHTAIL_METAL = /* glsl */ `
     if (hBlackK > .5) {
       vec3 scale = mix(vec3(.062, .069, .077), vec3(.099, .068, .048), .35 + .52 * hollow + .15 * plane);
       float worn = clamp(rubLine + .64 * border * polished * smoothstep(.2, .88, abs(vSurfNormal.z)), 0., 1.);
+      if (uEarly < -1.5) {
+        // The narrow lands were filed in one pass along the whole neck.
+        worn = .075 + .115 * worn + .62 * border;
+        hollow *= .36;
+        cavity *= .36;
+      }
       diffuseColor.rgb = mix(scale, vec3(.38, .36, .34), worn * (.83 + .17 * aWear)) * grain;
       hRough = -.131 - .016 * polished - .077 * worn - .083 * stroke;
       hScale *= .24;
@@ -61,24 +67,25 @@ export const PEEN_FLATS = /* glsl */ `
 // Long fibres follow the horn. At the two thin edges a little amber light
 // comes through. The scale joints retain a fine dark line under the polish.
 export const HORN = /* glsl */ `
-  float hornGrain = 0.;
+  float hornGrain = 0., polish = 0.;
   float joint = max(0., vSurfRecess - 1.);
   if (vSurfRecess >= .99) {
-    vec3 p = vSurfPos * vec3(344., 37., 427.);
+    vec3 p = vSurfPos * vec3(582., 31., 629.);
     p.xz += .25 * sin(p.y * 1.72 + p.zx * .53);
     float streak = surfNoise(p);
     float strand = surfNoise(p * vec3(5.1, 2.8, 5.1));
-    hornGrain = .53 * (streak - .5) + .47 * (strand - .5);
+    hornGrain = .67 * (streak - .5) + .33 * (strand - .5);
+    polish = (1. - smoothstep(.013, .054, abs(vSurfPos.y - .008))) * (1. - joint);
     float rim = pow(abs(cos(vSurfUv.x * 6.2831853)), 5.);
-    diffuseColor.rgb = (vec3(.014, .012, .009) + vec3(.032, .013, .004) * rim)
-                     * (1. + hornGrain * .91) * (1. - .79 * joint);
+    diffuseColor.rgb = (vec3(.017, .015, .012) + vec3(.032, .013, .004) * rim)
+                     * (1. + hornGrain * 1.42) * (1. - .79 * joint);
     wLum = dot(diffuseColor.rgb, vec3(.3, .59, .11));
   }`;
 
 export const HORN_GLOSS = /* glsl */ `
   if (vSurfRecess >= .99) {
     float facing = clamp(dot(normal, normalize(vViewPosition)), 0., 1.);
-    float gloss = mix(.16, .37, smoothstep(.14, .92, facing)) * (1. - .67 * joint);
+    float gloss = mix(.18, .41 + .16 * polish, smoothstep(.14, .92, facing)) * (1. - .67 * joint);
     vec3 amber = mix(vec3(1., .81, .63), vec3(.97, .98, 1.), facing);
     reflectedLight.indirectDiffuse += vec3(.042, .017, .004) * pow(1. - facing, 2.)
       * (1. + hornGrain) * (1. - .86 * joint) * (1. - aRust);

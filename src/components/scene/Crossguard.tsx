@@ -249,18 +249,23 @@ function buildGuardGeometry(d: GuardDef, terminal: GuardTerminal, hero: boolean)
   const rings: THREE.Vector3[][] = [];
   const crisp = d.crisp && (terminal === 'plain' || terminal === 'flared');
   const chamfer = 0.0008;
+  const rolled = hero && d.pierced && terminal === 'plain' && crisp;
+  const radius = .0048;
   if (crisp) {
     // The end face sits at the specified length. Leave room inside it for the bevel.
-    const shoulder = 1 - chamfer / line.half;
+    const shoulder = 1 - (rolled ? radius : chamfer) / line.half;
     while (stations[stations.length - 1] > shoulder - 0.00015 / line.half) stations.pop();
     stations.push(shoulder);
+    if (rolled) for (let i = 1; i < 12; i++) {
+      stations.push(shoulder + radius * Math.sin(i * Math.PI / 24) / line.half);
+    }
   }
   const pierced = d.pierced && terminal === 'plain';
   const dome = turned || (!crisp && domed(terminal));
   // The domed end goes on along the arm's own direction at its end (on a hooked arm, toward the blade).
   const tip = (side: -1 | 1) => {
     if (crisp) {
-      return [ringAt(frame(1, side), side * line.arcAt(1), tipSec.sy - chamfer, tipSec.sz - chamfer)];
+      return [ringAt(frame(1, side), side * line.arcAt(1), tipSec.sy - (rolled ? radius : chamfer), tipSec.sz - chamfer)];
     }
     if (!dome) return [];
     const { sy, sz } = tipSec, len = Math.min(sy, sz) * 0.9, f = frame(1, side), out = f.t.clone().multiplyScalar(side), s1 = line.arcAt(1);
@@ -279,7 +284,12 @@ function buildGuardGeometry(d: GuardDef, terminal: GuardTerminal, hero: boolean)
   // Left tip to the centre, then the centre to the right tip.
   for (const [u, side] of [...stations.slice(1).reverse().map((u) => [u, -1] as const), ...stations.map((u) => [u, 1] as const)]) {
     const a = at(u, side);
-    rings.push(ringAt(frame(u, side), side * line.arcAt(u), a.sy, a.sz));
+    // Round the corners in the plane of the blade, keeping the lips
+    // of the through-punch on the undisturbed broad face.
+    const inset = Math.max(0, radius - (1 - u) * line.half);
+    const roll = rolled ? radius - Math.sqrt(Math.max(0, radius * radius - inset * inset)) : 0;
+    const bevel = rolled ? chamfer * smoothstep(radius - chamfer, radius, inset) : 0;
+    rings.push(ringAt(frame(u, side), side * line.arcAt(u), a.sy - roll, a.sz - bevel));
   }
   rings.push(...tip(1));
   const positions: number[] = [], normals: number[] = [], index: number[] = [];
@@ -301,7 +311,7 @@ function buildGuardGeometry(d: GuardDef, terminal: GuardTerminal, hero: boolean)
         const face = Math.abs(n.z);
         if (crisp && (i === 0 || i === rings.length - 1)) n.x = Math.sign(s);
         else if (crisp) {
-          if (i === 1 || i === rings.length - 2) n.x = 0.08 * Math.sign(s);
+          if (!rolled && (i === 1 || i === rings.length - 2)) n.x = 0.08 * Math.sign(s);
           n.y += lean * Math.sign(y) * face ** 3;
           if (pierced) {
             // File a continuous shallow crown over the blade socket.
