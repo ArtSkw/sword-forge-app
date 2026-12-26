@@ -234,6 +234,7 @@ function SceneContents() {
   const config = useConfigStore((s) => s.config);
   const viewResetTick = useConfigStore((s) => s.viewResetTick);
   const station = useConfigStore((s) => s.station);
+  const formsOpen = useConfigStore((s) => s.formsOpen);
   const reading = useConfigStore((s) => s.reading);
   const claiming = useConfigStore((s) => s.claiming);
   const { camera, size, gl, scene } = useThree();
@@ -303,7 +304,9 @@ function SceneContents() {
 
   useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
 
-  useEffect(() => { if (introRef.current.done && config.archetype === 'armingSword') prepareEarlyHilts(gl); }, [config.archetype, gl]);
+  useEffect(() => {
+    if (config.archetype === 'armingSword' && (formsOpen || station === 'guard' || station === 'pommel')) prepareEarlyHilts(gl, station === 'guard');
+  }, [formsOpen, station, config.archetype, gl]);
   useEffect(() => { if (station === 'pommel' && config.archetype === 'vikingSword') prepareLobes(gl); }, [station, config.archetype, gl]);
 
   // Glide to the chosen part (or back to the whole sword) whenever the station or reading changes.
@@ -466,7 +469,6 @@ function SceneContents() {
     });
     if (progress >= 1) {
       introRef.current.done = true;
-      if (config.archetype === 'armingSword') prepareEarlyHilts(gl);
       // The sword is in: build the programs of every other choice in the background (see warmPrograms).
       setTimeout(() => warmPrograms(gl, scene, camera, useConfigStore.getState().config.archetype), WARM_DELAY_MS);
     }

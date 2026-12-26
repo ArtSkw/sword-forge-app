@@ -4,7 +4,21 @@ import { halfWidths, type BladeSpec } from '../../lib/bladeSpec';
 
 // The blade's section along its length, shared by the blade's own geometry and by parts that lie on it.
 
-export const TIP_THICK_T = 0.02;
+const TIP_THICK_T = 0.02;
+
+// Close the section with the outline. The rounded X describes an ellipse.
+// An acute point loses the remaining thickness gradually, with a finite slope.
+export function bladeHalfThickness(s: BladeSpec, t: number) {
+  const scale = 1 - t * (1 - TIP_THICK_T);
+  if (s.typeX && t > .97) return s.halfThick * scale * Math.sqrt(Math.max(0, 1 - ((t - .97) / .03) ** 2));
+  if (s.typeXI || s.typeXIV) return s.halfThick * (1 - t ** 1.85);
+  if (s.typeXII && t > .915) {
+    const u = (t - .915) / (1 - .915);
+    return s.halfThick * (1 - t + TIP_THICK_T * (t - u ** 3));
+  }
+  return s.halfThick * scale;
+}
+
 const FULLER_BLEND = 0.05;
 export const BLUNT = 0.6;           // ricasso: the edges are flattened to this share of the thickness
 
@@ -31,7 +45,22 @@ export const LENS_BEVEL = 0.966;
 const lensX = [-1, -LENS_BEVEL, -0.76, -0.52, -0.392, -0.31, -0.18, 0, 0.18, 0.31, 0.392, 0.52, 0.76, LENS_BEVEL, 1];
 const crown = [0, 0.092, 0.536, 0.838, 0.918, 0.951, 0.985, 1];
 const channel = [0, 0.092, 0.536, 0.838, 0.9, 0.736, 0.59, 0.548];
+// The crown and hollow share the same cutting bevel and grinding stations.
+// On a double fuller the last two stations form the spine between the cuts.
+const armingSections = {
+  broad:  [[1, LENS_BEVEL, .79, .60, .53, .42, .23, 0], [0, .092, .49, .745, .81, .89, .969, 1], [0, .092, .49, .745, .78, .70, .608, .59]],
+  narrow: [[1, LENS_BEVEL, .69, .38, .235, .17, .10, 0], [0, .092, .585, .884, .955, .976, .992, 1], [0, .092, .585, .884, .94, .804, .718, .68]],
+  double: [[1, LENS_BEVEL, .69, .5, .40, .245, .09, 0], [0, .092, .59, .81, .88, .954, .994, 1], [0, .092, .59, .793, .68, .59, .78, 1]],
+};
 export function bladeSection(s: BladeSpec, grooved: boolean) {
+  if (s.longRunout && s.fuller !== 'none') {
+    const section = s.fuller === 'double' ? armingSections.double
+      : s.typeX ? armingSections.broad : s.typeXI ? armingSections.narrow : null;
+    if (section) return buildFullProfile(lensX.map((u, i) => {
+      const j = Math.min(i, 14 - i);
+      return [Math.sign(u) * section[0][j], section[grooved ? 2 : 1][j]];
+    }));
+  }
   if ((s.archetype === 'armingSword' || s.archetype === 'bastardSword') && s.section === 'lenticular' && (s.fuller === 'single' || s.fuller === 'none')) {
     if (s.swiss && s.fuller === 'single') {
       // The narrow channel draws down into the crown as it runs out.
@@ -57,6 +86,10 @@ export function bladeSection(s: BladeSpec, grooved: boolean) {
 
 export function fullerBlend(t: number, s: BladeSpec): number {
   if (s.fuller === 'none' || !takesFuller(s.section)) return 0;
+  if (s.longRunout) {
+    const u = Math.max(0, Math.min(1, (s.fullerEnd - t) / (s.typeXII ? .29 : .19)));
+    return u * u * (2 - u * u);
+  }
   if ((s.archetype === 'armingSword' || s.archetype === 'bastardSword' || s.archetype === 'vikingSword') && s.section === 'lenticular' && s.fuller === 'single' && !s.ricasso) {
     if (s.archetype === 'armingSword') {
       // The stone lifts progressively. Ease the curvature to zero at both ends.
@@ -78,7 +111,7 @@ export function fullerBlend(t: number, s: BladeSpec): number {
  */
 export function bladeFaceAt(s: BladeSpec, t: number, side: 1 | -1 = 1, whole = false): (x: number) => number {
   const plain = withHilt(bladeSection(s, false), sectionAtHilt(s.section), hiltBlend(t, s)), fullered = bladeSection(s, true);
-  const { spine, edge, ricasso, shift } = halfWidths(s, t), ft = fullerBlend(t, s), thick = s.halfThick * (1 - t * (1 - TIP_THICK_T));
+  const { spine, edge, ricasso, shift } = halfWidths(s, t), ft = fullerBlend(t, s), thick = bladeHalfThickness(s, t);
   const pts = plain.map(([px, pz], j) => {
     const nx = px + (fullered[j][0] - px) * ft;
     let nz = pz + (fullered[j][1] - pz) * ft;

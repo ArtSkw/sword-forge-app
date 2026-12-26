@@ -9,8 +9,6 @@ import type { ArchetypeKey } from '../store/configStore';
 export const ENGRAVE_ROWS = 9;
 const CELL = {
   knot: { row: 0, aspect: 3.91, line: 0.105 },
-  cristvs: { row: 1, aspect: 6.11, line: 0.137 },
-  vincit: { row: 2, aspect: 5.14, line: 0.129 },
   maria: { row: 3, aspect: 2.55, line: 0.113 },
   dragon: { row: 5, aspect: 3.29, line: 0.066 },
   writhen: { row: 6, aspect: 3.98, line: 0.082 },
@@ -28,9 +26,8 @@ export const GUARD_ENGRAVINGS: Record<ArchetypeKey, GuardEngraving> = {
   vikingSword: { left: CELL.knot, right: CELL.knot, text: false,
     note: 'An interlace knot on each arm, one ribbon woven over and under itself, in the Trewhiddle style of the late ninth century.',
     anchor: 'the Abingdon sword, Ashmolean AN1890.14', anchorUrl: 'https://britisharchaeology.ashmus.ox.ac.uk/highlights/abingdon-sword.html' },
-  armingSword: { left: CELL.cristvs, right: CELL.vincit, text: true,
-    note: '+CRISTVS VINCIT+ in Romanesque capitals across the arms: the opening of the laudes that the imperial sword carries on its cross.',
-    anchor: 'Kunsthistorisches Museum WS XIII 17', anchorUrl: 'https://www.khm.at/en/objectdb/detail/100441' },
+  armingSword: { left: CELL.knot, right: CELL.knot, text: false,
+    note: 'An interlaced ribbon engraved on each arm, with the loops facing out towards the tips.' },
   longsword: { left: CELL.maria, right: CELL.maria, text: true,
     note: 'maria on each arm in black-letter: the invocation of the Virgin engraved on the hilt of a hand-and-a-half sword of the early fifteenth century.',
     anchor: 'the Met 2006.564', anchorUrl: 'https://www.metmuseum.org/art/collection/search/27966' },

@@ -5,7 +5,7 @@ import {
 } from '../presets/forge';
 import { GUARDS_BY_TYPE } from '../presets/guardShapes';
 import { offersPatternWelded } from '../presets/finishCharacter';
-import { HILT_OPTIONS } from './hilt';
+import { HILT_OPTIONS, silverWire } from './hilt';
 import { applyForm, formsOf } from './forms';
 import type { ArchetypeKey, SwordConfig } from '../store/configStore';
 
@@ -149,6 +149,7 @@ const SCHEMA: Record<Group, Record<string, Field>> = {
     steelFinish: { required: true, check: oneOf((a) => uniq([...STEELS.filter((s) => s.id !== 'patternWelded' || offersPatternWelded(a)).map((s) => s.id), ...forms(a).map((f) => f.steel)])) },
     hardwareTone: { required: true, check: oneOf(() => FITTINGS.map((f) => f.id)) },
     gripMaterial: { required: true, check: oneOf(() => GRIPS.map((g) => g.id)) },
+    legacyGoldWire: { check: oneOf((a) => a === 'armingSword' ? [true] : []) },
     gripColor: { required: true, check: (v) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined) },
   },
 };
@@ -237,6 +238,8 @@ export function decodeSwordHash(hashIn: string): { config: SwordConfig; bladeNam
     if (version < 3 && arch === 'armingSword' && config.form === 'imperial' && !(isRecord(data.p) && 'style' in data.p)) {
       config.pommel = { ...config.pommel, style: 'disc' };
     }
+    // Keep a pre-v3 gilt winding even when the sword is shared again.
+    if (version < 3 && silverWire(config)) config.finish = { ...config.finish, legacyGoldWire: true };
     const bladeName = typeof data.n === 'string' ? sanitizeBladeName(data.n) : '';
     return { config, bladeName };
   } catch {
@@ -268,9 +271,15 @@ if (import.meta.env.DEV) {
   if (old() !== 'darkIron' || old(',"x":{"hardwareTone":"brass"}') !== 'brass' || old(',"f":"blued"') !== baseFor('bastardSword', 'blued').finish.hardwareTone) console.error('[shareUrl] an earlier link changes its fittings');
   const imperial = (v: number, style?: string) => decodeSwordHash('s=' + toBase64Url(JSON.stringify({
     v, a: 'armingSword', f: 'imperial', p: { style, engraved: true },
-  })))?.config.pommel;
-  if (imperial(1)?.style !== 'disc' || imperial(2)?.style !== 'disc' || !imperial(2)?.engraved || imperial(2, 'wheel')?.style !== 'wheel'
-    || imperial(3)?.style !== 'brazilNut') console.error('[shareUrl] the Imperial lost its pommel');
+  })))?.config;
+  for (const v of [1, 2, 3]) {
+    const sword = imperial(v);
+    if (!sword?.pommel.engraved || sword.pommel.style !== (v < 3 ? 'disc' : 'brazilNut') || imperial(v, 'wheel')?.pommel.style !== 'wheel') {
+      console.error('[shareUrl] the Imperial lost its pommel');
+    }
+    const shared = sword && decodeSwordHash(encodeSwordHash(sword))?.config;
+    if (!sword || !shared || silverWire(sword) !== (v >= 3) || silverWire(shared) !== (v >= 3)) console.error('[shareUrl] the Imperial changed its wire');
+  }
   const hostile = toBase64Url('{"v":1,"a":"armingSword","g":{"cm":1e9,"style":"nope","mm":{},"__proto__":{"x":1}},"x":{"gripColor":1,"age":1e999},"b":{"length":"huge"}}');
   const got = decodeSwordHash(`s=${hostile}`)?.config, def = baseFor('armingSword');
   if (!got || got.guard.cm !== GUARD_CM[1] || got.guard.style !== def.guard.style || got.guard.mm !== def.guard.mm || got.finish.gripColor !== def.finish.gripColor
