@@ -122,16 +122,17 @@ function ringStations(s: BladeSpec, base: number, nicks: number): number[] {
   }
   // Along the straight section of the broad blades the width and thickness
   // both taper linearly. Keep the dense rings at the fuller runout, point and nicks.
-  if ((s.swiss || s.archetype === 'vikingSword') && s.shoulder > 0 && s.section === 'lenticular'
+  if (s.archetype === 'vikingSword' && s.shoulder > 0 && s.section === 'lenticular'
       && s.fuller === 'single' && !s.ricasso && !s.flame) {
     const end = Math.min(s.fullerEnd - 0.1, s.taperEnd - s.shoulder * 0.5 - 0.01);
     const chips = nicks ? [...EDGE_NICK_POSITIONS, ...SPINE_NICK_POSITIONS] : [];
     return ts.filter((t, i) => i % 8 === 0 || t >= end || chips.some((centre) => Math.abs(t - centre) < 0.026));
   }
-  if (s.archetype === 'bastardSword' && !s.swiss) {
+  if (s.archetype === 'bastardSword') {
     // Reserve close stations for the fuller runout, chips and the last few mm of the point.
     const chips = nicks ? [...EDGE_NICK_POSITIONS, ...SPINE_NICK_POSITIONS] : [];
-    const body = ts.filter((t, i) => t < .965 && (i % 8 === 0 || (i % 2 === 0 && t > .72)
+    const body = ts.filter((t, i) => t < .965 && (i % 8 === 0
+      || (i % 2 === 0 && (s.swiss ? (t > .45 && t < .58) || t > .8 : t > .72))
       || chips.some(c => Math.abs(c - t) < .014)));
     for (let i = 15; i >= 0; i--) body.push(1 - .035 * (i / 15) ** 2);
     return body;
@@ -153,7 +154,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   if (s.longRunout && (s.fuller === 'double' || s.typeXI || s.typeXIV)) { hard.add(7); hard.add(21); }
   const steps = s.acutePoint ? 3 : 4;
   const plainR = refine(bladeSection(s, false), hard, steps), fullerR = refine(bladeSection(s, true), hard, steps);
-  const acute = s.archetype === 'bastardSword' && !s.swiss;
+  const acute = s.archetype === 'bastardSword';
   const pointed = s.acutePoint || s.typeXX || acute;
   const collapsedTip = pointed || s.longRunout;
   const plain = plainR.pts, fullered = fullerR.pts, crease = plainR.crease;
@@ -167,7 +168,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   // For the age shader: how near each point is to a cutting edge, and how deep it sits in a fuller.
   const arming = s.archetype === 'armingSword';
   const bevel = s.acutePoint ? LONG_BEVEL : s.section === 'lenticular' && (s.longRunout || s.fuller === 'single' || s.fuller === 'none') ? LENS_BEVEL : 0.951;
-  const narrowLand = s.acutePoint || acute || arming || (s.archetype === 'bastardSword' && bevel === LENS_BEVEL) || (s.archetype === 'vikingSword' && s.fuller === 'single' && s.section === 'lenticular');
+  const narrowLand = s.acutePoint || acute || arming || (s.archetype === 'vikingSword' && s.fuller === 'single' && s.section === 'lenticular');
   const ground = s.archetype === 'longsword' && s.section === 'diamond';
   const edgeness = plain.map(([px]) => (s.singleEdged && px > 0 ? 0 : Math.min(1, Math.max(0, (Math.abs(px) - 0.8) / 0.17))));
   const recesses: number[][] = [];

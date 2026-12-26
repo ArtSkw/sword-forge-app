@@ -66,9 +66,10 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const gripTop = cross ? gripTopY + (only ? 0 : bar === 'bowBlank' ? .0014 : .00055) : bareTop ? (gripTopY + guardY) / 2 : gripTopY - gripInset;
   // The uncollared wheel curves away under the wider wooden and wire grips.
   const sink = hide ? 0.001 : .0028;
-  const wheelSeat = capName === 'longDisc' || capName === 'longOrnate' || capName === 'longWheel';
+  const wheelSeat = lateCap === 'longWheel' || lateCap === 'longDisc' || lateCap === 'ornateCap' || capName === 'longDisc' || capName === 'longOrnate' || capName === 'longWheel';
   const capInset = lateCap === 'raisedCap' || lateCap === 'nutCap' ? .0034
-    : lateCap === 'discCap' || lateCap === 'ornateCap' ? .0024
+    : lateCap === 'longDisc' || lateCap === 'ornateCap' || lateCap === 'longWheel' ? .0024
+    : lateCap === 'longSpiral' ? .0016
     : style === 'writhen' ? .00025 : capName === 'longDisc' ? .0014
     : capName === 'longOrnate' && config.finish.gripMaterial === 'wood' ? .0054 : wheelSeat ? .0022
     : armingCross && capName ? .0024 : armingCross && (style === 'disc' || style === 'ornate') ? .0038 : .0016;
@@ -87,8 +88,8 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   // Viking wire inlay, on iron fittings only (the pattern itself reaches the shader as a uniform). An inlaid guard is
   // decorated by its inlay: an engraving chosen before rests until the inlay is taken off.
   const inlaid = inlayOffered(config) && !!config.guard.wire;
-  // The Longsword's gilt wire takes the warm tone of its gilt fittings.
-  const wireColor = config.archetype === 'longsword' && config.finish.hardwareTone === 'gilt' ? '#d9af68' : materials.hardware.color;
+  // The drawn wire takes the warm tone of the gilt fittings.
+  const wireColor = (config.archetype === 'longsword' || config.archetype === 'bastardSword') && config.finish.hardwareTone === 'gilt' ? '#d9af68' : materials.hardware.color;
   const gripMetal = { silver: silverWire(config), color: wireColor, roughness: materials.hardware.roughness, tone: (config.finish.hardwareTone === 'brass' || config.finish.hardwareTone === 'bronze' ? 'copper' : 'iron') as 'iron' | 'copper' };
 
   return (
@@ -157,12 +158,11 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
         hide={hide}
         binding={binding}
         bearing={lateBar}
-        foot={lateCap}
         horn={horn}
         wheelSeat={!!cap && wheelSeat}
         tailSeat={!!cap && capName === 'castillonTail'}
-        slimNeck={!!cap && (capName === 'longDisc' || capName === 'longSpiral' || capName === 'lobed5')}
-        roundSeat={!!cross && config.archetype === 'longsword'}
+        slimNeck={!!cap && (lateCap === 'longSpiral' || capName === 'longDisc' || capName === 'longSpiral' || capName === 'lobed5')}
+        roundSeat={!!cross && (config.archetype === 'longsword' || lateBar === 'longBar')}
         slimBar={!!cross && !!armingCross && armingCross !== 'cross'}
         slender={silverWire(config) && !wheel}
         smallNeck={!!armingCross && !!cap && style === 'writhen'}

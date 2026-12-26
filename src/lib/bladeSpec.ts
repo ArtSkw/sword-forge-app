@@ -97,7 +97,7 @@ export function bladeSpec(config: SwordConfig): BladeSpec {
     const halfWidth = 0.0235;
     const swiss = spec.section === 'lenticular' && spec.fuller === 'single' && !spec.ricasso && !spec.flame;
     return { ...spec, swiss, length: 0.902, halfWidth, halfThick: sectionHalfThickness(spec.section, halfWidth),
-      taperEnd: 0.915, midWidth: 0.702, shoulder: 0.016, fullerStart: 0, fullerEnd: 0.558 };
+      taperEnd: .834, midWidth: .702, pointEase: 1.76, shoulder: 0.016, fullerStart: 0, fullerEnd: 0.558 };
   }
   // The same profile choice follows the dimensions of its museum blade on these hilts.
   if (config.archetype === 'bastardSword') {
@@ -112,8 +112,8 @@ export function bladeSpec(config: SwordConfig): BladeSpec {
     }
     if (profile?.id === 'xviiib') {
       // More stock along the edge and a convex grind, turning in later.
-      const blade = config.form === 'raisedWheel' ? measured(.937, .026, .9, .499, .19)
-        : measured(spec.length, spec.halfWidth, .884, .612, .26);
+      const blade = config.form === 'raisedWheel' ? measured(.937, .026, .846, .499, 1.45)
+        : measured(spec.length, spec.halfWidth, .837, .612, 1.45);
       return { ...blade, diamondCrown: .62 };
     }
   }
@@ -155,9 +155,9 @@ function taper(s: BladeSpec, t: number) {
     const power = s.sweptPoint ? 4.3 : 1 + .82 / (1 - Math.min(te, .96));
     return hw * (slope * (1 - t) + (1 - slope) * (1 - t ** power));
   }
-  // Type X, the Swiss and broad Viking blades sweep into a rounded point. Continue the
+  // Type X and broad Viking blades sweep into a rounded point. Continue the
   // body's taper under an elliptical arc so the slopes agree at the join.
-  if (s.typeX || s.swiss || (s.archetype === 'vikingSword' && s.shoulder > 0)) {
+  if (s.typeX || (s.archetype === 'vikingSword' && s.shoulder > 0)) {
     const start = te - s.shoulder * 0.5;
     const u = Math.max(0, (t - start) / (1 - start));
     return (hw + (mid - hw) * t / te) * Math.sqrt(Math.max(0, 1 - u * u));

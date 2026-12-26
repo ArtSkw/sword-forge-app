@@ -20,7 +20,7 @@ export const BLADE_REFLECTION = /* glsl */ `
 // Follow the turning of a wheel, the length of a quillon or the long facets
 // of the pear. Break up the file marks where the next pass overtook them.
 export const FILING = /* glsl */ `
-        if (uBlued || uRaised || uChased) {
+        if (uBlued || uRaised || uChased || (uEarly < -.5 && uHiltB.w > .5)) {
           vec2 pos = vSurfPos.xy;
           vec2 path = pos + vSurfPos.z * vec2(.15, .41);
           float radius = length(pos);
@@ -50,7 +50,7 @@ export const FILING = /* glsl */ `
             vec3 width = max(fwidth(across), vec3(.095));
             vec3 line = (1. - smoothstep(vec3(0.), width, abs(across))) * .095 / width;
             line *= 1. - smoothstep(vec3(0.), vec3(5., 8., 4.), abs(along));
-            filing -= dot(line, vec3(.93, .76, .64)) * (1. - aPatina);
+            filing += dot(line, vec3(.62, .53, .42)) * (1. - aPatina);
           }
           if (uTurned) {
             // Short passes on the rotating face, burnished through at the centre.
@@ -67,20 +67,13 @@ export const FILING = /* glsl */ `
           pits *= .09;
         }`;
 
-export const HANDLED_CORD = /* glsl */ `
+export const HANDLED_HIDE = /* glsl */ `
         if (uBlued || uChased) {
           float valley = 1. - smoothstep(.28, .61, relief.b);
           if (uBlued && uHiltB.z > .5) {
             float black = dot(diffuseColor.rgb, vec3(.24,.56,.2));
             diffuseColor.rgb = vec3(.009,.008,.0075) + black * vec3(.45,.44,.47);
           }
-          diffuseColor.rgb *= 1. - (uBlued ? .4 : .16) * valley - .22 * hem;
+          diffuseColor.rgb *= 1. - .16 * valley - .22 * hem;
           hand = clamp(.31 + .59 * crown - .72 * valley, 0., 1.) * (1. - aPatina);
-        }
-        if (uRaised) {
-          float touch = smoothstep(.31, .88, vWire.x + .51 * (abrasion - .5));
-          float nap = touch * smoothstep(.39, .66, relief.b) * (1. - aPatina);
-          diffuseColor.rgb *= (1. - .23 * touch - .12 * cavity) * vec3(.96,.96,.85);
-          diffuseColor.rgb += vec3(.023,.017,.012) * nap;
-          hand *= .58;
         }`;

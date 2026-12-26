@@ -1,7 +1,7 @@
 import { LONG_FILE, LONG_CORD, FISHTAIL_METAL, HIDE_LAP, HORN, HORN_GLOSS, LILY, PEEN_FLATS, longswordCuts } from './longswordFinish';
 import { chaseTools, chasing } from './armingChase';
 import { BLUING, OXIDE_REFLECTION } from './bluing';
-import { BLADE_REFLECTION, FILING, HANDLED_CORD } from './bastardSteel';
+import { BLADE_REFLECTION, FILING, HANDLED_HIDE } from './bastardSteel';
 import { bladeScratches } from './bladeScratches';
 import { tooling, type Fitting } from './fittings';
 import * as THREE from 'three';
@@ -214,7 +214,7 @@ export function setSurfaceFinish(config: SwordConfig, bladeLength: number, longR
   FIN_BLADE.uLongGrind.value = longGrind(config);
   FIN_BLADE.uFineGrind.value = config.archetype === 'longsword' && config.blade.profile === 'xviiia';
   FIN_BLADE.uTypeXX.value = config.archetype === 'longsword' && config.blade.profile === 'xx';
-  FIN_HILT.uLongGrip.value = config.archetype === 'longsword';
+  FIN_HILT.uLongGrip.value = config.archetype === 'longsword' || config.archetype === 'bastardSword';
   FIN_HILT.uSilver.value = silverWire(config);
   FIN_HILT.uArmingGrip.value = config.archetype === 'armingSword';
   FIN_HILT.uHiltA.value.set(h.tile, h.amp, h.roughAmp, h.gilt);
@@ -298,7 +298,7 @@ uniform float uHeroReady;
 #ifdef SURF_BAKED
 uniform sampler2D uRelief;
 uniform float uEarly;   // early bar half-span in metres, 1 for the domed caps, −2 for the split tail, −.75 for the solid leaf and domed tail, −1 for other longsword fittings, 0 otherwise
-uniform bool uBlued, uRaised, uChased, uTurned, uBinding;
+uniform bool uBlued, uRaised, uChased, uTurned;
 varying vec4 vBarTangent;
 varying vec4 vWire;
 #endif
@@ -388,7 +388,7 @@ vec3 surfBump(vec3 n, float h, float scale) {
   #ifdef SURF_WIRE
     // Drawn wire is smoother than forged stock. Leave the relief to the strands.
     if (uArmingGrip && !uSilver) scale *= .055;
-    ${LOW_TIER ? 'if (uLongsword) scale *= .06;' : ''}
+    ${LOW_TIER ? 'if (uLongsword || uHiltB.w > .5) scale *= .06;' : ''}
   #endif
   vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
   vec3 r1 = cross(sy, n), r2 = cross(n, sx);
@@ -633,6 +633,7 @@ const FINISH_HILT = /* glsl */ `
       // The blue channel runs from sheltered valleys through neutral to rubbed edges.
       vec3 relief = texture2D(uRelief, vSurfUv).rgb;
       #ifdef SURF_FITTED
+        if (uEarly < -.5 && uHiltB.w > .5) relief = mix(vec3(.5), relief, .14 + .18 * vWire.w);
         if (uEarly < -.5 && vWire.w < .5) relief = mix(relief, vec3(.5), vWire.z);
         // Ease the last few millimetres of the radial chart into the central ridge.
         if (uFishtail) relief = mix(vec3(.5), relief, smoothstep(.001, .006, length(vSurfPos.xy)));
@@ -750,7 +751,7 @@ const FINISH_HILT = /* glsl */ `
                          * (1.0 - .52 * cavity - .47 * pits);
       // Brown-black oxide stays between the silver bars and across bare iron.
       diffuseColor.rgb *= mix(vec3(1.), vec3(.72, .591, .481), hBlackK * (1. - .47 * hEdge) * (1. - aRust));
-      if (uLongsword && uHiltA.w > .5) {
+      if ((uLongsword || uHiltB.w > .5) && uHiltA.w > .5) {
         diffuseColor.rgb = longGilt(.2 + .62 * hEdge * (1. - cavity), cavity, hWorn) * (.96 + .16 * filing - .2 * pits);
         hRough -= .1 * hFrost;
       }
@@ -779,7 +780,7 @@ const FINISH_HILT = /* glsl */ `
       float sheen = hEdge * (1.0 - cavity);
       float rub = hBlackK * (1.0 - 0.6 * aPatina);
       diffuseColor.rgb *= (0.51 + 0.115 * filing + 0.062 * pressure - 0.48 * pits + 0.093 * sheen + 0.5 * rub - 0.12 * stain) * (1.0 - 0.75 * seat);
-      if (uLongsword && uHiltA.w > .5) {
+      if ((uLongsword || uHiltB.w > .5) && uHiltA.w > .5) {
         diffuseColor.rgb = longGilt(.2 + .62 * sheen + .24 * pressure, max(seat, .6 * stain), hWorn) * (.96 + .16 * filing - .2 * pits);
         hRough -= .1 * hFrost;
       }
@@ -787,7 +788,7 @@ const FINISH_HILT = /* glsl */ `
       hRough += 0.021 - 0.067 * pressure + 0.18 * pits + 0.13 * stain - 0.045 * sheen + 0.14 * cavity - 0.089 * filing - rub * 0.14;
       #ifdef SURF_HERO
         // The flat chisel removed the forged skin inside the shields.
-        diffuseColor.rgb = mix(diffuseColor.rgb, (uLongsword && uHiltA.w > .5 ? vec3(1.1, .61, .19) : diffuse) * (.36 + .10 * filing + .054 * pressure), vSurfZone.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, ((uLongsword || uHiltB.w > .5) && uHiltA.w > .5 ? vec3(1.1, .61, .19) : diffuse) * (.36 + .10 * filing + .054 * pressure), vSurfZone.y);
         hRough = mix(hRough, .115 - .05 * filing, vSurfZone.y);
         hScale *= 1. - vSurfZone.y;
       #endif
@@ -797,17 +798,15 @@ const FINISH_HILT = /* glsl */ `
         diffuseColor.rgb *= 1. - oxide * (.51 - .51 * sheen - .27 * pressure - .29 * (1. - vWire.w));
         hRough -= oxide * (.068 + .04 * sheen + .052 * pressure - .048 * (1. - vWire.w));
         ${BLUING}
-        if (uBinding) {
-          float groove = smoothstep(.015,.39,.56 - relief.b);
-          diffuseColor.rgb *= .79 - .32 * groove;
-          cavity = max(cavity, .73 * groove);
-          hRough += .066 + .058 * groove;
-        }
         if (uChased) {
-          float incision = smoothstep(.04, .335, .5 - relief.b) * (1. - .68 * aRust);
-          diffuseColor.rgb *= 1. + .11 * sheen - .65 * incision;
-          cavity = max(cavity, .78 * incision);
-          hRough += .09 * incision;
+          // A narrow shaded floor between two polished bevels. Leave the
+          // bevels reflective so the lit side swaps as the hilt turns.
+          float depth = .5 - relief.b;
+          float floorMask = smoothstep(.205, .388, depth) * (1. - .48 * aRust);
+          float bevel = smoothstep(.048, .175, depth) * (1. - floorMask);
+          diffuseColor.rgb *= 1. + .17 * bevel - .49 * floorMask;
+          cavity = max(.52 * cavity, .69 * floorMask);
+          hRough += .08 * floorMask - .105 * bevel;
         }
         // Filed wheel and bar. The blade mouth and tang seat hold darker oxide.
         if (uHiltB.w < .5) {
@@ -905,6 +904,12 @@ const FINISH_HILT = /* glsl */ `
       ${LONG_FILE}
     #endif
     // Gold barely tarnishes and never rusts: only where it has worn through does the base metal age.
+    #ifdef SURF_WIRE
+      if (uHiltB.w > .5 && uHiltA.w > .5) {
+        diffuseColor.rgb = longGilt(.44 + .1 * hFiled, .035, hWorn);
+        hRough -= .1 * hFrost;
+      }
+    #endif
     float hAgeK = 1.0 - 0.7 * uHiltA.w * (1.0 - hWorn);
     // Forge-black iron is already dark: the steel's age darkening would take it to a flat black against the dark room
     // and hide its shape. It goes brown-black in patches instead, keeping its rubbed spots and edges (the share follows
@@ -1008,14 +1013,14 @@ const FINISH_GRIP = /* glsl */ `
           float gValley = 1.0 - sqrt(max(0.0, 1.0 - (2.0 * gF - 1.0) * (2.0 * gF - 1.0)));
           float gTwist = smoothstep(0.55, 1.0, 0.5 + 0.5 * cos(6.2832 * (gF + 14.0 * vSurfUv.x)));
           diffuseColor.rgb *= (1.0 + 2.0 * uGripA.z * gHash) * (1.0 - 0.5 * gValley * gFine - 0.18 * gTwist * gFine);
-          if (uLongsword) diffuseColor.rgb *= 1. - .43 * gValley * gFine;
+          if (uLongsword || uHiltB.w > .5) diffuseColor.rgb *= 1. - .43 * gValley * gFine;
         }
       #endif
     #endif`;
 
 // Cord is fibrous: loose fibres catch the light at grazing angles (a soft rim) where leather or rubber would not.
 const CORD_RIM = `
-    if (uLongsword) {
+    if (uLongsword || uHiltB.w > .5) {
       float sheen = .074 + .087 * (1. - smoothstep(.015, .048, abs(vSurfPos.y - .008)));
       reflectedLight.indirectSpecular *= sheen;
       reflectedLight.directSpecular *= sheen;
@@ -1030,9 +1035,9 @@ function isNorse(part?: Fitting) {
 }
 
 function toolingIsPlain(part: Fitting) {
-  return part === 'raisedCross' || part === 'raisedCap' || part === 'wireGrip' ||
+  return part === 'raisedCross' || part === 'raisedCap' || part === 'stopperCap' ||
     part === 'halfRing' || part === 'halfLeaf' || part === 'threeCap' || part === 'tailCap' ||
-    part === 'pyramidCap' || part === 'fiveCap' || part === 'nutCap' || part === 'discCap' || part === 'ornateCap' ||
+    part === 'pyramidCap' || part === 'fiveCap' || part === 'nutCap' || part === 'ornateCap' ||
     (part.endsWith('Cross') && part !== 'bluedCross' && part !== 'hookedCross');
 }
 
@@ -1380,6 +1385,12 @@ function compile(recipe: Recipe) {
     float aTarnish = smoothstep(0.12, 0.72, uSurfAge) * uSurfReady;
     float aPatina = smoothstep(0.45, 0.85, uSurfAge) * uSurfReady;
     float aRust = smoothstep(0.78, 1.0, uSurfAge) * uSurfReady;
+    ${metalPart ? `if (${k === 'blade' ? 'uHandAndHalf' : 'uHiltB.w > .5'}) {
+      // Keep broad tarnish off the filed planes. Age first shows at the edges.
+      aTarnish *= .22;
+      aPatina *= .37;
+      aRust *= .18;
+    }` : ''}
     ${k === 'blade' ? FINISH_BLADE + LILY : ''}
     ${hiltMetal ? FINISH_HILT : ''}
     ${engraveCut}
@@ -1423,7 +1434,7 @@ function compile(recipe: Recipe) {
         if (vWire.w > .5 && uHiltB.z > .5) {
           diffuseColor.rgb = diffuseColor.rgb * vec3(.44, .68, .84) + vec3(.0019, .0021, .0031);
         }
-        ${HANDLED_CORD}
+        ${HANDLED_HIDE}
       } else {
         // The ridges flatten under the fingers and the exposed skin takes a gloss.
         hand += 1.64 * vWire.z * (1. - aPatina);
@@ -1498,6 +1509,11 @@ function compile(recipe: Recipe) {
       float cavity = max(1. - smoothstep(.002, .033, min(vWire.y, 1. - vWire.y)), smoothstep(.03, .29, .5 - relief.b));
       diffuseColor.rgb *= vec3(.204,.222,.14) * (1. - .41 * cavity);
     #endif
+    if (vSurfRecess < -1.5) {
+      // Dark waxed ash. Let the early wood and late wood read through the wax.
+      float grain = dot(diffuseColor.rgb, vec3(.3, .59, .11));
+      diffuseColor.rgb *= vec3(.138, .109, .073) * (.61 + 2.8 * grain);
+    }
     // (Colours here are linear: 0.01 is near black.)
     // Wood darkens with oil and hands, then dries grey and splits; buried, it rots dark.
     float wLum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
@@ -1517,6 +1533,7 @@ function compile(recipe: Recipe) {
     ${inlayColor}
     // Scratches through satin are burnished brighter than it; through a mirror they read darker and duller.
     diffuseColor.rgb *= ${k === 'blade' ? '1.0 + sWear * (uFinD.w > 0.25 ? -0.08 : 0.05)' : '1.0 - sWear * 0.08'};
+    ${metalPart ? `if (${k === 'blade' ? 'uHandAndHalf' : 'uHiltB.w > .5'}) diffuseColor.rgb *= 1. + .24 * sWear;` : ''}
     ${engraveEnamel}`;
   const rough = `
     roughnessFactor = clamp(roughnessFactor + (sDetail - 0.5) * ${f(d.rough)} + sWear * ${k === 'blade' ? '(uFinD.w > 0.25 ? 0.03 : -0.06)' : '0.05'} + ${organic ? '0.0' : '0.1'} * sTarnish, 0.04, 1.0);
@@ -1536,7 +1553,7 @@ function compile(recipe: Recipe) {
     #if defined(SURF_WRAP) && SURF_WRAP == 1
       if (uLongGrip) roughnessFactor = .63 + .12 * crease - .17 * compressed + .094 * (sDetail - .5);
     #endif
-    ${recipe.wrap === 'cord' ? 'if (uLongsword) roughnessFactor = .88 - .13 * (1. - smoothstep(.015, .048, abs(vSurfPos.y - .008)));' : ''}
+    ${recipe.wrap === 'cord' ? 'if (uLongsword || uHiltB.w > .5) roughnessFactor = .88 - .13 * (1. - smoothstep(.015, .048, abs(vSurfPos.y - .008)));' : ''}
     ${recipe.wrap === 'cord' ? 'if (uArmingGrip) roughnessFactor -= .25 * (1. - smoothstep(.013, .048, abs(vSurfPos.y - .003)));' : ''}
     // The groove: niello satin, the bare floor and the cut steel rougher; a relief's ground matte. Enamel is glass.
     ${eg ? 'roughnessFactor = mix(mix(roughnessFactor, mix(mix(0.6, eGloss, eKeep), 0.6, uEngOn.y), sCut * (1.0 - eRel)) + 0.3 * eHalo * eRel - 0.08 * sCut * eRel, 0.05 + 0.3 * aPatina + 0.5 * aRust, sField);' : ''}
@@ -1555,7 +1572,7 @@ function compile(recipe: Recipe) {
       vec3 fileAxis = normalize(vBarTangent.xyz - normal * dot(normal, vBarTangent.xyz));
       vec2 slopes = (relief.rg * 2.0 - 1.0) / 3.25;
       #ifdef SURF_FITTED
-        if (uBinding) slopes *= .73;
+        if (uChased) slopes *= 1. + 1.32 * smoothstep(.035, .164, .5 - relief.b);
         slopes *= ${organic ? '0.84' : '0.95'};
         #ifdef SURF_ENGRAVE
           if (uRaised && vWire.w > .5) slopes *= smoothstep(.004, .011, length(vSurfPos.xy));
@@ -1566,7 +1583,7 @@ function compile(recipe: Recipe) {
             slopes *= mix(.13, .50, vWire.w);
             slopes.x -= (1. - vWire.w) * smoothstep(.91, .997, hAn.z) * clamp(vEngraveUv.y, -.0085, .0085) * 35.;
           } else if (uEarly < -1.5) slopes *= .47;
-          slopes.x += filing;
+          slopes.x += filing * (1. - .82 * uHiltB.w);
         }` : ''}
         ${hiltMetal ? `if (uEarly > 0. && uEarly < .5) {
           // Slightly varying cant of the two faces between the arrises.
@@ -1688,7 +1705,11 @@ function compile(recipe: Recipe) {
       // Dried, grimed leather, cord and wood lose their sheen: the room's cool reflection on them fades with age,
       // so an old grip goes black-brown rather than blue-grey.
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${organic ? 'reflectedLight.indirectSpecular *= mix(1.0, 0.3, max(aPatina, aRust) * (1.0 - 0.6 * vSurfEdge * (1.0 - aRust)));' : ''}${recipe.wrap === 'cord' ? CORD_RIM : ''}
-      ${k === 'wood' ? HORN_GLOSS : ''}
+      ${k === 'wood' ? HORN_GLOSS + `
+        if (vSurfRecess < -1.5) {
+          reflectedLight.indirectSpecular *= .34;
+          reflectedLight.directSpecular *= .51;
+        }` : ''}
       #if defined(SURF_WRAP) && SURF_WRAP == 1
         if (uLongGrip) {
           reflectedLight.indirectSpecular *= .39 + .25 * compressed;
@@ -1870,10 +1891,9 @@ export function surface(kind: Recipe['kind'], engrave?: EngraveUniforms, inlay?:
       shader.uniforms.uRelief = tooling[opts.fitting];
       const part = opts.fitting;
       const late = part.startsWith('long') || part === 'castillonTail' || part === 'milaneseTail' || part === 'castillonBar' || part === 'milaneseBar';
-      shader.uniforms.uBinding = { value: part === 'wireGrip' };
-      shader.uniforms.uTurned = { value: part === 'discCap' || part === 'raisedCap' || part === 'ornateCap' };
+      shader.uniforms.uTurned = { value: part === 'raisedCap' || part === 'ornateCap' };
       shader.uniforms.uChased = { value: part === 'hookedCap' || part === 'hookedCross' || part === 'hookedGrip' };
-      shader.uniforms.uRaised = { value: part === 'raisedGrip' || toolingIsPlain(part) };
+      shader.uniforms.uRaised = { value: toolingIsPlain(part) };
       shader.uniforms.uBlued = { value: part === 'bluedCap' || part === 'bluedCross' || part === 'bluedGrip' };
       shader.uniforms.uBow = { value: part === 'bowBlank' };
       shader.uniforms.uFishtail = { value: part === 'fishtail' };

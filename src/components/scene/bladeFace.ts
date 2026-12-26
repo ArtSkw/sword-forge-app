@@ -14,7 +14,7 @@ export function bladeHalfThickness(s: BladeSpec, t: number) {
   if (s.acutePoint) return s.halfThick * (.54 * (1 - t) + .46 * halfWidths(s, t).spine / s.halfWidth);
   // A thrusting diamond carries its spine almost to the end of the point.
   const scale = 1 - t * (1 - (s.diamondCrown !== undefined && s.section === 'diamond' ? .24 : TIP_THICK_T));
-  if (s.archetype === 'bastardSword' && !s.swiss) return s.halfThick * scale * (1 - Math.max(0, 1 - (1 - t) / .04) ** 2);
+  if (s.archetype === 'bastardSword') return s.halfThick * scale * (1 - Math.max(0, 1 - (1 - t) / .04) ** 2);
   if (s.typeX && t > .97) return s.halfThick * scale * Math.sqrt(Math.max(0, 1 - ((t - .97) / .03) ** 2));
   if (s.typeXI || s.typeXIV) return s.halfThick * (1 - t ** 1.85);
   if (s.typeXII && t > .915) {

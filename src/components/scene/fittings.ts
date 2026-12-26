@@ -2,25 +2,21 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Mesh, TextureLoader, MathUtils, type Texture, Float32BufferAttribute, type BufferGeometry, type WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { armingBar, armingCap, fittedCap, longswordBar } from '../../lib/hilt';
-import { bastardBinding, bastardCap, bastardCross } from '../../lib/bastardHilt';
+import { bastardBinding, bastardCap, bastardCross, bastardForm } from '../../lib/bastardHilt';
 import { LOW_TIER } from '../../lib/tier';
 import type { SwordConfig } from '../../store/configStore';
 
-const armFiles = {
-  plainCross: 'half-plain', knobCross: 'half-knob', finialCross: 'half-finial', bentCross: 'half-hooked',
-  foilCross: 'half-quatrefoil', flaredCross: 'half-flared', halfRing: 'half-ring', halfLeaf: 'half-leaf',
-};
+const armFiles = { halfRing: 'half-ring', halfLeaf: 'half-leaf' };
 const capFiles = {
-  nutCap: 'half-nut', tailCap: 'half-tail', threeCap: 'half-three', discCap: 'half-disc', ornateCap: 'half-ornate',
-  pyramidCap: 'half-pyramid', fiveCap: 'half-five',
+  nutCap: 'half-nut', tailCap: 'half-tail', threeCap: 'half-three', ornateCap: 'half-ornate',
+  pyramidCap: 'half-pyramid', fiveCap: 'half-five', stopperCap: 'half-stopper',
 };
-const coreFiles = { wireGrip: 'half-wire', ashGrip: 'half-wood', hideGrip: 'half-hide' };
-const customFiles = { ...armFiles, ...capFiles, ...coreFiles };
+const customFiles = { ...armFiles, ...capFiles };
 const longBars = { longBar: 'longsword-bar', longArc: 'longsword-arc', longReverse: 'longsword-reverse' };
 const files = {
   ...customFiles,
   bluedCross: 'blued-cross', bluedCap: 'blued-cap', bluedGrip: 'blued-grip',
-  raisedCross: 'raised-cross', raisedCap: 'raised-cap', raisedGrip: 'raised-grip',
+  raisedCross: 'raised-cross', raisedCap: 'raised-cap',
   hookedCross: 'hooked-cross', hookedCap: 'hooked-cap', hookedGrip: 'hooked-grip',
   ...longBars,
   longWheel: 'longsword-wheel', longDisc: 'longsword-disc', longOrnate: 'longsword-ornate',
@@ -127,7 +123,7 @@ const extraCaps = {
   lobed5: lobes, writhen: assembly('writhen'),
 };
 const blued = assembly('bluedCross', 'bluedCap', 'bluedGrip');
-const raised = assembly('raisedCross', 'raisedCap', 'raisedGrip');
+const raised = assembly('raisedCross', 'raisedCap');
 const hooked = assembly('hookedCross', 'hookedCap', 'hookedGrip');
 type Choice = keyof typeof customFiles;
 const choices = Object.fromEntries((Object.keys(customFiles) as Choice[]).map(id => [id, assembly(id)])) as Record<Choice, ReturnType<typeof assembly<Choice>>>;
@@ -135,8 +131,7 @@ function setOf(config: SwordConfig) {
   const type = config.archetype;
   if (type === 'armingSword') return arming;
   if (type === 'vikingSword') return viking;
-  if (type === 'bastardSword' && (config.pommel.style === 'writhen' || (config.guard.style === 'roundCross' && !bastardCross(config))
-    || (config.finish.gripMaterial === 'leather' && !bastardBinding(config)))) return swiss;
+  if (bastardForm(config) === 'swiss') return swiss;
 }
 
 function selection({ form, guard, pommel, grip, finish }: SwordConfig) {
@@ -154,6 +149,7 @@ function earlySets(config: SwordConfig): (Assembly | undefined)[] {
     // A Form's hilt comes whole, the parts of every other choice one by one.
     const own = setOf(config);
     const set = (part?: Fitting) => !part ? own : part in choices ? choices[part as Choice]
+      : part === 'longBar' ? bars.longBar : part === 'longWheel' || part === 'longDisc' || part === 'longSpiral' ? caps[part]
       : part.startsWith('blued') ? blued : part.startsWith('raised') ? raised : hooked;
     return [
       set(bastardCross(config)), set(bastardCap(config)), set(bastardBinding(config)),
@@ -236,8 +232,11 @@ export function prepareBastardHilts(gl: WebGLRenderer) {
 
 /** The parts a station offers on the hand-and-a-half sword, when it opens. */
 export function prepareHandFittings(gl: WebGLRenderer, station: string | null) {
-  const set = station === 'guard' ? armFiles : station === 'pommel' ? capFiles : station === 'grip' ? coreFiles : undefined;
-  if (set) warmSets(gl, Object.keys(set).map(k => choices[k as Choice]));
+  const set = station === 'guard' ? armFiles : station === 'pommel' ? capFiles : undefined;
+  if (set) warmSets(gl, [
+    ...Object.keys(set).map(k => choices[k as Choice]),
+    ...(station === 'guard' ? [bars.longBar] : station === 'pommel' ? [caps.longWheel, caps.longDisc, caps.longSpiral] : []),
+  ]);
 }
 
 function warmSets(gl: WebGLRenderer, sets: Assembly[]) {

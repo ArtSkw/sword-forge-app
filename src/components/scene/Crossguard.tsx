@@ -1,4 +1,4 @@
-import { seatLeaf, setArms } from './bastardFit';
+import { seatLeaf } from './bastardFit';
 import { broadEngravedReach, fitLongBar } from './longswordBars';
 import { broadEnd, fitRoundBar, guardLeaf } from './longsword';
 import { drawBar, engravedReach } from './armingBar';
@@ -567,7 +567,7 @@ export function Crossguard({ cross, lateBar, bow, leaf, bar: longBar, tone, engr
   const integral = drawnLong || fitting === 'castillonBar';
   // The hand-and-a-half sword's own bars: a drawn billet, or a Form's bar at its measured span.
   const billet = lateBar && !(lateBar in BASTARD_SPAN);
-  const geo = useMemo(() => cross && billet ? setArms(cross, style, def, terminal)
+  const geo = useMemo(() => cross && billet ? fitLongBar(cross, style, def, terminal, false, true)
     : cross && drawn ? drawBar(cross, style, def, terminal, blade.halfWidth)
     : cross && drawnLong ? fitLongBar(cross, style, def, terminal, withEcusson && ecFaces)
     : cross && round ? fitRoundBar(cross, def.width, integral ? withEcusson && ecFaces : undefined)
@@ -580,7 +580,7 @@ export function Crossguard({ cross, lateBar, bow, leaf, bar: longBar, tone, engr
     const box = (cell: EngraveCell) => {
       if (!cross || !lateBar) return engraveBox(def, terminal, cell, clear, reach);
       const height = lateBar === 'raisedCross' ? .008 : .0065;
-      return { row: cell.row, centre: lateBar in BASTARD_SPAN ? BASTARD_SPAN[lateBar as keyof typeof BASTARD_SPAN] * .284 : .061, length: cell.aspect * height, height };
+      return { row: cell.row, centre: lateBar in BASTARD_SPAN ? BASTARD_SPAN[lateBar as keyof typeof BASTARD_SPAN] * .284 : def.width * .253, length: cell.aspect * height, height };
     };
     return { left: box(motif.left), right: box(motif.right), text: motif.text, relief: !!motif.relief, rows: hero ? 1 : ENGRAVE_ROWS };
   }, [hero, engraved, cross, lateBar, def, terminal, motif, clear, reach]);

@@ -15,8 +15,18 @@ export const BLUING = /* glsl */ `
           float rub = smoothstep(.48, .85, rubAlong + tip * .29);
           thin = clamp((ridge * (.034 + .69 * rub + tip * .26)
                + .19 * vWire.z + .08 * aWear + .12 * aPatina) * (1. - .82 * cavity), 0., 1.);
+          if (vWire.w > .5) {
+            // Trace the rolled shoulder and the eight long arrises directly.
+            // Their width stays independent of the texel pitch of the bake.
+            vec2 p = vSurfPos.xz / vec2(1., .99 - .102 * smoothstep(.009, .036, vSurfPos.y));
+            float across = length(p) * abs(sin(4. * (atan(p.y, p.x) - .06))) * .25;
+            float line = min(abs(vSurfPos.y + .01824), across + .00009);
+            float aa = max(.000045, .54 * fwidth(line));
+            float edge = 1. - smoothstep(.00022 - aa, .00022 + aa, line);
+            thin = (.13 * ridge + edge * (.38 + .29 * rubAlong + .1 * aWear)) * smoothstep(-.033, -.031, vSurfPos.y);
+          }
           hScale = 0.;
-          float iron = .046 + .024 * pressure + .28 * smoothstep(.52, .87, thin);
+          float iron = .046 + .024 * pressure + .22 * smoothstep(.49, .85, thin);
           diffuseColor.rgb = vec3(iron * (1. + .17 * filing - .34 * pits) * (1. - .71 * seat));
           hRough = -.292 + .056 * thin - .077 * filing + .097 * cavity + .093 * pits;
         }`;

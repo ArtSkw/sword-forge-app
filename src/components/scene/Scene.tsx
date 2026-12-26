@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { Sword } from './Sword';
+import { bastardForm } from '../../lib/bastardHilt';
 import { prepareBastardHilts, prepareEarlyHilts, prepareHandFittings, prepareLobes, prepareLongParts } from './fittings';
 import { warmPrograms } from './warmPrograms';
 import { setScreenshotSource } from '../../lib/screenshot';
@@ -304,7 +305,8 @@ function SceneContents() {
 
   useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
 
-  useEffect(() => { if (introRef.current.done && config.archetype === 'bastardSword') prepareBastardHilts(gl); }, [config.archetype, gl]);
+  const handForm = bastardForm(config);
+  useEffect(() => { if (introRef.current.done && handForm) prepareBastardHilts(gl); }, [handForm, gl]);
   useEffect(() => { if (config.archetype === 'bastardSword') prepareHandFittings(gl, station); }, [station, config.archetype, gl]);
   useEffect(() => {
     if (config.archetype === 'armingSword' && (formsOpen || station === 'guard' || station === 'pommel')) prepareEarlyHilts(gl, station === 'guard');
@@ -475,7 +477,7 @@ function SceneContents() {
     });
     if (progress >= 1) {
       introRef.current.done = true;
-      if (config.archetype === 'bastardSword') prepareBastardHilts(gl);
+      if (handForm) prepareBastardHilts(gl);
       if (config.archetype === 'longsword') prepareLongParts(gl);
       // The sword is in: build the programs of every other choice in the background (see warmPrograms).
       setTimeout(() => warmPrograms(gl, scene, camera, useConfigStore.getState().config.archetype), WARM_DELAY_MS);
