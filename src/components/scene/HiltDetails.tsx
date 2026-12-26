@@ -42,13 +42,15 @@ const ferruleRadius = (archetype: ArchetypeKey, end: 'top' | 'bottom', own: numb
   Math.max(own, (gripEndReach(archetype, end) + FERRULE_CLEAR) / MOUTH);
 // Open ferrule with a rolled lip, a chased line and a dark seat. Work in
 // mm measured from the mouth, then turn the section in ascending Y order.
-function fittedCollar(radius: number, h: number, top: boolean) {
+function fittedCollar(radius: number, h: number, top: boolean, wire: boolean) {
   // On bare wood the pommel neck sets the minimum width of the rolled lip.
   const bore = top ? radius : Math.max(radius, 0.01215);
   const r = (bore + FERRULE_CLEAR) * 1000 + 0.8;
+  // Turn the lip inward over the valleys of the last wire turn.
+  const mouth = r - (wire ? 1.68 : .8);
   const seat = 2000 * h;
   const profile: [number, number][] = [
-    [0, 2.5], [r - 0.8, 2.5], [r - 0.8, 0.3], [r - 0.5, 0], [r + 0.3, 0.2],
+    [0, 2.5], [mouth, 2.5], [mouth, 0.3], [mouth + 0.3, 0], [r + 0.3, 0.2],
     [r + 0.5, 0.8], [r + 0.3, 1.4], [r, 1.7], [r, 1.95],
     [r, 4.17], [r - 0.22, 4.45], [r, 4.73],
     [r, seat - 1.2], [r, seat - 0.4], [r - 0.4, seat], [0, seat],
@@ -91,9 +93,9 @@ export function HiltDetails({ ferrules = true, topFerrule = true, bottomFerrule 
   const bottom = hero ? wrappedEnd(archetype, 'bottom', length, 1.5 * h, shape, wrap) : ferruleRadius(archetype, 'bottom', r.bottomSpacerRadiusTop);
   const geos = useMemo(() => ({
     block: b.shown ? turnedGeometry(block(b.radius, b.halfHeight, b.bottom), { flatten: b.flatten, segments: 64 }) : null,
-    top: hero ? fittedCollar(top, h, true) : turnedGeometry(ferrule(top, h), { flatten: GRIP_FLATTEN, segments: 64, bevel: 0.0004 }),
-    bottom: hero ? fittedCollar(bottom, h, false) : turnedGeometry(ferrule(bottom, h), { flatten: GRIP_FLATTEN, segments: 64, bevel: 0.0004 }),
-  }), [hero, top, bottom, h, b.shown, b.radius, b.halfHeight, b.bottom, b.flatten]);
+    top: hero ? fittedCollar(top, h, true, wrap === 'wire') : turnedGeometry(ferrule(top, h), { flatten: GRIP_FLATTEN, segments: 64, bevel: 0.0004 }),
+    bottom: hero ? fittedCollar(bottom, h, false, wrap === 'wire') : turnedGeometry(ferrule(bottom, h), { flatten: GRIP_FLATTEN, segments: 64, bevel: 0.0004 }),
+  }), [hero, top, bottom, h, wrap, b.shown, b.radius, b.halfHeight, b.bottom, b.flatten]);
   useEffect(() => () => Object.values(geos).forEach((g) => g?.dispose()), [geos]);
   const material = (s: typeof fit) => <meshStandardMaterial key={s.key} {...s.props} color={color} metalness={1} roughness={roughness} emissive={emissive} emissiveIntensity={emissiveIntensity} />;
   return (

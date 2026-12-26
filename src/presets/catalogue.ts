@@ -170,14 +170,14 @@ export const FORMS: Record<ArchetypeKey, Form[]> = {
       anchor: 'After Wallace Collection A475',
       anchorUrl: wallace(60968),
       note: 'A long fish-tail pommel over a round cross ending in knobs, on a blackened hilt.',
-      story: 'A blackened hilt with a straight cross, round in section, ending in knobs, and a small leaf-shaped projection over the blade. The pommel is a long fish-tail, and a fleur-de-lys mark sits 24 cm below the guard. The Wallace compares it with a two-hander from Castillon in the Royal Armouries; its records give dates from about 1450 to 1520.',
-      blade: 'xviiia', guard: 'roundCross', pommel: 'fishtail', grip: 'cord', steel: 'satin', fittings: 'darkIron', ecusson: true },
+      story: 'A blackened hilt with a straight cross, round in section, ending in knobs, and a small leaf-shaped projection over the blade. The pommel is a long fish-tail, and a fleur-de-lys mark sits 24 cm below the guard. The Wallace Collection compares it with a two-hander from Castillon in the Royal Armouries.',
+      blade: 'xviiia', guard: 'roundCross', pommel: 'fishtail', grip: 'cord', steel: 'satin', fittings: 'darkIron', ecusson: true, guardCm: 20, gripCm: 20.2 },
     { id: 'milanese', name: 'Milanese court', era: c('1460'), years: [1450, 1470],
       anchor: 'After Wallace Collection A466',
       anchorUrl: wallace(60959),
       note: 'A gilt-bronze Italian fish-tail pommel and a black horn grip on a slim, acute blade.',
-      story: 'An Italian longsword of about 1460 with what the Wallace calls an authentic medieval fish-tail pommel of gilt bronze. The grip is black horn. The catalogue notes a Visconti sword at the Cluny with the same kind of pommel.',
-      blade: 'xv', guard: 'roundCross', pommel: 'fishtail', grip: 'wood', gripColor: '#1f1b18', steel: 'polished', fittings: 'gilt', terminal: 'finial' },
+      story: 'The gilt-bronze pommel dates to about 1460. A fine ridge divides its two wings, with a notch cut into each outer edge. The black horn grip and the gilt copper cross with its half-round ends are later additions.',
+      blade: 'xv', guard: 'roundCross', pommel: 'fishtail', grip: 'wood', gripColor: '#1f1b18', steel: 'polished', fittings: 'gilt', terminal: 'finial', guardCm: 17.5, gripCm: 10.3 },
   ],
   bastardSword: [
     // The writhen pommel is the bastard sword's instant tell (research), so this Form leads.

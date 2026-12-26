@@ -1,11 +1,17 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Mesh, TextureLoader, MathUtils, type Texture, Float32BufferAttribute, type BufferGeometry, type WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { armingBar, armingCap } from '../../lib/hilt';
+import { armingBar, armingCap, fittedCap, longswordBar } from '../../lib/hilt';
 import { LOW_TIER } from '../../lib/tier';
 import type { ArchetypeKey, SwordConfig } from '../../store/configStore';
 
+const longBars = { longBar: 'longsword-bar', longArc: 'longsword-arc', longReverse: 'longsword-reverse' };
 const files = {
+  ...longBars,
+  longWheel: 'longsword-wheel', longDisc: 'longsword-disc', longOrnate: 'longsword-ornate',
+  longNut: 'longsword-nut', longSpiral: 'longsword-spiral',
+  longTrefoil: 'longsword-trefoil',
+  castillonBar: 'castillon-cross', castillonTail: 'castillon-tail', milaneseBar: 'milanese-cross', milaneseTail: 'milanese-tail',
   quillons: 'swiss-cross', writhen: 'swiss-writhen', waist: 'swiss-grip',
   normanBar: 'norman-cross', normanCap: 'norman-cap', imperialBar: 'imperial-cross', imperialCap: 'imperial-cap',
   armingPyramid: 'arming-pyramid', disc: 'arming-disc', ornate: 'arming-ornate', scentStopper: 'arming-stopper', fishtail: 'arming-fish', lobed3: 'arming-trefoil',
@@ -43,7 +49,7 @@ async function readPart(part: Fitting) {
   tooling[part].value = relief;
   const geo: BufferGeometry = mesh.geometry;
   geo.computeBoundingBox();
-  if (part === 'normanBar' || part === 'imperialBar' || part === 'cross' || part === 'bar' || part === 'quillons') {
+  if (part in longBars || part === 'castillonBar' || part === 'milaneseBar' || part === 'normanBar' || part === 'imperialBar' || part === 'cross' || part === 'bar' || part === 'quillons') {
     const pos = geo.getAttribute('position');
     const chart = new Float32BufferAttribute(new Float32Array(pos.count * 2), 2);
     for (let i = 0; i < pos.count; i++) chart.setXY(i, pos.getX(i), pos.getY(i));
@@ -85,10 +91,18 @@ function assembly<T extends Fitting>(...parts: T[]) {
 
 const arming = assembly('cross', 'wheel', 'grip');
 const blanks = { bowBlank: assembly('bowBlank'), barBlank: assembly('barBlank') };
+const bars = { longBar: assembly('longBar'), longArc: assembly('longArc'), longReverse: assembly('longReverse') };
+const castillon = assembly('castillonBar', 'castillonTail');
+const milanese = assembly('milaneseBar', 'milaneseTail');
 const norman = assembly('normanBar', 'normanCap');
 const imperial = assembly('imperialBar', 'imperialCap');
 const viking = assembly('bar', 'pyramid', 'binding');
 const lobes = assembly('lobed5');
+const caps = {
+  longWheel: assembly('longWheel'), longDisc: assembly('longDisc'), longOrnate: assembly('longOrnate'),
+  longTrefoil: assembly('longTrefoil'), longNut: assembly('longNut'),
+  pyramid: assembly('pyramid'), lobed5: lobes, longSpiral: assembly('longSpiral'),
+};
 const swiss = assembly('quillons', 'writhen', 'waist');
 const extraCaps = {
   disc: assembly('disc'), ornate: assembly('ornate'), scentStopper: assembly('scentStopper'),
@@ -97,13 +111,27 @@ const extraCaps = {
 };
 const setOf = (type: ArchetypeKey) => type === 'armingSword' ? arming : type === 'vikingSword' ? viking : type === 'bastardSword' ? swiss : undefined;
 
-export function useFittings({ archetype, guard, pommel, form }: SwordConfig) {
-  const set = setOf(archetype);
-  useSelection(set, `${form}|${guard.style}|${pommel.style}`);
+function selection({ form, guard, pommel, finish }: SwordConfig) {
+  return `${form}|${guard.style}|${guard.terminal}|${pommel.style}|${finish.gripMaterial}|${finish.hardwareTone}`;
+}
+
+export function useFittings(config: SwordConfig) {
+  const set = setOf(config.archetype);
+  useSelection(set, selection(config));
   return useSyncExternalStore(subscribe, () => set?.read());
 }
 
 function earlySets(config: SwordConfig) {
+  if (config.archetype === 'longsword') {
+    const cap = fittedCap(config);
+    const round = longswordBar(config);
+    return [
+      cap === 'castillonTail' || round === 'castillonBar' ? castillon : undefined,
+      cap === 'milaneseTail' || round === 'milaneseBar' ? milanese : undefined,
+      round && round !== 'castillonBar' && round !== 'milaneseBar' ? bars[round] : undefined,
+      cap && cap !== 'castillonTail' && cap !== 'milaneseTail' && cap !== 'imperialCap' && cap !== 'normanCap' ? caps[cap] : undefined,
+    ] as const;
+  }
   const cap = armingCap(config);
   const bar = armingBar(config);
   const style = config.pommel.style;
@@ -115,7 +143,7 @@ function earlySets(config: SwordConfig) {
   ] as const;
 }
 
-// Retry a failed transfer only when the Form, the cross or the pommel is chosen again, not on every edit.
+// Retry a failed transfer on a new hilt choice. Scrubbing age keeps the current request.
 function useSelection(set: { request: (retry?: boolean) => unknown } | undefined, choice: string) {
   useEffect(() => { set?.request(true); }, [set, choice]);
 }
@@ -126,7 +154,7 @@ export function useEarlyHilts(wanted: SwordConfig) {
   const [{ target, config }, show] = useState({ target: wanted, config: wanted });
   const sets = earlySets(wanted);
   const [a, b, c, d] = sets;
-  const choice = `${wanted.form}|${wanted.guard.style}|${wanted.pommel.style}`;
+  const choice = selection(wanted);
   useSelection(a, choice);
   useSelection(b, choice);
   useSelection(c, choice);
@@ -145,8 +173,8 @@ export function useEarlyHilts(wanted: SwordConfig) {
     return () => { active = false; clearTimeout(timer); };
   }, [a, b, c, d, config, wanted]);
   const [first, second, stock, pommel] = earlySets(config);
-  const iron = useSyncExternalStore(subscribe, () => first?.read());
-  const gilt = useSyncExternalStore(subscribe, () => second?.read());
+  const iron = useSyncExternalStore<Partial<Record<Fitting, BufferGeometry>> | undefined>(subscribe, () => first?.read());
+  const gilt = useSyncExternalStore<Partial<Record<Fitting, BufferGeometry>> | undefined>(subscribe, () => second?.read());
   const blank = useSyncExternalStore<Partial<Record<Fitting, BufferGeometry>> | undefined>(subscribe, () => stock?.read());
   const cap = useSyncExternalStore<Partial<Record<Fitting, BufferGeometry>> | undefined>(subscribe, () => pommel?.read());
   return { config, early: { ...iron, ...gilt, ...blank, ...cap } };
@@ -154,7 +182,15 @@ export function useEarlyHilts(wanted: SwordConfig) {
 
 /** Warm both pairs when the Form list or a station offering them opens. */
 export function prepareEarlyHilts(gl: WebGLRenderer, guard: boolean) {
-  for (const set of [norman, imperial, ...(guard ? Object.values(blanks) : [])]) {
+  warmSets(gl, [norman, imperial, ...(guard ? Object.values(blanks) : [])]);
+}
+
+export function prepareLongParts(gl: WebGLRenderer, station?: 'guard' | 'pommel') {
+  warmSets(gl, station === 'guard' ? Object.values(bars) : station === 'pommel' ? Object.values(caps) : [castillon, milanese]);
+}
+
+function warmSets(gl: WebGLRenderer, sets: { request(): Promise<void>; read(): Partial<Record<Fitting, BufferGeometry>> | undefined }[]) {
+  for (const set of sets) {
     set.request().then(() => {
       if (gl.getContext().isContextLost()) return;
       for (const part of Object.keys(set.read() ?? {}) as Fitting[]) {
@@ -165,9 +201,11 @@ export function prepareEarlyHilts(gl: WebGLRenderer, guard: boolean) {
   }
 }
 
-/** The five-lobe cap comes on its own: few Viking swords are made with it. `wanted`: this sword wears it. */
-export function useLobes(wanted: boolean) {
-  useEffect(() => { if (wanted) lobes.request(true); }, [wanted]);
+const vikingLobes = (c: SwordConfig) => c.archetype === 'vikingSword' && c.pommel.style === 'lobed5' ? lobes : undefined;
+
+/** The five-lobe cap comes on its own: few Viking swords are made with it. */
+export function useLobes(config: SwordConfig) {
+  useSelection(vikingLobes(config), selection(config));
   return useSyncExternalStore(subscribe, () => lobes.read()?.lobed5);
 }
 
@@ -176,9 +214,33 @@ export function prepareLobes(gl: WebGLRenderer) {
   lobes.request().then(() => { const map = tooling.lobed5.value; if (map && !gl.getContext().isContextLost()) gl.initTexture(map); });
 }
 
-/** Settles when this sword's fittings are in, or could not be had: an export must not change parts halfway. */
-export function fittingsSettled(config: SwordConfig, most = 8000): Promise<unknown> {
-  const five = config.archetype === 'vikingSword' && config.pommel.style === 'lobed5';
-  const ready = Promise.all([setOf(config.archetype)?.request(true), five && lobes.request(true), ...earlySets(config).map(set => set?.request(true))]);
-  return Promise.race([ready, new Promise((r) => setTimeout(r, most))]);
+function fittingSets(config: SwordConfig) {
+  return [setOf(config.archetype), vikingLobes(config), ...earlySets(config)].filter(set => set !== undefined);
+}
+
+export function fittingsReady(config: SwordConfig) {
+  return fittingSets(config).every(set => set.read());
+}
+
+/** Share the live sword's requests, with one retry for each failed set and one deadline for the whole sword. */
+export function fittingsSettled(config: SwordConfig, most = 8000, signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return Promise.resolve(false);
+  const sets = fittingSets(config);
+  return new Promise(resolve => {
+    let waiting = true;
+    const stop = () => finish(false);
+    const timer = setTimeout(stop, most);
+    function finish(ready: boolean) {
+      if (!waiting) return;
+      waiting = false;
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', stop);
+      resolve(ready);
+    }
+    signal?.addEventListener('abort', stop);
+    Promise.all(sets.map(async set => {
+      await set.request();
+      if (waiting && !set.read()) await set.request(true);
+    })).then(() => finish(sets.every(set => set.read())), stop);
+  });
 }

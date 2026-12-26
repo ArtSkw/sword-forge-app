@@ -1,3 +1,4 @@
+import { longGrind } from './hilt';
 import type { ArchetypeKey, BladeWidth, FullerStyle, SwordConfig } from '../store/configStore';
 import { SWORD_TYPES } from '../presets/swordTypes';
 import { BLADE_PROFILES } from '../presets/catalogue';
@@ -21,7 +22,10 @@ export type BladeSpec = {
   typeXI?: boolean;
   typeXII?: boolean;
   typeXIV?: boolean;
+  typeXX?: boolean;
   longRunout?: boolean;
+  acutePoint?: boolean;
+  sweptPoint?: boolean;
   length: number;               // m
   halfWidth: number;            // m
   halfThick: number;            // m, at the base
@@ -78,6 +82,9 @@ export function bladeSpec(config: SwordConfig): BladeSpec {
   const profiles = BLADE_PROFILES[config.archetype] ?? [];
   const profile = profiles.find((p) => p.id === config.blade.profile) ?? profiles[0];
   const spec = build(config.archetype, profile, config.blade);
+  if (longGrind(config)) spec.acutePoint = true;
+  if (config.archetype === 'longsword' && profile?.id === 'xx') spec.typeXX = true;
+  if (config.archetype === 'longsword' && profile?.id === 'xviiia') spec.sweptPoint = true;
   // Whittlesea has its own single fuller. The broad X and slender XI carry the
   // hollow nearly to the point, the XIV only halfway down the blade.
   spec.longRunout = config.archetype === 'armingSword' && spec.section === 'lenticular' && !spec.ricasso
@@ -114,6 +121,13 @@ function corner(t: number, tc: number, vc: number, s0: number, s1: number, r: nu
 // The double-edged taper: straight to taperEnd, then straight to the point, the shoulder between rounded.
 function taper(s: BladeSpec, t: number) {
   const hw = s.halfWidth, te = s.taperEnd, mid = hw * s.midWidth;
+  // Keep the initial taper and progressively increase the curvature
+  // towards the point. The broader the forte, the later the turn.
+  if (s.acutePoint) {
+    const slope = Math.min(1, (1 - s.midWidth) / te);
+    const power = s.sweptPoint ? 4.3 : 1 + .82 / (1 - Math.min(te, .96));
+    return hw * (slope * (1 - t) + (1 - slope) * (1 - t ** power));
+  }
   // Type X, the Swiss and broad Viking blades sweep into a rounded point. Continue the
   // body's taper under an elliptical arc so the slopes agree at the join.
   if (s.typeX || s.swiss || (s.archetype === 'vikingSword' && s.shoulder > 0)) {

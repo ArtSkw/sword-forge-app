@@ -15,11 +15,12 @@ import type { ArchetypeKey, SwordConfig } from '../store/configStore';
 
 const HASH_PREFIX = 's=';
 const MAX_NAME_LEN = 40;
+const LINK_VERSION: Partial<Record<ArchetypeKey, number>> = { longsword: 4 };
 
 type Group = 'blade' | 'guard' | 'grip' | 'pommel' | 'finish';
 
 type SharedPayload = {
-  v: 3;
+  v: number;
   a: ArchetypeKey;
   f?: string;
   n?: string;
@@ -188,7 +189,7 @@ export function sanitizeBladeName(name: string): string {
 /** The hash (without '#') that carries a sword config and its optional custom name. */
 export function encodeSwordHash(config: SwordConfig, bladeName = ''): string {
   const base = baseFor(config.archetype, config.form);
-  const payload: SharedPayload = { v: 3, a: config.archetype };
+  const payload: SharedPayload = { v: LINK_VERSION[config.archetype] ?? 3, a: config.archetype };
   if (config.form && config.form !== formsOf(base)[0]?.id) payload.f = config.form;
   const cleanName = sanitizeBladeName(bladeName);
   if (cleanName) payload.n = cleanName;
@@ -233,13 +234,18 @@ export function decodeSwordHash(hashIn: string): { config: SwordConfig; bladeNam
     };
     // Links made before v 2 left the Swiss writhen sword's fittings out: they were dark iron then.
     const version = typeof data.v === 'number' ? data.v : 1;
-    if (version < 2 && config.form === 'swiss' && !(isRecord(data.x) && 'hardwareTone' in data.x)) config.finish = { ...config.finish, hardwareTone: 'darkIron' };
+    if (version < 2 && arch === 'bastardSword' && config.form === 'swiss' && !(isRecord(data.x) && 'hardwareTone' in data.x)) config.finish = { ...config.finish, hardwareTone: 'darkIron' };
     // The Imperial used a disc until v3. An explicit pommel always takes precedence.
     if (version < 3 && arch === 'armingSword' && config.form === 'imperial' && !(isRecord(data.p) && 'style' in data.p)) {
       config.pommel = { ...config.pommel, style: 'disc' };
     }
     // Keep a pre-v3 gilt winding even when the sword is shared again.
     if (version < 3 && silverWire(config)) config.finish = { ...config.finish, legacyGoldWire: true };
+    // Earlier fish-tail Forms used the type's standard grip and cross lengths.
+    if (version < 4 && arch === 'longsword' && (config.form === 'castillon' || config.form === 'milanese')) {
+      if (!(isRecord(data.g) && 'cm' in data.g)) config.guard = { ...config.guard, cm: undefined };
+      if (!(isRecord(data.r) && 'cm' in data.r)) config.grip = { ...config.grip, cm: undefined };
+    }
     const bladeName = typeof data.n === 'string' ? sanitizeBladeName(data.n) : '';
     return { config, bladeName };
   } catch {
@@ -279,6 +285,11 @@ if (import.meta.env.DEV) {
     }
     const shared = sword && decodeSwordHash(encodeSwordHash(sword))?.config;
     if (!sword || !shared || silverWire(sword) !== (v >= 3) || silverWire(shared) !== (v >= 3)) console.error('[shareUrl] the Imperial changed its wire');
+  }
+  for (const f of ['castillon', 'milanese']) {
+    const earlier = decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v: 3, a: 'longsword', f })))?.config;
+    if (!earlier || earlier.grip.cm || earlier.guard.cm || earlier.pommel.style !== 'fishtail'
+      || canon(decodeSwordHash(encodeSwordHash(earlier))?.config) !== canon(earlier)) console.error('[shareUrl] the fish-tail hilt changed length');
   }
   const hostile = toBase64Url('{"v":1,"a":"armingSword","g":{"cm":1e9,"style":"nope","mm":{},"__proto__":{"x":1}},"x":{"gripColor":1,"age":1e999},"b":{"length":"huge"}}');
   const got = decodeSwordHash(`s=${hostile}`)?.config, def = baseFor('armingSword');

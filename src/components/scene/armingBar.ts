@@ -7,7 +7,7 @@ const mix = MathUtils.lerp;
 
 // Stations of a terminal in its own axial plane, in mm. Each section runs
 // from the blade side of the bar around to the grip side on both UV charts.
-function terminal(end: GuardTerminal, t: number) {
+export function terminal(end: GuardTerminal, t: number) {
   if (end === 'knob') {
     const a = mix(-1.11, Math.PI / 2, Math.max(0, (t - 1 / 3) * 1.5));
     const r = 7.4 * Math.cos(a);
@@ -36,6 +36,21 @@ function terminal(end: GuardTerminal, t: number) {
   };
   const r = along(2);
   return { x: along(1), r, z: r };
+}
+
+export function fourLeaf(along: number, radial: number, face: number, b: number, phase: number) {
+  // A four-leaf punch. The ridges between the spherical leaves run
+  // down to the little flat left by the centre of the die.
+  const rho = Math.hypot(along, radial);
+  const dir = Math.max(Math.abs(along), Math.abs(radial)) / Math.max(rho, 1e-8);
+  const radius = mix(8.5, 10 * dir, ease(.24, .93, rho));
+  const lobe = ease(.16, .60, rho) * dir ** 4;
+  along = (21 + along * radius) * Math.min(1, 4 * phase);
+  radial *= radius;
+  face *= 2.82 + 3.17 * lobe;
+  if (rho < .16) face = 2.79 * Math.sign(b);
+  if (phase < .25) face = mix(2.1 * b, face, ease(.12, .25, phase));
+  return { along, radial, face };
 }
 
 // The drawn neck shortens on stock barely wider than the blade.
@@ -113,17 +128,7 @@ export function drawBar(blank: BufferGeometry, style: GuardStyle, d: GuardDef, e
       const c = Math.cos(a), b = seam ? 0 : Math.sin(a) * Math.sign(z);
       let along = section.x, radial = section.r * c, face = section.z * b;
       if (end === 'quatrefoil') {
-        // A four-leaf punch. The ridges between the spherical leaves run
-        // down to the little flat left by the centre of the die.
-        const rho = Math.hypot(along, radial);
-        const dir = Math.max(Math.abs(along), Math.abs(radial)) / Math.max(rho, 1e-8);
-        const radius = mix(8.5, 10 * dir, ease(.24, .93, rho));
-        const lobe = ease(.16, .60, rho) * dir ** 4;
-        along = (21 + along * radius) * Math.min(1, 4 * t / rings);
-        radial *= radius;
-        face *= 2.82 + 3.17 * lobe;
-        if (rho < .16) face = 2.79 * Math.sign(b);
-        if (t / rings < .25) face = mix(2.1 * b, face, ease(.12, .25, t / rings));
+        ({ along, radial, face } = fourLeaf(along, radial, face, b, t / rings));
       }
       if (t) {
         along -= (full - length) * Math.min(1, along / neckEnd);

@@ -112,9 +112,9 @@ export function useStationChoices(station: StationId | null): StationChoices | n
     }
     const pommelArt = (style: typeof config.pommel.style) => {
       if (arch === 'armingSword') return style === 'wheel' ? 'pommel-wheel' : `pommel-armingSword-${style}`;
+      if (arch === 'longsword') return `pommel-longsword-${style}`;
       if (style === 'wheel') return 'pommel-wheel-turned';
       if (arch !== 'vikingSword' && ['brazilNut', 'disc', 'pyramid', 'lobed3', 'lobed5'].includes(style)) return `pommel-${style}-plain`;
-      if (arch === 'longsword' && style === 'scentStopper') return 'pommel-longsword-scentStopper';
       if (arch === 'bastardSword' && style === 'writhen') return 'pommel-bastardSword-writhen';
       return `pommel-${style}`;
     };
@@ -124,12 +124,12 @@ export function useStationChoices(station: StationId | null): StationChoices | n
     // A Messer's grip is wooden scales, bare or leather-covered.
     const gripArt = (material: typeof config.finish.gripMaterial) => {
       if (arch === 'armingSword') return material === 'leather' ? 'grip-leather' : `grip-armingSword-${material}`;
+      if (arch === 'longsword') return `grip-longsword-${material}`;
       if (material === 'leather') {
         if (arch === 'vikingSword' || arch === 'bastardSword') return `grip-${arch}-leather`;
         return 'grip-leather-strip';
       }
       if (material === 'wood' && arch !== 'vikingSword') return 'grip-wood-turned';
-      if (material === 'cord' && arch === 'longsword') return 'grip-longsword-cord';
       return `grip-${material}`;
     };
     cards = GRIPS.filter((g) => config.grip.hilt !== 'messer' || g.id === 'wood' || g.id === 'leather').map((g) => ({ ...g, period: ofForm(g, form?.grip), off: off(g, form?.grip), selected: config.finish.gripMaterial === g.id, art: <PartArt name={gripArt(g.id)} bleed />, apply: () => update('finish', { gripMaterial: g.id }) }));

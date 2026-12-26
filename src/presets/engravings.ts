@@ -9,7 +9,7 @@ import type { ArchetypeKey } from '../store/configStore';
 export const ENGRAVE_ROWS = 9;
 const CELL = {
   knot: { row: 0, aspect: 3.91, line: 0.105 },
-  maria: { row: 3, aspect: 2.55, line: 0.113 },
+  spray: { row: 0, aspect: 3.75, line: 0.09 },
   dragon: { row: 5, aspect: 3.29, line: 0.066 },
   writhen: { row: 6, aspect: 3.98, line: 0.082 },
   dragonHead: { row: 7, aspect: 2.82, line: 0.082 },
@@ -28,9 +28,8 @@ export const GUARD_ENGRAVINGS: Record<ArchetypeKey, GuardEngraving> = {
     anchor: 'the Abingdon sword, Ashmolean AN1890.14', anchorUrl: 'https://britisharchaeology.ashmus.ox.ac.uk/highlights/abingdon-sword.html' },
   armingSword: { left: CELL.knot, right: CELL.knot, text: false,
     note: 'An interlaced ribbon engraved on each arm, with the loops facing out towards the tips.' },
-  longsword: { left: CELL.maria, right: CELL.maria, text: true,
-    note: 'maria on each arm in black-letter: the invocation of the Virgin engraved on the hilt of a hand-and-a-half sword of the early fifteenth century.',
-    anchor: 'the Met 2006.564', anchorUrl: 'https://www.metmuseum.org/art/collection/search/27966' },
+  longsword: { left: CELL.spray, right: CELL.spray, text: false,
+    note: 'A spray of leaves cut into each arm, opening towards the ends of the cross.' },
   bastardSword: { left: CELL.writhen, right: CELL.writhen, text: false,
     note: 'A writhen band on each arm, spiral flutes between two collars: the spiral chiselling of German hand-and-a-half hilts of about 1510.',
     anchor: 'V&A M.602-1927', anchorUrl: 'https://collections.vam.ac.uk/item/O97449/' },
