@@ -88,7 +88,7 @@ function addFlowers(geo: THREE.BufferGeometry, station: number, place: (side: nu
       tangent.setXYZW(from + i, v.x, v.y, v.z, 1);
       uv.setXY(from + i, uv.getX(patch), uv.getY(patch));
       wire.setXYZW(from + i, recess[i], 0, 0, 0);
-      chart.setXY(from + i, at.x / 1000, at.y / 1000);
+      chart.setXY(from + i, at.x / 1000, p.y * station / 1000);
     });
     for (let i = 0; i < index.length; i += 3) faces.push(from + index[i], from + index[i + (side > 0 ? 1 : 2)], from + index[i + (side > 0 ? 2 : 1)]);
   });

@@ -251,7 +251,7 @@ function gripGeometry(len: number, rBot: number, rTop: number, material: GripMat
   geo.setIndex(new THREE.BufferAttribute(index, 1));
   if (archetype === 'longsword') {
     geo.computeVertexNormals();
-    if (!fitted && !wound && !drawn && !timber) return geo;
+    if (!fitted && !wound && !drawn && !timber && !hideWrap) return geo;
     const normals = geo.getAttribute('normal'), a = new THREE.Vector3(), b = new THREE.Vector3();
     for (let i = 0; i <= rows; i++) {
       const j = i * cols;

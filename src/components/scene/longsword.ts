@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { shapeAt } from './gripForm';
+import { shapeAt, wrappedEnd } from './gripForm';
 import type { GripShape } from '../../store/configStore';
 import { LOW_TIER } from '../../lib/tier';
 
@@ -41,6 +41,9 @@ export function guardLeaf(faceAt: (y: number) => (x: number) => number) {
 // pommel. Follow the carved slopes as they turn around the oval.
 export function hornGrip(len: number, shape: GripShape, tail: boolean, round: boolean, slimNeck = false) {
   const pos: number[] = [], uv: number[] = [], shade: number[] = [], index: number[] = [];
+  // An end without a cast fitting stands in an open collar, bored for the wooden core (HiltDetails.tsx): fill its mouth.
+  const collared = !tail && !slimNeck;
+  const head = wrappedEnd('longsword', 'top', len, .009, shape, 'wood') * 1000, heel = wrappedEnd('longsword', 'bottom', len, .009, shape, 'wood') * 1000;
   const n = LOW_TIER ? 72 : 112, rows = LOW_TIER ? 62 : 104;
   for (let i = 0; i <= rows; i++) {
     // Tighter stations around the returning tips of both carved leaves.
@@ -75,9 +78,10 @@ export function hornGrip(len: number, shape: GripShape, tail: boolean, round: bo
       const width = (11.75 + 2.4 * smooth(t, .05, .83)) * swell + moulding + relief;
       const deep = (9.1 + .83 * Math.sin(Math.PI * t)) * swell + moulding + relief;
       const seat = smooth(t, .78, .989);
-      const x = width + ((round ? 11.97 : 10.1) - width) * seat;
-      const z = deep + ((round ? 5.91 : 7.72) - deep) * seat;
-      const base = (slimNeck ? .78 + .22 * smooth(t, 0, .23) : tail ? 1 : .91 + .09 * smooth(t, 0, .13)) * (1 - .067 * smooth(t, .978, 1));
+      const fill = collared ? 1 - smooth(t, 0, .32) : 0;
+      const x = width + ((round ? 11.97 : 1.12 * head) - width) * seat + (1.12 * heel - width) * fill;
+      const z = deep + ((round ? 5.91 : .86 * head) - deep) * seat + (.86 * heel - deep) * fill;
+      const base = (slimNeck ? .78 + .22 * smooth(t, 0, .23) : 1) * (round ? 1 - .067 * smooth(t, .978, 1) : 1);
       pos.push(.001 * c * x * base, (t - .5) * len, .001 * s * z * base);
       uv.push(Math.atan2(s, c) / (2 * Math.PI) + (quadrant >= 2 ? 1 : 0), t * len);
       shade.push(1 + .19 * edge + .56 * cut * carve * (1 - returnCut) + .5 * (1 - smooth(Math.min(t, 1 - t), 0, .04)));

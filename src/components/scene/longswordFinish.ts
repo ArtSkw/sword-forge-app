@@ -86,7 +86,7 @@ export const FISHTAIL_METAL = /* glsl */ `
       hRough = -.131 - .016 * polished - .077 * worn - .083 * stroke;
       hScale *= .24;
       // The return of the leaf is filed to the same finish on both faces.
-      float leaf = uEarly > -.9 ? 0. : (1. - vWire.w) * smoothstep(.0097, .0125, p.y) * (1. - smoothstep(.0115, .0135, abs(p.x)));
+      float leaf = uEarly > -.9 ? 0. : (1. - vWire.w) * smoothstep(.0111, .0128, p.y) * (1. - smoothstep(.0115, .0135, abs(p.x)));
       diffuseColor.rgb += leaf * (.106 + .058 * crest);
       hScale = mix(hScale, .94, leaf);
       hRough += .066 * leaf;
