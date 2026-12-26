@@ -1,5 +1,28 @@
 import * as THREE from 'three';
 
+export const LONG_CORD = /* glsl */ `
+          // A level turn binds each end of the winding. Continue the
+          // spun fibres over it, with a shadow in the return to the helix.
+          float turn = vSurfUv.y / SURF_WRAP_PITCH + vSurfUv.x;
+          float roll = abs(2. * fract(turn) - 1.);
+          float bound = 1. - smoothstep(1.13, 1.62, vSurfRecess);
+          float seam = 1. - smoothstep(.02, .38, abs(vSurfRecess - 1.25));
+          float winding = length(vec2(dFdx(turn), dFdy(turn)));
+          float fine = exp(-4.6 * winding * winding);
+          gGroove = max(seam, smoothstep(.64, 1., roll) * (1. - bound)) * fine;
+          // Use the unbroken helix for derivatives, including at a valley.
+          float spun = 21. * vSurfUv.x + .73 * vSurfUv.y / SURF_WRAP_PITCH;
+          vec2 rate = vec2(dFdx(spun), dFdy(spun));
+          gResolve = exp(-6.3 * dot(rate, rate));
+          gCrown = mix(sqrt(max(0., 1. - roll * roll)), 1., bound);
+          gPly = 6.283185 * spun;
+          float fibre = surfNoise(vec3(11. * spun, 1.6 * turn, 3.)) - .5;
+          float light = .96 + .46 * cos(gPly) - .13 * cos(2. * gPly);
+          float shade = mix(1., light + .57 * fibre * fine, gResolve);
+          diffuseColor.rgb = mix(diffuse, vec3(dot(diffuse, vec3(.3, .6, .1))), .18);
+          diffuseColor.rgb *= mix(1.72, 2.58, fine) * shade * (1. - .76 * gGroove);
+`;
+
 // Follow the stock along the arms and across the flaring planes of the
 // fish-tail. The last file strokes cut through the earlier hammer flats.
 export const FISHTAIL_METAL = /* glsl */ `
@@ -24,8 +47,8 @@ export const FISHTAIL_METAL = /* glsl */ `
       vec3 scale = mix(vec3(.062, .069, .077), vec3(.099, .068, .048), .35 + .52 * hollow + .15 * plane);
       float worn = clamp(rubLine + .64 * border * polished * smoothstep(.2, .88, abs(vSurfNormal.z)), 0., 1.);
       if (uEarly < -1.5) {
-        // The narrow lands were filed in one pass along the whole neck.
-        worn = .075 + .115 * worn + .62 * border;
+        // The arris and the outside roll show through the blackening.
+        worn = .065 + .13 * worn + .79 * border;
         hollow *= .36;
         cavity *= .36;
       }
@@ -48,6 +71,13 @@ export const FISHTAIL_METAL = /* glsl */ `
     }
     // The upset end of the tang is bare iron, even in a gilt casting.
     float head = vWire.w * vWire.z * 3.45;
+    if (uEarly < -1.5) {
+      float cut = -p.y - .71 * abs(p.x) - .036 + .00028 * stroke;
+      float wedge = smoothstep(-.00024, .00024, cut) * (1. - head);
+      diffuseColor.rgb += .058 * (1. - smoothstep(.0, .00052, abs(cut + .00035)));
+      diffuseColor.rgb *= 1. - .79 * wedge;
+      hRough += .17 * wedge;
+    }
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.117, .092, .072) * grain, head);
     diffuseColor.rgb *= 1. - vec3(.65, .76, .83) * hollow;
     hRough += .103 * hollow + .031 * head;
@@ -58,6 +88,10 @@ export const FISHTAIL_METAL = /* glsl */ `
 // Shallow facets where the hammer has struck from different directions.
 // The lip keeps the rolled edge of the casting.
 export const PEEN_FLATS = /* glsl */ `
+  if (uEarly < -1.5 && vWire.z < .1) {
+    float cut = -vSurfPos.y - .71 * abs(vSurfPos.x) - .036;
+    normal = surfBump(normal, smoothstep(-.00052, .00028, cut), -.00023);
+  }
   if (uEarly < -.5 && vWire.w > .5 && vWire.z > .2) {
     vec2 p = vSurfPos.xz * 1000.;
     float facet = min(min(.54 - p.x, .92 + p.y), min(1.46 + p.x + .37 * p.y, 1.42 - p.y));

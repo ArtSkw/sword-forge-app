@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { GuardStyle, GuardTerminal } from '../../store/configStore';
 import type { GuardDef } from '../../presets/guardShapes';
 import { LOW_TIER } from '../../lib/tier';
-import { fourLeaf, terminal } from './armingBar';
+import { terminal } from './armingBar';
 import { fitRoundBar } from './longsword';
 
 const { smoothstep: smooth, lerp } = THREE.MathUtils;
@@ -28,6 +28,30 @@ function endSection(terminal: keyof typeof ends, t: number) {
   });
 }
 
+// Four equal circular punches on the axes of the bar. The two diagonal
+// valleys meet a flat centre. The neck replaces a small arc of the inner leaf.
+function quatrefoil(t: number, c: number, b: number) {
+  const neck = .1875;
+  const angle = t < .3125 ? lerp(.248, Math.PI / 4, smooth(t, neck, .3125))
+    : t < .6875 ? Math.PI * (.25 + (t - .3125) / .75) : Math.PI * (.75 + (t - .6875) / 1.25);
+  const x = -Math.cos(angle), y = c * Math.sin(angle), z = b * Math.sin(angle);
+  const rho = Math.hypot(x, y), axis = Math.max(Math.abs(x), Math.abs(y));
+  const direction = axis / Math.max(1e-8, rho);
+  const centre = 5.65, radius = 4.85;
+  const reach = centre * direction;
+  const rim = reach + Math.sqrt(Math.max(0, radius * radius - centre * centre + reach * reach));
+  const scale = lerp(7, rim, smooth(rho, .23, .95));
+  const valley = Math.abs(Math.abs(x) - Math.abs(y));
+  const dome = smooth(valley, .015, .42) * smooth(rho, .16, .64);
+  const socket = Math.min(1, t / neck);
+  const along = (23 - centre - radius + x * scale) * socket;
+  const radial = lerp(2.46 * c, y * scale, socket);
+  const land = Math.sign(z) * 2.04;
+  const face = lerp(2.22 * b, lerp(land, z * (2.04 + 3.27 * dome), smooth(rho, .16, .29)), smooth(t, neck, .3125));
+  const recess = .65 * (1 - smooth(valley, .025, .32)) * smooth(rho, .15, .41);
+  return { along, radial, face, recess };
+}
+
 // Bend about the neutral axis, keeping the cross section normal to it.
 // Positive Y faces the blade. The reverse curve runs in XZ, through
 // the centre with a horizontal tangent, and changes hand across it.
@@ -48,6 +72,7 @@ export function fitLongBar(bar: THREE.BufferGeometry, style: GuardStyle, d: Guar
   const h0 = arc ? 4.42 : reverse ? 5.96 : 5.23, d0 = arc ? 6.17 : 6.24;
   const seam = new Map<number, number>();
   const pairs: [number, number][] = [];
+  const petals = end === 'quatrefoil' ? new Map<number, THREE.Vector3>() : undefined;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i) * 1000, side = Math.sign(x), a = Math.abs(x);
     let y = pos.getY(i) * 1000, z = pos.getZ(i) * 1000;
@@ -84,23 +109,19 @@ export function fitLongBar(bar: THREE.BufferGeometry, style: GuardStyle, d: Guar
         along = 21.02 * u + 1.98 * Math.sin(roll);
         radial = r * c;
         face = r * b;
+      } else if (end === 'quatrefoil') {
+        const leaf = quatrefoil(t, c, b);
+        ({ along, radial, face } = leaf);
+        if (t) wire.setX(i, leaf.recess);
       } else {
         const section = terminal(end, t);
-        if (end === 'quatrefoil') {
-          // A short neck, leaving the full diameter of all four leaves.
-          const leaf = fourLeaf(section.x, section.r * c, section.z * b, b, t);
-          along = .92 * leaf.along - 5.52 * Math.min(1, 4 * t);
-          radial = .92 * leaf.radial;
-          face = .85 * leaf.face;
-        } else {
-          const knob = end === 'knob';
-          along = section.x - (knob ? 4 : 7) * Math.min(1, section.x / (knob ? 12.9 : 9.5));
-          // A shallow reveal under the small end bead keeps the metal
-          // of the finial flowing into it at the smaller scale.
-          const shoulder = knob ? 0 : .82 * Math.exp(-(((section.x - 26.48) / .77) ** 2));
-          radial = (section.r + shoulder) * c;
-          face = (section.z + shoulder) * b;
-        }
+        const knob = end === 'knob';
+        along = section.x - (knob ? 4 : 7) * Math.min(1, section.x / (knob ? 12.9 : 9.5));
+        // A shallow reveal under the small end bead keeps the metal
+        // of the finial flowing into it at the smaller scale.
+        const shoulder = knob ? 0 : .82 * Math.exp(-(((section.x - 26.48) / .77) ** 2));
+        radial = (section.r + shoulder) * c;
+        face = (section.z + shoulder) * b;
       }
       const neck = smooth(a, flat ? broad ? 26 : round ? 14 : 43 : broad ? 30 : 49, 77);
       if (t) s = half - (23 - along) * station;
@@ -126,6 +147,21 @@ export function fitLongBar(bar: THREE.BufferGeometry, style: GuardStyle, d: Guar
     const px = root + advance / l - y * dy / (l * q) - z * side * dz / q;
     const py = rise * u * u + advance * dy / l + y * q / l;
     const pz = side * (bend * u * u + advance * dz / l - y * dy * dz / (l * q)) + z / q;
+    if (petals && t > .1875) {
+      // Use the punch centres for the normals too. Averaging the
+      // triangles here carries the diagonal cuts across the domes.
+      const x = advance - 12.5 * station, radius = 5.65 * station;
+      const weight = smooth((Math.abs(x) - Math.abs(y)) / station, -2.05, 2.05);
+      const face = smooth(Math.hypot(x, y) / station, 1.38, 4.12);
+      const nx = face * (x - Math.sign(x) * radius * weight);
+      const ny = face * (y - Math.sign(y) * radius * (1 - weight));
+      const nz = 1.25 * z;
+      petals.set(i, new THREE.Vector3(
+        side * (nx / l - ny * dy / (l * q)) - nz * dz / q,
+        nx * dy / l + ny * q / l,
+        side * (nx * dz / l - ny * dy * dz / (l * q)) + nz / q,
+      ).normalize());
+    }
     pos.setXYZ(i, side * px / 1000, py / 1000, pz / 1000);
     chart.setXY(i, side * s / 1000, y / 1000);
     if (a > 15) wire.setZ(i, 0);
@@ -142,6 +178,7 @@ export function fitLongBar(bar: THREE.BufferGeometry, style: GuardStyle, d: Guar
   const normal = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
   geo.setAttribute('normal', normal);
   geo.computeVertexNormals();
+  petals?.forEach((v, i) => normal.setXYZ(i, v.x, v.y, v.z));
   const v = new THREE.Vector3(), w = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
     const x = Math.abs(pos.getX(i));

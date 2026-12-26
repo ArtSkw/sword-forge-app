@@ -75,7 +75,7 @@ export const silverWire = ({ archetype, finish }: SwordConfig) =>
 
 export const BAR_HALF = { normanBar: .0067, imperialBar: .00535, cross: GUARD_DEFS.longBar.secY };
 export const CAP_HALF = {
-  normanCap: .0193, imperialCap: .02225, castillonTail: .039, milaneseTail: .036,
+  normanCap: .0193, imperialCap: .02225, castillonTail: .048, milaneseTail: .036,
   longWheel: .027, longDisc: .027, longOrnate: .027, longFig: .026, longTrefoil: .0275,
   pyramid: .0245, lobed5: .0205, longSpiral: .026, longNut: .0193,
 };
