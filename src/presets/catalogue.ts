@@ -130,14 +130,14 @@ export const FORMS: Record<ArchetypeKey, Form[]> = {
       anchor: 'After Portable Antiquities Scheme KENT-328AD5',
       anchorUrl: 'https://finds.org.uk/database/artefacts/record/id/237370',
       note: 'A great round central lobe between two smaller ones, sheathed in silver.',
-      story: 'Petersen’s type S, the big three-lobed pommel with a dominant round centre, often covered with thick silver sheet over a cross-hatched iron surface and engraved. This form follows a silver-sheeted iron pommel found in Kent, decorated with acanthus leaves and measuring 78.8 × 39.9 × 36.5 mm. Its silver is shown here by bright steel fittings.',
+      story: 'On the iron pommel found at Hollingbourne in Kent, acanthus leaves curl down from the crown. The surviving silver sheet bears a double border on each side lobe. The pommel measures 78.8 × 39.9 × 36.5 mm. Its shape suggests Petersen’s type S, though the leaves may point to a Continental workshop. Here the silver and its engraved leaves continue onto the reconstructed guards.',
       blade: 'hedeby', guard: 'vikingBar', pommel: 'lobed3', grip: 'leather', steel: 'satin', fittings: 'steel' },
     { id: 'gicelin', name: 'Gicelin', era: c('1050–1250'), years: [1050, 1250],
       anchor: 'After Finnish Heritage Agency KM 3631:1',
       anchorUrl: 'https://museovirasto.finna.fi/Record/museovirasto.453FB6C8D87044003B391646E7A082C4',
-      note: 'A disc pommel and a blade signed GICELIN ME FECIT: the step to the knightly sword.',
-      story: 'A disc replaces the nut-shaped pommel, and the guard ends are round and slightly drooped. The blade reads +INNOMINEDOMINI+ on one face and +GICELINMEFECIT+, Gicelin made me, on the other. Disc pommels in Finnish graves of about 1050 mark the bridge to the knightly sword.',
-      blade: 'late', guard: 'longBar', pommel: 'disc', grip: 'leather', steel: 'satin', fittings: 'darkIron' },
+      note: 'A broad bevel surrounds the small face of the iron disc. The slim cross turns towards the blade.',
+      story: 'The cross bows gently towards the point. Its span here is estimated from the museum photograph. A single disc replaces the earlier lobed pommel, a step towards the knightly sword. The original blade bears a prayer on one face and the smith’s name on the other. The words mean “In the name of the Lord” and “Gicelin made me”.',
+      blade: 'late', guard: 'longBar', guardCm: 16.5, pommel: 'disc', grip: 'leather', steel: 'satin', fittings: 'darkIron' },
   ],
   armingSword: [
     { id: 'whittlesea', name: 'Whittlesea Mere', era: c('1250–1300'), years: [1250, 1300],
@@ -280,8 +280,7 @@ export const FORMS: Record<ArchetypeKey, Form[]> = {
  *   Viking Type X (PAS PUBLIC-4221F3, a pommel only) and Ringerike (PAS NMS-CFA5A1, a pommel only);
  *   falchion Maciejowski (Morgan MS M.638, a manuscript painting, not a surviving sword).
  *
- * Viking (Hersir's type H, Frankish five-lobe and Jarl's three-lobe are now Forms; they still lack
- * the chequer wire inlay, the inscribed guard face and the engraved silver sheet — Step 4)
+ * Viking
  * - Wessex / Trewhiddle · Ashmolean AN1890.14, YORYM 1977.51 · curved upper and lower guards; lobed
  *   pommel with animal heads; silver and niello mounts; silver grip bands; pattern-welded steel.
  * - Crescent (type Z) · SHM 836967_HST · crescent upper guard that is the pommel; silver inlay.

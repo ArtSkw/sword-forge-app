@@ -160,6 +160,15 @@ export function useStationChoices(station: StationId | null): StationChoices | n
     rows.push({ label: 'Fittings', kind: 'dots', items: FITTINGS.map((f) => ({ id: f.id, name: f.name, swatch: f.swatch, selected: config.finish.hardwareTone === f.id, apply: () => update('finish', { hardwareTone: f.id }) })) });
     rows.push({ label: 'Age', kind: 'age', value: config.finish.age, set: (v: number) => update('finish', { age: v }), items: [] });
   }
+  if (arch === 'vikingSword') {
+    for (const card of cards) {
+      if (station === 'pommel' && card.id === 'disc') card.note = 'A thick disc with a broad bevel around each face. The tang is hammered shut at the rim.';
+      if (station === 'guard' && card.id === 'longBar' && form?.id === 'gicelin' && (config.guard.cm === 16.5 || config.guard.cm === 14.2))
+        card.note = 'A slim iron cross with rounded ends that turn slightly towards the point.';
+      if (station === 'guard' && card.id === 'vikingBar' && form?.id === 'jarlThree' && !config.guard.engraved && !(inlayOffered(config) && config.guard.wire))
+        card.note = 'A broad straight bar engraved with a running stem, after the leaves on the three-lobed pommel.';
+    }
+  }
   if (arch === 'bastardSword') {
     // These parts differ from the shared profiles on the other swords.
     for (const card of cards) {

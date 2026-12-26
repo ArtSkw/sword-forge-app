@@ -1,4 +1,6 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { VIKING_HALF, vikingCap, vikingGuard } from '../../lib/vikingHilt';
+import { roundLobes } from './vikingFittings';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { Mesh, TextureLoader, MathUtils, type Texture, Float32BufferAttribute, type BufferGeometry, type WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { armingCap, wearsModelledLongBar } from '../../lib/hilt';
@@ -9,6 +11,10 @@ const files = {
   quillons: 'swiss-cross', writhen: 'swiss-writhen', waist: 'swiss-grip',
   normanBar: 'norman-cross', normanCap: 'norman-cap', imperialBar: 'imperial-cross', imperialCap: 'imperial-cap',
   cross: 'arming-cross', wheel: 'arming-wheel', grip: 'arming-grip',
+  kent: 'viking-kent', lobed3: 'viking-three', gicelin: 'viking-gicelin', disc: 'viking-disc',
+  northernWheel: 'viking-wheel', ornate: 'viking-ornate', pear: 'viking-pear',
+  scentStopper: 'viking-stopper', fishtail: 'viking-tail',
+  curved: 'viking-curved', long: 'viking-long', brazilNut: 'viking-nut',
   bar: 'viking-bar', pyramid: 'viking-pyramid', lobed5: 'pommel-lobed5', binding: 'viking-binding',
 };
 export type Fitting = keyof typeof files;
@@ -31,25 +37,34 @@ async function load(part: Fitting) {
   tooling[part].value = relief;
   const geo: BufferGeometry = mesh.geometry;
   geo.computeBoundingBox();
-  if (part === 'normanBar' || part === 'imperialBar' || part === 'cross' || part === 'bar' || part === 'quillons') {
+  if (part in VIKING_HALF || part === 'normanBar' || part === 'imperialBar' || part === 'cross' || part === 'bar' || part === 'quillons') {
     const pos = geo.getAttribute('position');
     const chart = new Float32BufferAttribute(new Float32Array(pos.count * 2), 2);
-    for (let i = 0; i < pos.count; i++) chart.setXY(i, pos.getX(i), pos.getY(i));
+    const wire = geo.getAttribute('_wire');
+    for (let i = 0; i < pos.count; i++) {
+      // The chase follows the bend. Its ordinate is measured from the middle of the bar.
+      chart.setXY(i, pos.getX(i), part in VIKING_HALF ? .016 - .056 * wire.getY(i) : pos.getY(i));
+    }
     geo.setAttribute('engraveUv', chart);
   }
   return geo;
 }
 
 // Resize the mouth independently of the span. Preserve both terminals.
-export function fitMouth(cross: BufferGeometry, halfWidth: number) {
-  if (halfWidth === 0.028) return cross;
+export function fitMouth(cross: BufferGeometry, halfWidth: number, span?: number, swept = false) {
+  if (!span && halfWidth === 0.028) return cross;
   const geo = cross.clone();
   const pos = geo.getAttribute('position');
   const end = Math.min(0.062, cross.boundingBox!.max.x - 0.005);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const scale = 1 + (halfWidth / 0.028 - 1) * (1 - MathUtils.smoothstep(Math.abs(x), 0.028, end));
-    pos.setX(i, x * scale);
+    // Resize just the recess on a bent cross. Stretching a length of arm
+    // would change the curvature both at the shoulder and at the end.
+    const socket = swept ? MathUtils.smoothstep(pos.getY(i), .001, .004) * (1 - MathUtils.smoothstep(Math.abs(pos.getZ(i)), .004, .007)) : 1;
+    const arm = span && swept ? x * (span / cross.boundingBox!.max.x - 1) : span ? (span - cross.boundingBox!.max.x) * MathUtils.smoothstep(Math.abs(x), .029, .078) * Math.sign(x) : 0;
+    pos.setX(i, x * (1 + (scale - 1) * socket) + arm);
+    if (span) geo.getAttribute('engraveUv').setX(i, x + arm);
   }
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
@@ -74,6 +89,16 @@ const arming = assembly('cross', 'wheel', 'grip');
 const norman = assembly('normanBar', 'normanCap');
 const imperial = assembly('imperialBar', 'imperialCap');
 const viking = assembly('bar', 'pyramid', 'binding');
+const kent = assembly('kent', 'lobed3');
+const late = assembly('gicelin', 'disc');
+const curved = assembly('curved');
+const long = assembly('long');
+const nut = assembly('brazilNut');
+const laterCaps = {
+  northernWheel: assembly('northernWheel'), ornate: assembly('ornate'), pear: assembly('pear'),
+  scentStopper: assembly('scentStopper'), fishtail: assembly('fishtail'),
+};
+const northern = { ...laterCaps, kent, lobed3: kent, gicelin: late, disc: late, curved, long, brazilNut: nut };
 const lobes = assembly('lobed5');
 const swiss = assembly('quillons', 'writhen', 'waist');
 const setOf = (type: ArchetypeKey) => type === 'armingSword' ? arming : type === 'vikingSword' ? viking : type === 'bastardSword' ? swiss : undefined;
@@ -102,9 +127,25 @@ export function useEarlyHilts(config: SwordConfig) {
   return { ...iron, ...gilt };
 }
 
-/** Warm the other Arming Sword Forms only after the first sword has appeared. */
-export function prepareEarlyHilts(gl: WebGLRenderer) {
-  for (const set of [norman, imperial]) {
+function northernSets(config: SwordConfig) {
+  const bar = vikingGuard(config), cap = vikingCap(config);
+  return [bar && northern[bar], cap && northern[cap]] as const;
+}
+
+export function useNorthernHilts(config: SwordConfig) {
+  const [first, second] = northernSets(config);
+  useEffect(() => { first?.request(); second?.request(); }, [first, second]);
+  const guard = useSyncExternalStore(subscribe, () => first?.read());
+  const cap = useSyncExternalStore(subscribe, () => second?.read());
+  return { ...guard, ...cap } as Partial<Record<keyof typeof northern, BufferGeometry>>;
+}
+
+export function prepareNorthernHilts(gl: WebGLRenderer) {
+  prepare(gl, [kent, late, curved, long, nut, lobes]);
+}
+
+function prepare(gl: WebGLRenderer, sets: { request(): Promise<void>; read(): object | undefined }[]) {
+  for (const set of sets) {
     set.request().then(() => {
       if (gl.getContext().isContextLost()) return;
       for (const part of Object.keys(set.read() ?? {}) as Fitting[]) {
@@ -115,20 +156,28 @@ export function prepareEarlyHilts(gl: WebGLRenderer) {
   }
 }
 
-/** The five-lobe cap comes on its own: few Viking swords are made with it. `wanted`: this sword wears it. */
-export function useLobes(wanted: boolean) {
-  useEffect(() => { if (wanted) lobes.request(); }, [wanted]);
-  return useSyncExternalStore(subscribe, () => lobes.read()?.lobed5);
+/** Warm the other Arming Sword Forms only after the first sword has appeared. */
+export function prepareEarlyHilts(gl: WebGLRenderer) {
+  prepare(gl, [norman, imperial]);
 }
 
-/** Fetches the five-lobe cap and hands its map to the GPU before it is chosen (the Pommel station is open). */
+/** The five-lobe cap comes on its own: few Viking swords are made with it. `wanted`: this sword wears it. */
+export function useLobes(wanted: boolean, rounded: boolean) {
+  useEffect(() => { if (wanted) lobes.request(); }, [wanted]);
+  const die = useSyncExternalStore(subscribe, () => lobes.read()?.lobed5);
+  const cap = useMemo(() => wanted && rounded && die ? roundLobes(die) : die, [wanted, rounded, die]);
+  useEffect(() => () => { if (cap !== die) cap?.dispose(); }, [cap, die]);
+  return cap;
+}
+
+/** Later alternatives are only likely once the Pommel station opens. */
 export function prepareLobes(gl: WebGLRenderer) {
-  lobes.request().then(() => { const map = tooling.lobed5.value; if (map && !gl.getContext().isContextLost()) gl.initTexture(map); });
+  prepare(gl, [lobes, ...Object.values(laterCaps)]);
 }
 
 /** Settles when this sword's fittings are in, or could not be had: an export must not change parts halfway. */
 export function fittingsSettled(config: SwordConfig, most = 8000): Promise<unknown> {
   const five = config.archetype === 'vikingSword' && config.pommel.style === 'lobed5';
-  const ready = Promise.all([setOf(config.archetype)?.request(), five && lobes.request(), ...earlySets(config).map(set => set?.request())]);
+  const ready = Promise.all([setOf(config.archetype)?.request(), five && lobes.request(), ...[...earlySets(config), ...northernSets(config)].map(set => set?.request())]);
   return Promise.race([ready, new Promise((r) => setTimeout(r, most))]);
 }

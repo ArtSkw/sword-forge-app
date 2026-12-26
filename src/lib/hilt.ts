@@ -1,3 +1,4 @@
+import { VIKING_HALF } from './vikingHilt';
 import type { ArchetypeKey, GuardStyle, GuardTerminal, SwordConfig } from '../store/configStore';
 import { GUARD_DEFS } from '../presets/guardShapes';
 
@@ -29,7 +30,7 @@ export function armingCap({ archetype, pommel, form }: Pick<SwordConfig, 'archet
 
 export const silverWire = (config: SwordConfig) => config.archetype === 'armingSword' && config.finish.hardwareTone === 'gilt' && config.finish.gripMaterial === 'wire';
 
-export const BAR_HALF = { normanBar: .0067, imperialBar: .00535, cross: GUARD_DEFS.longBar.secY };
+export const BAR_HALF = { ...VIKING_HALF, normanBar: .0067, imperialBar: .00535, cross: GUARD_DEFS.longBar.secY };
 export const CAP_HALF = { normanCap: .0193, imperialCap: .02225 };
 
 /** Which of these a sword type offers in its Guard station. */

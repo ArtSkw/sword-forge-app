@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { SWORD_TYPES } from '../presets/swordTypes';
-import { applyForm, formsOf } from '../lib/forms';
+import { applyForm, currentForm, formsOf } from '../lib/forms';
 import { decodeSwordFromUrl } from '../lib/shareUrl';
 import type { BladeShape, RicassoCover, StationId } from '../presets/forge';
 import type { Section } from '../presets/bladeSections';
@@ -128,9 +128,16 @@ export const useConfigStore = create<ConfigStore>((set) => ({
     return form ? { config: applyForm(state.config, form) } : {};
   }),
   update: (key, value) =>
-    set((state) => ({
-      config: { ...state.config, [key]: { ...(state.config[key] as object), ...value } },
-    })),
+    set(({ config }) => {
+      // A Viking cross takes the span of its own pattern when the style changes.
+      if (config.archetype === 'vikingSword' && key === 'guard' && typeof value === 'object'
+          && 'style' in value && value.style !== config.guard.style && !('cm' in value)) {
+        const form = currentForm(config);
+        const cm = form && form.guard === value.style ? form.guardCm : undefined;
+        return { config: { ...config, guard: { ...config.guard, ...value, cm } } };
+      }
+      return { config: { ...config, [key]: { ...(config[key] as object), ...value } } };
+    }),
   viewResetTick: 0,
   bumpResetTick: () => set((s) => ({ viewResetTick: s.viewResetTick + 1 })),
   resetSword: () => set((s) => ({ config: typeConfig(s.config.archetype), bladeName: '', viewResetTick: s.viewResetTick + 1 })),

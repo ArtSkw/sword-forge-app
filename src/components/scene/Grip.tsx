@@ -1,3 +1,4 @@
+import { dressBinding } from './vikingFittings';
 import * as THREE from 'three';
 import { useEffect, useMemo } from 'react';
 import type { ArchetypeKey, GripMaterial, GripShape } from '../../store/configStore';
@@ -19,12 +20,13 @@ const ROWS_PER_TURN = LOW_TIER ? 4 : 6, STRIP_ROWS = LOW_TIER ? 14 : 24;
 
 const smooth = (a: number, b: number, x: number) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 
-function gripGeometry(len: number, rBot: number, rTop: number, material: GripMaterial, shape: GripShape, archetype: ArchetypeKey, narrowSeat: boolean, silver: boolean): THREE.BufferGeometry {
+function gripGeometry(len: number, rBot: number, rTop: number, material: GripMaterial, shape: GripShape, archetype: ArchetypeKey, narrowSeat: boolean, silver: boolean, roundSeat = false): THREE.BufferGeometry {
   const w = WRAPS[material];
-  const hero = archetype === 'longsword' && material === 'cord';
+  const north = archetype === 'vikingSword';
+  const hero = (archetype === 'longsword' || north) && material === 'cord';
   // On the long bindings keep the axial detail of each turn and sample the oval more sparsely.
   const longWire = (archetype === 'longsword' || archetype === 'bastardSword') && material === 'wire';
-  const around = silver ? (LOW_TIER ? 44 : 80) : hero ? 64 : LOW_TIER || longWire ? 72 : 112;
+  const around = north ? (LOW_TIER ? 36 : 48) : silver ? (LOW_TIER ? 44 : 80) : hero ? 64 : LOW_TIER || longWire ? 72 : 112;
   const density = w.kind === 'strip' ? STRIP_ROWS : LOW_TIER ? ROWS_PER_TURN : hero ? 8 : longWire ? 5 : ROWS_PER_TURN;
   // Two extra turns stand proud of the close silver winding. Sample their shoulders
   // explicitly. The individual twisted strands are resolved at screen scale.
@@ -39,13 +41,15 @@ function gripGeometry(len: number, rBot: number, rTop: number, material: GripMat
     for (const at of turns) for (const d of [-1.5, -1.14, -.91, -.55, 0, .55, .91, 1.14, 1.5]) stations.push(at + d / 1000);
     stations.sort((a, b) => a - b);
   }
-  const rows = silver ? stations.length - 1 : Math.max(140, Math.ceil(w.pitch ? (len / w.pitch) * density : 140));
+  // Resolve the close metal winding per pixel. The cord has a rounder silhouette.
+  const rows = north ? (hero ? Math.min(256, Math.ceil(len / w.pitch * density)) : LOW_TIER ? 58 : 104)
+    : silver ? stations.length - 1 : Math.max(140, Math.ceil(w.pitch ? (len / w.pitch) * density : 140));
   // A dense wrap is a few hundred thousand vertices, rebuilt on every grip choice: typed arrays filled in place, and
   // whatever depends only on the column (the angle round the grip) or only on the row computed once.
   const cols = around + 1, count = (rows + 1) * cols;
   const positions = new Float32Array(count * 3), uvs = new Float32Array(count * 2), crown = new Float32Array(count);
-  const recess = hero || silver ? new Float32Array(count) : null;
-  const index = count > 65535 ? new Uint32Array(rows * around * 6) : new Uint16Array(rows * around * 6);
+  const recess = hero || silver || (north && material === 'wire') ? new Float32Array(count) : null;
+  const index = north ? new Uint16Array((rows * around + around - 2) * 6) : count > 65535 ? new Uint32Array(rows * around * 6) : new Uint16Array(rows * around * 6);
   const cosA = new Float64Array(cols), sinA = new Float64Array(cols), bead = new Float64Array(cols), seamAng = new Float64Array(cols), woodSeam = new Float64Array(cols);
   for (let j = 0; j <= around; j++) {
     const a = (j / around) * Math.PI * 2;
@@ -82,7 +86,19 @@ function gripGeometry(len: number, rBot: number, rTop: number, material: GripMat
       base += .00073 * Math.sqrt(Math.max(0, 1 - (d / 1.14) ** 2));
       wrapOn = 0;
     }
-    if (hero) {
+    if (north) {
+      // Keep the ends under the bearing faces, even on a narrow fishtail.
+      base *= .784 + .084 * t + .141 * Math.sin(Math.PI * t);
+      if (roundSeat) base *= .89 + .11 * Math.sin(.5 * Math.PI * t);
+      if (material === 'wire' || material === 'cord') {
+        // The last two close turns pin the free end against the core.
+        const near = Math.min(t * len - (roundSeat ? .005 : .001), (1 - t) * len - .0006);
+        binding = 1 - smooth(.002, .0031, near);
+        wrapOn *= 1 - binding;
+        base += binding * .00029 * smooth(0, .0013, end);
+      }
+      if (material === 'wire') wrapOn = 0;
+    } else if (hero) {
       // Four turns gathered above a binding at each end and at the palm.
       const distance = Math.min(Math.abs(end - 0.012), Math.abs(t - 0.52) * len);
       const turns = distance / w.pitch;
@@ -95,10 +111,10 @@ function gripGeometry(len: number, rBot: number, rTop: number, material: GripMat
     if (narrowSeat && archetype === 'bastardSword') base *= .74 + .26 * smooth(0, .036, t * len);
     if (!silver && narrowSeat && archetype === 'armingSword') base *= .79 + .21 * smooth(0, .028, t * len);
     // The short upper bar of a five-lobe has a shallower bearing face.
-    const flatten = silver ? .74 : narrowSeat && archetype === 'vikingSword' ? GRIP_FLATTEN * (0.77 + 0.23 * smooth(0, 0.016, t * len)) : GRIP_FLATTEN;
-    const rowCrown = pMax - pMin > 0.01 ? ((prof(t) - pMin) / (pMax - pMin)) ** 1.5 : 0;
+    const flatten = silver ? .74 : narrowSeat && archetype === 'vikingSword' ? GRIP_FLATTEN * (roundSeat ? .6 + .4 * Math.sin(.5 * Math.PI * t) : .77 + .23 * Math.sin(.5 * Math.PI * t)) : GRIP_FLATTEN;
+    const rowCrown = north && material === 'wood' ? smooth(.005, .044, end) : pMax - pMin > 0.01 ? ((prof(t) - pMin) / (pMax - pMin)) ** 1.5 : 0;
     // Let the cord take up a little more length under uneven tension. Keep its two plies registered.
-    const lay = hero ? y + 0.00032 * Math.sin(287 * y) + 0.00011 * Math.sin(738 * y + 0.47) : y;
+    const lay = north ? y : hero ? y + 0.00032 * Math.sin(287 * y) + 0.00011 * Math.sin(738 * y + 0.47) : y;
     const stitch = 0.65 + 0.35 * Math.cos((y / SEAM_STITCH) * Math.PI * 2);
     for (let j = 0; j <= around; j++, p++) {
       const u = j / around;
@@ -121,7 +137,7 @@ function gripGeometry(len: number, rBot: number, rTop: number, material: GripMat
       if (material === 'wood') r -= 0.00018 * woodSeam[j];
       positions[p * 3] = cosA[j] * r; positions[p * 3 + 1] = y; positions[p * 3 + 2] = sinA[j] * r * flatten;
       uvs[p * 2] = u; uvs[p * 2 + 1] = hero ? lay : t * len;
-      if (recess) recess[p] = silver ? binding : Math.max(binding, 1 - smooth(0.0068, 0.0098, end));
+      if (recess) recess[p] = silver ? binding : north ? binding : Math.max(binding, 1 - smooth(0.0068, 0.0098, end));
       crown[p] = rowCrown;
     }
   }
@@ -135,12 +151,31 @@ function gripGeometry(len: number, rBot: number, rTop: number, material: GripMat
   geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geo.setAttribute('surfEdge', new THREE.BufferAttribute(crown, 1));
   if (recess) geo.setAttribute('surfRecess', new THREE.BufferAttribute(recess, 1));
-  geo.setIndex(new THREE.BufferAttribute(index, 1));
+  geo.setIndex(new THREE.BufferAttribute(index.subarray(0, k), 1));
   geo.computeVertexNormals();
+  if (north) {
+    // Smooth through the UV seam. Both end faces are sunk into the metal,
+    // so exclude the closing fans from the normals of the oval.
+    const n = geo.getAttribute('normal'), v = new THREE.Vector3(), other = new THREE.Vector3();
+    for (let i = 0; i <= rows; i++) {
+      const first = i * cols, last = first + around;
+      v.fromBufferAttribute(n, first).add(other.fromBufferAttribute(n, last)).normalize();
+      n.setXYZ(first, v.x, v.y, v.z);
+      n.setXYZ(last, v.x, v.y, v.z);
+    }
+    const top = rows * cols;
+    for (let j = 1; j < around - 1; j++) {
+      index[k++] = 0; index[k++] = j; index[k++] = j + 1;
+      index[k++] = top; index[k++] = top + j + 1; index[k++] = top + j;
+    }
+    geo.setIndex(new THREE.BufferAttribute(index, 1));
+  }
   return geo;
 }
 
 type GripProps = {
+  roundSeat?: boolean;
+  rolled?: boolean;
   narrowSeat: boolean;
   hide?: THREE.BufferGeometry;
   archetype: ArchetypeKey;
@@ -153,14 +188,16 @@ type GripProps = {
   position: [number, number, number];
 };
 
-export function Grip({ hide, narrowSeat, archetype, length, shape, material, color, roughness, metal, position }: GripProps) {
+export function Grip({ hide, narrowSeat, roundSeat = false, rolled, archetype, length, shape, material, color, roughness, metal, position }: GripProps) {
   const len = length;
   const recipe = getGripDetailRecipe(archetype);
   const rTop = recipe.coreRadiusTop ?? GRIP_RADIUS_TOP, rBot = recipe.coreRadiusBottom ?? GRIP_RADIUS_BOT;
-  const hero = archetype === 'longsword' && material === 'cord';
+  const north = archetype === 'vikingSword';
+  const hero = (archetype === 'longsword' || north) && material === 'cord';
   const { silver } = metal;
-  const geo = useMemo(() => hide ?? gripGeometry(len, rBot, rTop, material, shape, archetype, narrowSeat, silver), [hide, len, rBot, rTop, material, shape, archetype, narrowSeat, silver]);
-  useEffect(() => () => { if (!hide) geo.dispose(); }, [geo, hide]);
+  const geo = useMemo(() => hide ? (rolled || roundSeat ? dressBinding(hide, roundSeat) : hide)
+    : gripGeometry(len, rBot, rTop, material, shape, archetype, narrowSeat, silver, roundSeat), [hide, roundSeat, rolled, len, rBot, rTop, material, shape, archetype, narrowSeat, silver]);
+  useEffect(() => () => { if (geo !== hide) geo.dispose(); }, [geo, hide]);
   // Each wrap reads its helix from the grip's uv (u around, v along in metres): strip, cord or wire.
   const fitting = hide && (archetype === 'vikingSword' ? 'binding' : archetype === 'bastardSword' ? 'waist' : 'grip');
   const leather = surface('leather', undefined, undefined, { hero, fitting, wrap: hide ? undefined : material === 'cord' ? 'cord' : 'strip' });

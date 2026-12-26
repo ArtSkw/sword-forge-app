@@ -19,7 +19,7 @@ const MAX_NAME_LEN = 40;
 type Group = 'blade' | 'guard' | 'grip' | 'pommel' | 'finish';
 
 type SharedPayload = {
-  v: 3;
+  v: 3 | 5;
   a: ArchetypeKey;
   f?: string;
   n?: string;
@@ -187,7 +187,7 @@ export function sanitizeBladeName(name: string): string {
 /** The hash (without '#') that carries a sword config and its optional custom name. */
 export function encodeSwordHash(config: SwordConfig, bladeName = ''): string {
   const base = baseFor(config.archetype, config.form);
-  const payload: SharedPayload = { v: 3, a: config.archetype };
+  const payload: SharedPayload = { v: config.archetype === 'vikingSword' ? 5 : 3, a: config.archetype };
   if (config.form && config.form !== formsOf(base)[0]?.id) payload.f = config.form;
   const cleanName = sanitizeBladeName(bladeName);
   if (cleanName) payload.n = cleanName;
@@ -237,6 +237,10 @@ export function decodeSwordHash(hashIn: string): { config: SwordConfig; bladeNam
     if (version < 3 && arch === 'armingSword' && config.form === 'imperial' && !(isRecord(data.p) && 'style' in data.p)) {
       config.pommel = { ...config.pommel, style: 'disc' };
     }
+    // Gicelin used the stock span through v3, then a short bowed bar in v4.
+    if (version < 5 && arch === 'vikingSword' && config.form === 'gicelin' && !(isRecord(data.g) && 'cm' in data.g)) {
+      config.guard = { ...config.guard, cm: version === 4 ? 14.2 : undefined };
+    }
     const bladeName = typeof data.n === 'string' ? sanitizeBladeName(data.n) : '';
     return { config, bladeName };
   } catch {
@@ -271,6 +275,11 @@ if (import.meta.env.DEV) {
   })))?.config.pommel;
   if (imperial(1)?.style !== 'disc' || imperial(2)?.style !== 'disc' || !imperial(2)?.engraved || imperial(2, 'wheel')?.style !== 'wheel'
     || imperial(3)?.style !== 'brazilNut') console.error('[shareUrl] the Imperial lost its pommel');
+  const gicelin = (v: number, cm?: number) => decodeSwordHash('s=' + toBase64Url(JSON.stringify({
+    v, a: 'vikingSword', f: 'gicelin', g: { cm, engraved: true },
+  })))?.config.guard;
+  if (gicelin(3)?.cm !== undefined || !gicelin(3)?.engraved || gicelin(3, 18)?.cm !== 18 || gicelin(4)?.cm !== 14.2 || gicelin(5)?.cm !== 16.5)
+    console.error('[shareUrl] the Gicelin cross changed span');
   const hostile = toBase64Url('{"v":1,"a":"armingSword","g":{"cm":1e9,"style":"nope","mm":{},"__proto__":{"x":1}},"x":{"gripColor":1,"age":1e999},"b":{"length":"huge"}}');
   const got = decodeSwordHash(`s=${hostile}`)?.config, def = baseFor('armingSword');
   if (!got || got.guard.cm !== GUARD_CM[1] || got.guard.style !== def.guard.style || got.guard.mm !== def.guard.mm || got.finish.gripColor !== def.finish.gripColor

@@ -17,6 +17,7 @@ const FLAME = { amp: 0.12, wavelength: 0.062, end: 0.86 };   // m per wave: the 
 export type BladeSpec = {
   archetype: ArchetypeKey;
   swiss?: boolean;
+  earlyViking?: boolean;
   typeX?: boolean;
   length: number;               // m
   halfWidth: number;            // m
@@ -70,6 +71,11 @@ export function bladeSpec(config: SwordConfig): BladeSpec {
   const profiles = BLADE_PROFILES[config.archetype] ?? [];
   const profile = profiles.find((p) => p.id === config.blade.profile) ?? profiles[0];
   const spec = build(config.archetype, profile, config.blade);
+  // Keep the original grinds of the two early hilts with their own blades.
+  if (config.archetype === 'vikingSword' && (
+    (config.form === 'hersirH' && profile?.id === 'ulfberht') ||
+    (config.form === 'frankishFive' && profile?.id === 'hedeby')
+  )) spec.earlyViking = true;
   // Cleveland 1921.1253 shares a profile choice with the longer-fullered blued hilt.
   if (config.archetype === 'bastardSword' && (config.form ?? 'swiss') === 'swiss' && profile?.id === 'fullered') {
     const halfWidth = 0.0235;
@@ -108,7 +114,9 @@ function taper(s: BladeSpec, t: number) {
     const u = Math.max(0, (t - start) / (1 - start));
     return (hw + (mid - hw) * t / te) * Math.sqrt(Math.max(0, 1 - u * u));
   }
-  const r = Math.min(Math.max(s.shoulder, MIN_ROUND), 0.9 * (1 - te), 0.5 * te);
+  // Draw the late Viking point out over the whole shoulder. A short shoulder
+  // leaves an abrupt corner when looking along the edge from the grip.
+  const r = Math.min(Math.max(s.shoulder, s.archetype === 'vikingSword' ? .125 : MIN_ROUND), 0.9 * (1 - te), 0.5 * te);
   return Math.max(0, corner(t, te, mid, -(hw - mid) / te, -mid / (1 - te), r));
 }
 

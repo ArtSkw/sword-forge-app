@@ -1,7 +1,8 @@
 import type { SwordConfig } from '../store/configStore';
 import { currentForm, matchesForm, periodNote } from './forms';
 import { hiltSpec } from './hilt';
-import { ECUSSON_YEARS, GRIPS, GUARDS, MESSER_CAPS, POMMELS, RING_CHOICES, STEELS, TERMINALS } from '../presets/forge';
+import { POMMEL_FORM } from '../presets/pommelProfiles';
+import { ECUSSON_YEARS, GRIPS, GUARDS, inlayOffered, MESSER_CAPS, POMMELS, RING_CHOICES, STEELS, TERMINALS } from '../presets/forge';
 
 // Master Gustav's word on the sword, for the Armory Card. One voice: a working smith, first person, dry, concrete,
 // short. He says what he did.
@@ -40,13 +41,20 @@ export function smithVerdict(config: SwordConfig): SmithVerdict {
   const faithful = !!form && matchesForm(config, form);
   const earthFound = config.finish.age >= 0.8;
 
+  const wire = inlayOffered(config) && config.guard.wire;
+  const enamel = config.pommel.enamel && (config.archetype !== 'vikingSword'
+    || (config.pommel.engraved && POMMEL_FORM[config.pommel.style].axis === 'z'));
+  const cord = config.pommel.style === 'pyramid' || config.pommel.style === 'lobed5';
+  const inlay = cord ? 'Silver and copper wire, hammered in cold.'
+    : wire === 'lozenge' ? 'Silver wire burnished around dark lozenges.' : 'Silver wire hammered into the iron.';
+
   const card = earthFound
     ? 'Out of the ground, and the line still holds.'
     : config.blade.flame
       ? 'A waved edge, because you asked.'
-      : config.guard.wire
-        ? 'Silver and copper wire, hammered in cold.'
-        : config.pommel.enamel
+      : wire
+        ? inlay
+        : enamel
           ? 'Champlevé on the pommel. Meant to be seen.'
           : config.finish.steelFinish === 'patternWelded'
             ? 'Twisted rods, welded and ground back.'

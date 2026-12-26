@@ -479,7 +479,7 @@ export function Crossguard({ cross, bar: longBar, tone, engraved, inlaid, cm, mm
   // The bar's own engraving uniforms: engraved or plain, it keeps the plain fitting's program.
   const eng = useMemo(() => engraveUniforms('guard'), []);
   const hero = archetype === 'longsword';
-  const fitting = cross && (archetype === 'vikingSword' ? 'bar' : archetype === 'bastardSword' ? 'quillons' : longBar);
+  const fitting = cross && (archetype === 'vikingSword' ? longBar ?? 'bar' : archetype === 'bastardSword' ? 'quillons' : longBar);
   const bar = surface(metal, eng, inlaid ? 'guard' : undefined, { hero: !fitting && !inlaid && finerMetal(archetype), fitting });
   // The écusson rises from the cross over the blade; a thick blade swells the cross's centre (fitToBlade).
   const bladeKey = JSON.stringify(blade);
@@ -495,7 +495,7 @@ export function Crossguard({ cross, bar: longBar, tone, engraved, inlaid, cm, mm
   }, [style, archetype, cm, mm, longBar, bladeKey, gripEnd?.x, gripEnd?.z]);
   // The round cross has a continuous bearing face and integral knobs.
   const geo = useMemo(() => cross && fitting === 'quillons' ? cross
-    : cross ? fitMouth(cross, blade.halfWidth) : buildGuardGeometry(def, terminal, hero), [cross, fitting, blade.halfWidth, def, terminal, hero]);
+    : cross ? fitMouth(cross, blade.halfWidth, fitting === 'gicelin' && cm === 14.2 ? .071 : undefined, fitting === 'gicelin' || fitting === 'curved') : buildGuardGeometry(def, terminal, hero), [cross, fitting, blade.halfWidth, def, terminal, hero, cm]);
   const end = armEnd(def, terminal);
   const tipR = Math.max(end.sy, end.sz);
   // End pieces follow the arm's own direction at its end (bent, sloping and recurved arms alike).

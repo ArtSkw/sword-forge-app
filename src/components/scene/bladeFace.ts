@@ -5,6 +5,15 @@ import { halfWidths, type BladeSpec } from '../../lib/bladeSpec';
 // The blade's section along its length, shared by the blade's own geometry and by parts that lie on it.
 
 export const TIP_THICK_T = 0.02;
+// Follow the narrowing spine through the run-out and down to the point.
+// Use the same depth for the blade and for the seat cut into the cross.
+export function bladeThickness(s: BladeSpec, t: number, spine: number) {
+  if (s.archetype === 'vikingSword' && !s.earlyViking) {
+    return s.halfThick * (1 - .35 * t) * (spine / s.halfWidth) ** .82;
+  }
+  return s.halfThick * (1 - t * (1 - TIP_THICK_T));
+}
+
 const FULLER_BLEND = 0.05;
 export const BLUNT = 0.6;           // ricasso: the edges are flattened to this share of the thickness
 
@@ -47,7 +56,21 @@ export function bladeSection(s: BladeSpec, grooved: boolean) {
     const z = grooved && s.fuller === 'single' ? channel : crown;
     return buildFullProfile(lensX.map((x, i) => [x, z[Math.min(i, 14 - i)]]));
   }
-  if (s.archetype === 'vikingSword' && s.section === 'lenticular' && s.fuller === 'single' && !grooved) {
+  if (s.archetype === 'vikingSword' && s.section === 'lenticular' && s.fuller === 'single') {
+    if (!s.earlyViking) {
+      // The broad cutting blade carries a wider hollow than the long late point.
+      // Narrow both the floor and its shoulders as the stone lifts free.
+      const lip = s.shoulder === 0 ? .364 : s.shoulder < .06 ? .445 : .523;
+      const x = grooved ? [1, .966, .791, lip + .083, lip, lip - .066, lip * .48, 0]
+                         : [1, .966, .791, .428, .227, .133, .064, 0];
+      const z = grooved ? [0, .119, .406, .758, .822, .719, .485, .416]
+                         : [0, .119, .406, .786, .925, .97, .993, 1];
+      return buildFullProfile(lensX.map((u, i) => {
+        const j = Math.min(i, 14 - i);
+        return [Math.sign(u) * x[j], z[j]];
+      }));
+    }
+    if (grooved) return buildFullProfile(VIKING_LENTICULAR_SINGLE);
     // At the point fill the channel without disturbing the flats or the bevel.
     const tip = [.756, .745, .721, .688];
     return buildFullProfile(VIKING_LENTICULAR_SINGLE.map(([x, z], i) => [x, tip[Math.abs(7 - i)] ?? z]));
@@ -58,7 +81,7 @@ export function bladeSection(s: BladeSpec, grooved: boolean) {
 export function fullerBlend(t: number, s: BladeSpec): number {
   if (s.fuller === 'none' || !takesFuller(s.section)) return 0;
   if ((s.archetype === 'armingSword' || s.archetype === 'bastardSword' || s.archetype === 'vikingSword') && s.section === 'lenticular' && s.fuller === 'single' && !s.ricasso) {
-    if (s.archetype === 'armingSword') {
+    if (s.archetype === 'armingSword' || (s.archetype === 'vikingSword' && s.shoulder === 0)) {
       // The stone lifts progressively. Ease the curvature to zero at both ends.
       const u = Math.max(0, Math.min(1, (s.fullerEnd - t) / .16));
       return u ** 3 * (10 + u * (6 * u - 15));
@@ -78,7 +101,7 @@ export function fullerBlend(t: number, s: BladeSpec): number {
  */
 export function bladeFaceAt(s: BladeSpec, t: number, side: 1 | -1 = 1, whole = false): (x: number) => number {
   const plain = withHilt(bladeSection(s, false), sectionAtHilt(s.section), hiltBlend(t, s)), fullered = bladeSection(s, true);
-  const { spine, edge, ricasso, shift } = halfWidths(s, t), ft = fullerBlend(t, s), thick = s.halfThick * (1 - t * (1 - TIP_THICK_T));
+  const { spine, edge, ricasso, shift } = halfWidths(s, t), ft = fullerBlend(t, s), thick = bladeThickness(s, t, spine);
   const pts = plain.map(([px, pz], j) => {
     const nx = px + (fullered[j][0] - px) * ft;
     let nz = pz + (fullered[j][1] - pz) * ft;
