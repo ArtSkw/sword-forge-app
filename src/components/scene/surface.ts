@@ -1,4 +1,4 @@
-import { falchionCuts, falchionGlass, falchionGrip, falchionMetal } from './falchionFinish';
+import { falchionCuts, falchionGlass, falchionGrip, falchionMetal, falchionPolish, falchionDragon } from './falchionFinish';
 import { bladeScratches } from './bladeScratches';
 import { falchionFiles, tooling, type Fitting } from './fittings';
 import * as THREE from 'three';
@@ -210,6 +210,7 @@ export function setSurfaceFinish(config: SwordConfig, bladeLength: number) {
 type Recipe = {
   hero?: boolean;
   arming?: boolean;
+  falchion?: boolean;
   swiss?: boolean;
   viking?: boolean;
   fitting?: Fitting;
@@ -452,6 +453,9 @@ const FINISH_BLADE = /* glsl */ `
         diffuseColor.rgb *= (.91 - .21 * vSurfEdge + .12 * scuff + .12 * pressure) * (1.0 - .11 * vSurfRecess);
       #else
       fRough += mix(-0.009, 0.101, mirror);
+      #ifdef SURF_FALCHION
+        fRough += (.014 * fGrind - .04 * pressure + .061 * scuff) * finKeep;
+      #endif
       diffuseColor.rgb *= (0.835 - 0.207 * vSurfEdge + 0.16 * scuff + 0.26 * pressure) * (1.0 - 0.24 * floorMask);
       #endif
       #endif
@@ -754,8 +758,9 @@ function compile(recipe: Recipe) {
   if (baked && (!norse || baked === 'binding')) defines.SURF_FITTED = '';
   if (norse && baked !== 'binding') defines.SURF_NORSE = '';
   if (baked === 'binding') defines.SURF_HIDE = '';
-  const lens = recipe.arming || recipe.viking || recipe.swiss;
+  const lens = recipe.arming || recipe.falchion || recipe.viking || recipe.swiss;
   if (lens) defines.SURF_LENS = '';
+  if (recipe.falchion) defines.SURF_FALCHION = '';
   if (recipe.swiss) defines.SURF_SWISS = '';
   if (recipe.viking) defines.SURF_VIKING = '';
   if (recipe.hero) defines.SURF_HERO = '';
@@ -993,6 +998,7 @@ function compile(recipe: Recipe) {
   const engraveCut = eg ? `
     float sCut = 0.0, sField = 0.0, eH = 0.0, eKeep = 1.0, eHalo = 0.0, eRel = 0.0, eWall = 0.0, eGloss = 0.45;
     vec2 eSlope = vec2(0.);
+    bool cutSlope = uEngOn.x > 2.5;
     ${falchionCuts}
     if (uEngOn.x > 0.5) {
       vec3 eN = normalize(vSurfNormal);
@@ -1060,15 +1066,13 @@ function compile(recipe: Recipe) {
         vec3 eCol = mix(mix(eBare, eNiello, eKeep), eSteel, uEngOn.y);
         // Buried, the groove fills with the corrosion round it: only its walls are left to read.
         eCol = mix(eCol, diffuseColor.rgb * 0.75, aRust);
+        ${falchionDragon}
         diffuseColor.rgb = mix(diffuseColor.rgb, eCol, sCut);
         // The burr beside the cut, burnished by the cloth: a bright lip on bright metal, dull on dark iron.
         diffuseColor.rgb *= 1.0 + mix(0.45, 0.15, uEngOn.y) * eHalo * (1.0 - sCut);
         eH = -eDepth * sCut + 0.3 * eHalo;
       }
       eH -= 0.5 * sField;
-      #ifdef SURF_BAKED
-        if (uEarly < -.5) eH *= .13;
-      #endif
     }` : '';
   const engraveEnamel = eg ? `
     if (uEngOn.x > 1.5 && uEngA.y > 0.5) {
@@ -1099,6 +1103,11 @@ function compile(recipe: Recipe) {
     ${k === 'leather' ? `
     #ifdef SURF_FITTED
       vec3 relief = texture2D(uRelief, vSurfUv).rgb;
+      if (uEarly < -2.5) {
+        // Fade the wire's grooves as the projected pitch approaches two pixels.
+        float pitch = 72. * length(vec2(dFdx(vSurfUv.y), dFdy(vSurfUv.y)));
+        relief = mix(relief, vec3(.5, .5, .454), smoothstep(.19, .45, pitch));
+      }
       float palm = 1.0 - smoothstep(0.13, 0.49, abs(vWire.y - 0.54));
       float hem = 1.0 - smoothstep(0.009, 0.042, min(vWire.y, 1.0 - vWire.y));
       #ifdef SURF_HIDE
@@ -1257,7 +1266,7 @@ function compile(recipe: Recipe) {
     vec3 widthAxis = cross(vSurfAxis, normal);
     float rock = 0.009 * sin(67.0 * station + across * 4.0) + 0.004 * sin(161.0 * station - across);
     float honing = sign(across * vSurfNormal.z) * vSurfEdge * (abs(across) - 0.982) * 2.7;
-    if (uFinC.w > .5) honing *= .064;
+    ${recipe.falchion ? falchionPolish : 'if (uFinC.w > .5) honing *= .064;'}
     #if defined(SURF_VIKING) || defined(SURF_SWISS)
     normal = normalize(normal + widthAxis * (honing + .73 * rock + .012 * (tool.b - .5) + .009 * pressure - .03 * scuff) + vSurfAxis * (.3 * rock + .004 * fGrind));
     #else
@@ -1289,7 +1298,7 @@ function compile(recipe: Recipe) {
       }
     #endif
     // The groove's walls and burr, or the relief's: from the mip-filtered cut, so they hold at every distance.
-    ${eg ? 'if (uEngOn.x > 2.5) normal = surfSlope(normal, eSlope, .00019); else if (uEngOn.x > 0.5) normal = surfBump(normal, eH, 0.00022);' : ''}`;
+    ${eg ? 'if (cutSlope) normal = surfSlope(normal, eSlope, .00019); else if (uEngOn.x > 0.5) normal = surfBump(normal, eH, 0.00022);' : ''}`;
   return (shader: THREE.WebGLProgramParametersWithUniforms) => {
     shader.uniforms.uSurfMap = { value: MAP };
     shader.uniforms.uSurfTarnish = { value: TARNISH };
@@ -1344,7 +1353,9 @@ function compile(recipe: Recipe) {
       #if defined(SURF_HERO) || defined(SURF_LENS)
         // The narrow seats block the room's reflection before they block the key light.
         #ifdef SURF_BLADE
-          #if defined(SURF_LENS)
+          #ifdef SURF_FALCHION
+            float contact = .87 * (1. - smoothstep(-.0058, .009, station));
+          #elif defined(SURF_LENS)
             float contact = 1.0 - smoothstep(0.00045, 0.0034, station);
           #else
             float contact = 1.0 - smoothstep(0.0009, 0.0075, vSurfPos.y + 0.5 * uFinLen);
@@ -1383,6 +1394,13 @@ function compile(recipe: Recipe) {
             // The broad satin faces lose some reflected light between the grind marks.
             rolloff *= .91 + .068 * fGrind + .072 * vSurfEdge - .105 * bloom - .093 * scuff;
           #endif
+          #ifdef SURF_FALCHION
+            float incidence = 10.7 * station + .47 * across + 2.4 * dot(vSurfAxis, normalize(vViewPosition));
+            float band = sin(incidence) - .42 * cos(1.71 * incidence + .3 * across);
+            float stoneLight = .81 + .094 * fGrind - .33 * scuff + .085 * pressure
+                             + .29 * band * (1. - .68 * vSurfEdge) * finKeep;
+            rolloff *= stoneLight / (1. + .24 * max(0., peak - .56));
+          #endif
           rolloff *= mix(1.0, 0.04 / (0.04 + peak), screened);
           reflectedLight.indirectSpecular *= rolloff;
           reflectedLight.directSpecular *= rolloff;
@@ -1420,8 +1438,8 @@ const shaderFor = (key: string, recipe: Recipe) => {
 // `engrave`: this material's own engraving uniforms (engraveUniforms), for the guard's bar or a pommel's face; they
 // share the plain fitting's program. `inlay`: Viking wire inlay on this part; the pattern itself is a uniform
 // (setSurfaceFinish), never part of the program.
-export function surface(kind: Recipe['kind'], engrave?: EngraveUniforms, inlay?: Recipe['inlay'], opts: Pick<Recipe, 'pattern' | 'quiet' | 'wrap' | 'hero' | 'fitting' | 'arming' | 'swiss' | 'viking'> = {}) {
-  const key = `surf-${kind}${inlay ? `-inlay-${inlay}` : ''}${opts.pattern ? '-pattern' : ''}${opts.quiet ? '-quiet' : ''}${opts.wrap ? `-wrap-${opts.wrap}` : ''}${opts.hero ? '-hero' : ''}${opts.swiss ? '-swiss' : opts.arming ? '-arming' : opts.viking ? '-viking' : ''}${isNorse(opts.fitting) ? '-norse' : opts.fitting ? '-fitted' : ''}`;
+export function surface(kind: Recipe['kind'], engrave?: EngraveUniforms, inlay?: Recipe['inlay'], opts: Pick<Recipe, 'pattern' | 'quiet' | 'wrap' | 'hero' | 'fitting' | 'arming' | 'falchion' | 'swiss' | 'viking'> = {}) {
+  const key = `surf-${kind}${inlay ? `-inlay-${inlay}` : ''}${opts.pattern ? '-pattern' : ''}${opts.quiet ? '-quiet' : ''}${opts.wrap ? `-wrap-${opts.wrap}` : ''}${opts.hero ? '-hero' : ''}${opts.swiss ? '-swiss' : opts.arming ? '-arming' : opts.falchion ? '-falchion' : opts.viking ? '-viking' : ''}${isNorse(opts.fitting) ? '-norse' : opts.fitting ? '-fitted' : ''}`;
   const base = shaderFor(key, { mapping: kind === 'blade' ? 'blade' : 'triplanar', kind, inlay, ...opts });
   const onBeforeCompile = engrave || opts.fitting ? (shader: THREE.WebGLProgramParametersWithUniforms) => {
     base(shader);

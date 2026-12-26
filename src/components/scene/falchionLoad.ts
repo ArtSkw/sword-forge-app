@@ -25,9 +25,9 @@ function selection(c: SwordConfig) {
   if (disc) parts.push(disc);
   if (handle) parts.push(handle);
   if (knife) {
-    parts.push('tang', 'nagel', c.grip.cap ?? 'beak');
+    parts.push('nagel', c.grip.cap ?? 'beak');
     const material = c.finish.gripMaterial;
-    if (material === 'wood') parts.push('stud', 'ash');
+    if (material === 'wood') parts.push('tang', 'stud', 'ash');
     if (material === 'wire' || material === 'cord') parts.push(material);
   }
   return parts;
@@ -81,6 +81,6 @@ export function falchionStore(load: (part: Part) => Promise<BufferGeometry>, sub
   return {
     useFalchion,
     settle: (config: SwordConfig) => current(config)?.request(),
-    forms: [get(['conyers', 'arms', 'ash']), get(['pierced', 'beasts', 'hide']), get(['messer', 'scales', 'tang', 'nagel', 'cylinder'])],
+    forms: [get(['conyers', 'arms', 'ash']), get(['pierced', 'beasts', 'hide']), get(['messer', 'scales', 'nagel', 'cylinder'])],
   };
 }

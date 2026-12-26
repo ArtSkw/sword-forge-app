@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo } from 'react';
-import { Float32BufferAttribute, type BufferGeometry, type Texture } from 'three';
+import { type BufferGeometry, type Texture } from 'three';
 import type { SwordConfig } from '../../store/configStore';
 import type { SwordMaterialRecipes } from '../../presets/materialRecipes';
 import { ENGRAVE_ROWS, GUARD_ENGRAVINGS } from '../../presets/engravings';
@@ -7,6 +7,7 @@ import { engraveUniforms, setFaceEngraving, setGuardEngraving, surface } from '.
 import { incisions } from './fittings';
 import { guardDef } from '../../presets/guardShapes';
 import type { FalchionSet as Parts } from './falchionLoad';
+import { windGrip } from './falchionBinding';
 import { bendBar } from './falchionBar';
 
 type Assembly = { config: SwordConfig; materials: SwordMaterialRecipes };
@@ -67,18 +68,11 @@ export function FalchionGrip({ part, geo, materials, y, lengthScale }: Placement
   const wrap = material === 'cord' || wire;
   const fitting = wrap ? material : wood ? 'ash' : part;
   const finish = surface('leather', undefined, undefined, { fitting });
-  const repeat = wrap ? (lengthScale ?? 1) * (part === 'scales' ? .27 : .11) / .11 : 1;
-  const geometry = useMemo(() => {
-    if (repeat === 1) return geo;
-    const shell = geo.clone(), uv = geo.getAttribute('uv');
-    const chart = new Float32BufferAttribute(new Float32Array(2 * uv.count), 2);
-    for (let i = 0; i < uv.count; i++) chart.setXY(i, uv.getX(i), uv.getY(i) * repeat);
-    shell.setAttribute('uv', chart);
-    return shell;
-  }, [geo, repeat]);
+  const length = (lengthScale ?? 1) * (part === 'scales' ? .27 : .11);
+  const geometry = useMemo(() => wrap ? windGrip(geo, length, wire) : geo, [geo, length, wire, wrap]);
   useLayoutEffect(() => () => { if (geometry !== geo) geometry.dispose(); }, [geometry, geo]);
   const tint = wire ? materials.hardware.color : wood ? '#522d12' : color;
-  const gloss = wire ? materials.hardware.roughness + .094 : wood ? .495 : wrap ? roughness : roughness - (part === 'scales' ? .148 : .045);
+  const gloss = wire ? materials.hardware.roughness + .118 : wood ? .495 : wrap ? roughness : roughness - (part === 'scales' ? .148 : .045);
   return (
     <mesh geometry={geometry} position={[0, y, 0]} scale={[1, lengthScale ?? 1, 1]}>
       <meshStandardMaterial key={finish.key + fitting} {...finish.props} color={tint} metalness={wire ? .91 : 0} roughness={gloss} />
@@ -92,7 +86,7 @@ export function KnifeHilt({ parts, top, bottom, guardY, ...assembly }: Assembly 
   const placement = { y: (top + bottom) / 2, lengthScale: length / .27 };
   return <>
     <FalchionGrip part="scales" geo={parts.scales!} materials={assembly.materials} {...placement} />
-    <FalchionMetal part="tang" geo={parts.tang!} {...assembly} {...placement} />
+    {assembly.materials.grip.material === 'wood' && <FalchionMetal part="tang" geo={parts.tang!} {...assembly} {...placement} />}
     <FalchionMetal part={cap} geo={parts[cap]!} {...assembly} y={bottom - .0131} />
     <FalchionMetal part="nagel" geo={parts.nagel!} {...assembly} y={guardY} />
     {assembly.materials.grip.material === 'wood' && [.2, .5, .8].flatMap(t => [1, -1].map(side => (

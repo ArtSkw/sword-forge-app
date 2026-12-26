@@ -10,37 +10,40 @@ export function wedgeFace(s: BladeSpec, t: number, side: number) {
   const width = t === 1 ? 0 : spine + edge;
   const thorpe = s.outline === 'narrow';
   const messer = s.outline === 'messer';
-  const bevel = Math.min(.145 * width, messer ? .0061 : .0034);
-  const offset = s.backPoint ? spine * (1 - s.grooveAt!) : thorpe ? .006 + .0047 * smooth(t, .064, .084) : .009;
+  // The cut turns in from the back and the graver lifts out gradually.
+  // Keep the steel under it independent of the path of the cut.
+  const curl = smooth(t, .049, .096);
+  const runout = thorpe ? 1 - smooth(t, .047, .094) : 1 - smooth(t, s.fullerEnd - .102, s.fullerEnd);
+  const offset = s.backPoint ? spine * (1 - s.grooveAt!) : thorpe ? .006 + .0064 * curl ** 2 : .009;
   const centre = width - Math.min(width * .55, offset);
-  const radius = Math.min(.06 * width, thorpe ? .001 : .00083);
-  const channel = s.fuller === 'none' || (thorpe && side > 0) ? 0
-    : thorpe ? 1 - smooth(t, .071, .088) : 1 - smooth(t, s.fullerEnd - .075, s.fullerEnd);
-  const clip = s.backPoint ? 0 : thorpe ? smooth(t, .68, .84) : smooth(t, s.clipT - .016, s.clipT + .022);
-  const depth = s.halfThick * (1 - .63 * t) * Math.min(1, width / .021);
+  const radius = Math.min(.058 * width, thorpe ? .00036 + .00074 * runout : .00083);
+  const channel = s.fuller === 'none' || (thorpe && side > 0) ? 0 : runout;
+  const clip = s.backPoint ? 0 : thorpe ? smooth(t, .68, .84) : smooth(t, s.clipT - .028, s.clipT + .036);
+  const land = Math.min(.0019, .044 * width);
+  const corner = Math.min(.00032, .012 * width);
+  const grind = messer ? .0061 : .0034;
+  const bevel = grind * Math.tanh(.205 * width / grind);
+  const depth = s.halfThick * (1 - .63 * t) * Math.tanh(width / .019);
   const face: { x: number; z: number; recess: number; edge: number; crease: boolean; lean: number }[] = [];
   function add(d: number, h: number, crease = false, land = 0, lean = 0, recess = 0) {
     face.push({ x: shift - edge + d, z: side * depth * h, recess, edge: land, crease, lean });
   }
   add(0, 0, true, 1);
-  const shoulder = messer ? .5 : .245;
-  add(bevel, shoulder, true);
-  // A hollow between the line and the edge, a nearly flat spine beyond it.
-  const ledge = s.backPoint ? .756 : .942;
-  for (let i = 1; i < 10; i++) {
-    const u = i / 10;
-    const h = shoulder + (ledge - shoulder) * u + (s.backPoint ? -.36 : .16) * u * (1 - u);
-    add(bevel + u * (centre - radius - bevel), h, false, 0, (s.backPoint ? .098 : messer ? -.116 : -.091) * (1 - 2 * u));
+  // A nearly planar table on the Messer, a shallow hollow on the cleaver.
+  const shoulder = messer ? .82 : s.backPoint ? .236 : .31;
+  const hollow = s.backPoint ? -.36 : messer ? 0 : .089;
+  function table(d: number, cut = 0, crease = false) {
+    const u = (d - bevel) / (width - land - bevel || 1);
+    const h = shoulder + (1 - shoulder) * u + hollow * u * (1 - u);
+    const roll = (s.backPoint ? .117 : messer ? -.012 : -.062) * (1 - 2 * u);
+    add(d, h - .127 * cut, crease, 0, roll * smooth(width, .002, .033), cut * .52);
   }
+  table(bevel, 0, true);
+  for (let i = 1; i < 10; i++) table(bevel + i * (centre - radius - bevel) / 10);
   for (const u of [-1, -.7, -.36, 0, .36, .7, 1]) {
-    const cut = channel * (.5 + .5 * Math.cos(Math.PI * u));
-    add(centre + u * radius, ledge + .012 * u - .144 * cut, false, 0, 0, cut * .52);
+    table(centre + u * radius, channel ** 1.53 * (.5 + .5 * Math.cos(Math.PI * u)));
   }
-  const land = Math.min(.0019, .044 * width);
-  const corner = Math.min(.00032, .012 * width);
-  for (const u of [.25, .6, 1]) {
-    add(centre + radius + u * (width - centre - radius - land), ledge + (1 - ledge) * u, u === 1);
-  }
+  for (const u of [.25, .6, 1]) table(centre + radius + u * (width - centre - radius - land), 0, u === 1);
   add(width - corner, .974 - .78 * clip, true, clip);
   add(width, .855 * (1 - clip), true, clip);
   return face;
@@ -49,15 +52,12 @@ export function wedgeFace(s: BladeSpec, t: number, side: number) {
 export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number, spine: boolean) => number) {
   const positions: number[] = [], uv: number[] = [], index: number[] = [], zone: number[] = [];
   const edge: number[] = [], recess: number[] = [], lean: number[] = [];
-  // Keep the Messer's angled clip sharp at either resolution.
-  if (s.outline === 'messer') {
-    const i = stations.findIndex(t => t >= s.clipT);
-    stations[s.clipT - stations[i - 1] < stations[i] - s.clipT ? i - 1 : i] = s.clipT;
-  }
   if (s.outline === 'narrow') {
-    for (let i = 0; i < 13; i++) stations.push(.063 + i * .0024);
-    stations.sort((a, b) => a - b);
+    for (let i = 0; i < 26; i++) stations.push(.049 + i * .00182);
+  } else if (s.backPoint) {
+    for (let i = 1; i < 19; i++) stations.push(1 - .02 * (i / 19) ** 2);
   }
+  stations.sort((a, b) => a - b);
   // Seat the root inside even the shallow outer shoulders of a bowed cross.
   stations.unshift(-.0063 / s.length);
   for (const side of [1, -1]) {
@@ -92,9 +92,9 @@ export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number
           root = outer;
           mid = inner;
         }
-        const a = vertex(i === 1 ? 1 : p.edge, p.lean);
+        const a = vertex(i === 1 ? 1 : p.edge, i === 1 ? 0 : p.lean);
         if (i) points.push(a);
-        if (i < row.length - 1) points.push(i && p.crease ? vertex(p.edge, p.lean) : a);
+        if (i < row.length - 1) points.push(i && p.crease ? vertex(p.edge, i === 1 ? p.lean : 0) : a);
         else {
           const back = vertex(0, 0);
           points.push(back, p.z ? vertex(0, 0, 0) : back);

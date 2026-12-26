@@ -129,7 +129,9 @@ function cleaverWidth(t: number, root: number, widest: number) {
   const [a, h, m] = returnEdge[i - 1], [b, k, n] = returnEdge[i];
   const u = (t - a) / (b - a);
   const slope = i === 1 ? (w - root / widest) / a : m;
-  return widest * (h + (k - h) * smooth(0, 1, u) + u * (1 - u) * (b - a) * ((1 - u) * slope - u * n));
+  // Roll the last few millimetres around the tip, tangent to the return.
+  const roll = Math.max(0, (t - .992) / .008);
+  return widest * (h + (k - h) * smooth(0, 1, u) + u * (1 - u) * (b - a) * ((1 - u) * slope - u * n)) + .0056 * roll ** 2 * Math.sqrt(1 - roll);
 }
 
 function backPointEdged(s: BladeSpec & { backPoint: { widest: number; back: number; backHilt: number } }, t: number) {
@@ -137,13 +139,16 @@ function backPointEdged(s: BladeSpec & { backPoint: { widest: number; back: numb
   const S = s.backPoint.backHilt + (s.backPoint.back - s.backPoint.backHilt) * Math.min(1, t / GROOVE_SETTLE);
   const W = cleaverWidth(t, 2 * hw, s.backPoint.widest);
   const edge = Math.max(W - S, 0.18 * W), spine = W - edge;
-  return { spine, edge, shift: hw - spine };
+  const rounding = Math.min(1, Math.max(0, (t - .986) / .014));
+  const nose = .0037 * (1 - Math.sqrt(1 - rounding * rounding));
+  return { spine, edge, shift: hw - spine - nose };
 }
 
 function singleEdged(s: BladeSpec, t: number): { spine: number; edge: number; shift?: number } {
   if (s.backPoint) return backPointEdged(s as BladeSpec & { backPoint: { widest: number; back: number; backHilt: number } }, t);
   if (s.outline === 'messer') {
-    const hw = s.halfWidth, u = Math.max(0, (t - s.clipT) / (1 - s.clipT));
+    const hw = s.halfWidth;
+    const u = corner(t, s.clipT, 0, 0, 1 / (1 - s.clipT), .023);
     // The short straight clip meets the swept cutting edge off centre.
     const tip = .55 * hw;
     const flare = hw * .47 * smooth(0, s.clipT, t);
