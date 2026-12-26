@@ -17,7 +17,7 @@ const JOIN = 0.0005;
 export function getSwordLayout(config: SwordConfig) {
   const bladeLen    = bladeSpec(config).length;
   const gripLen     = gripLengthM(config);
-  const bar = config.guard.style === 'longBar' && wearsModelledLongBar(config);
+  const bar = wearsModelledLongBar(config);
   const guardHalf = bar ? BAR_HALF[bar] : guardHalfHeight(guardDef(config.guard.style, config.archetype, config.guard.cm, config.guard.mm));
   // A Messer ends in a short cap over the grip instead of a pommel.
   const cap = fittedCap(config);

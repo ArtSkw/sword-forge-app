@@ -16,11 +16,16 @@ export function hiltSpec(config: Pick<SwordConfig, 'archetype' | 'guard'>): Hilt
 }
 
 /** The long bar for this span and pair of ends, if the sword takes one. */
-export function wearsModelledLongBar({ archetype, guard }: Pick<SwordConfig, 'archetype' | 'guard'>) {
-  if (archetype !== 'armingSword' || guard.mm || (guard.terminal ?? defaultTerminal(archetype, 'longBar')) !== 'plain') return;
+export function wearsModelledLongBar({ archetype, guard }: Pick<SwordConfig, 'archetype' | 'guard'>, style = guard.style) {
+  if (style !== 'longBar' || archetype !== 'armingSword' || guard.mm || (guard.terminal ?? defaultTerminal(archetype, style)) !== 'plain') return;
   const standard = GUARD_DEFS.longBar.width * 100;
   const cm = guard.cm ?? standard;
   return cm === 18.5 ? 'cross' : cm === 13.9 ? 'normanBar' : cm === standard ? 'imperialBar' : undefined;
+}
+
+export function armingBar(config: Pick<SwordConfig, 'archetype' | 'guard'>) {
+  if (config.archetype !== 'armingSword') return;
+  return wearsModelledLongBar(config) ?? (config.guard.style === 'bowtie' ? 'bowBlank' : 'barBlank');
 }
 
 export function armingCap({ archetype, pommel, form }: Pick<SwordConfig, 'archetype' | 'pommel' | 'form'>) {
@@ -65,7 +70,8 @@ export function longswordBar(config: SwordConfig) {
   }
 }
 
-export const silverWire = (config: SwordConfig) => config.archetype === 'armingSword' && config.finish.hardwareTone === 'gilt' && config.finish.gripMaterial === 'wire';
+export const silverWire = ({ archetype, finish }: SwordConfig) =>
+  archetype === 'armingSword' && finish.hardwareTone === 'gilt' && finish.gripMaterial === 'wire' && !finish.legacyGoldWire;
 
 export const BAR_HALF = { normanBar: .0067, imperialBar: .00535, cross: GUARD_DEFS.longBar.secY };
 export const CAP_HALF = {
