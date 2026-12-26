@@ -171,7 +171,7 @@ export const FORMS: Record<ArchetypeKey, Form[]> = {
       anchorUrl: wallace(60968),
       note: 'A long fish-tail pommel over a round cross ending in knobs, on a blackened hilt.',
       story: 'A blackened hilt with a straight cross, round in section, ending in knobs, and a small leaf-shaped projection over the blade. The pommel is a long fish-tail, and a fleur-de-lys mark sits 24 cm below the guard. The Wallace Collection compares it with a two-hander from Castillon in the Royal Armouries.',
-      blade: 'xviiia', guard: 'roundCross', pommel: 'fishtail', grip: 'cord', steel: 'satin', fittings: 'darkIron', ecusson: true, guardCm: 20, gripCm: 20.2 },
+      blade: 'xviiia', guard: 'roundCross', pommel: 'fishtail', grip: 'cord', steel: 'satin', gripColor: '#2b211c', fittings: 'darkIron', ecusson: true, guardCm: 20, gripCm: 20.2 },
     { id: 'milanese', name: 'Milanese court', era: c('1460'), years: [1450, 1470],
       anchor: 'After Wallace Collection A466',
       anchorUrl: wallace(60959),
