@@ -76,7 +76,7 @@ export function bladeSpec(config: SwordConfig): BladeSpec {
     if (profile?.id === 'montante') return { ...spec, montante: true, roundPoint: true, taperEnd: .958, midWidth: .56, shoulder: .023, halfThick: .0044 };
     if (profile?.id === 'gothic') return config.form === 'earlyTwoHander'
       ? { ...spec, length: 1.099, halfWidth: .027, halfThick: .0049, midWidth: .39, taperEnd: .873, shoulder: .099 }
-      : { ...spec, roundPoint: true, halfWidth: .03, halfThick: .0053, midWidth: .53, taperEnd: .92, shoulder: .046 };
+      : { ...spec, roundPoint: true, halfWidth: .03, halfThick: .0053, midWidth: .565, taperEnd: .863, shoulder: .085 };
   }
   // Cleveland 1921.1253 shares a profile choice with the longer-fullered blued hilt.
   if (config.archetype === 'bastardSword' && (config.form ?? 'swiss') === 'swiss' && profile?.id === 'fullered') {
@@ -162,7 +162,7 @@ export function halfWidths(s: BladeSpec, t: number): { spine: number; edge: numb
   else spine = edge = taper(s, t);
   let ricasso = 0;
   if (s.ricasso) {
-    ricasso = 1 - smooth(s.ricasso.t, s.ricasso.t + (s.montante ? .0044 : RICASSO_STEP), t);
+    ricasso = 1 - smooth(s.ricasso.t, s.ricasso.t + RICASSO_STEP, t);
     const r = s.halfWidth * (s.montante ? RICASSO.toledo : RICASSO_WIDTH);
     spine += (r - spine) * ricasso; edge += (r - edge) * ricasso;
   }

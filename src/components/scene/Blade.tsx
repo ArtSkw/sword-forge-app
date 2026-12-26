@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo } from 'react';
 import type { SteelFinish } from '../../store/configStore';
 import { sectionAtHilt, sectionCreases, takesFuller } from '../../presets/bladeSections';
 import type { ProfilePoint } from '../../presets/bladeProfiles';
-import { crescent, greatStations, hookCentre, lugWidth } from '../../lib/greatBlade';
+import { greatStations, hookCentre, spurSection } from '../../lib/greatBlade';
 import { RICASSO, flameOffset, halfWidths, type BladeSpec } from '../../lib/bladeSpec';
 import { surface } from './surface';
 import { BLUNT, LENS_BEVEL, TIP_THICK_T, bladeSection, fullerBlend, hiltBlend, withHilt } from './bladeFace';
@@ -114,9 +114,9 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   const stations = ringStations(s, s.flame ? 360 : 240, nicks), segments = stations.length - 1;
   const hard = sectionCreases(s.section, takesFuller(s.section) ? s.fuller : 'none', s.grooveAt);
   const great = s.archetype === 'greatsword';
-  const centre = hookCentre(s);
-  const hookStart = centre ? stations.findIndex(t => Math.abs(t*s.length-centre+.018) < 1e-6) : -1;
-  const hookEnd = hookStart + crescent.length - 1;
+  const spur = spurSection(s), edgePath = spur?.edge;
+  const hookStart = spur ? stations.findIndex(t => Math.abs(t*s.length-spur.at-spur.edge[0].y) < 1e-6) : -1;
+  const hookEnd = hookStart + (edgePath?.length ?? 0) - 1;
   const steps = great ? s.flame ? 1 : 2 : SUBDIV;
   const plainR = refine(bladeSection(s, false), hard, steps), fullerR = refine(bladeSection(s, true), hard, steps);
   const plain = plainR.pts, fullered = fullerR.pts, crease = plainR.crease;
@@ -143,11 +143,11 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
     const nick = arming ? 0.00016 * (chip(0.081) - 0.65 * chip(0.296)) : 0;
     const spineW = spine - edgeWear(t, 'spine', nicks) * unworn * Math.min(spine, NICK_REACH), edgeW = edge - edgeWear(t, 'edge', nicks) * unworn * Math.min(edge, NICK_REACH);
     // Close the section with the outline, leaving the fuller runout untouched.
-    const hook = centre && i>=hookStart && i<=hookEnd ? crescent[i-hookStart] : undefined;
-    const lug = great && ricasso && s.ricasso?.hooks === 'lugs'
-      ? lugWidth(t*s.length*1000 - (s.montante ? 0 : s.ricasso.t*s.length*1000-112)) : 0;
-    const tipScale = great ? Math.min(1, Math.sqrt(Math.max(0, (1-t)/.03))) : s.typeX && t > .97 ? Math.sqrt(Math.max(0, 1 - ((t - .97) / .03) ** 2)) : 1;
-    const thick = s.halfThick * (1 - t * (1 - TIP_THICK_T)) * tipScale, off = flameOffset(s, t);
+    const hook = edgePath?.[i-hookStart];
+    const gothic = great && s.roundPoint && !s.montante;
+    const tipScale = great ? Math.min(1, Math.sqrt(Math.max(0, (1-t)/(gothic ? .012 : .03)))) : s.typeX && t > .97 ? Math.sqrt(Math.max(0, 1 - ((t - .97) / .03) ** 2)) : 1;
+    const distal = gothic ? 1-.95*t**1.67 : 1-t*(1-TIP_THICK_T);
+    const thick = s.halfThick * distal * tipScale, off = flameOffset(s, t);
     const ft = fullerBlend(t, s);
     fullerAt.push(ft);
     const recess: number[] = [];
@@ -161,17 +161,21 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
       if (great && ricasso && nz) {
         nz -= Math.sign(nz) * ricasso * .119 * THREE.MathUtils.smoothstep(Math.abs(nx), .927, .97);
       }
-      if (hook && Math.abs(px) >= .879) {
-        const bevel = (1-Math.abs(px))*spine * (1-.61*THREE.MathUtils.smoothstep(hook.x,.034,.054));
-        const h = centre+hook.y-hook.dy*bevel;
+      if (hook && spur && Math.abs(px) >= .879) {
+        const reach = s.ricasso?.hooks === 'crescent' ? .054 : .023;
+        const land = THREE.MathUtils.smoothstep(hook.x, 0, .003);
+        const narrow = THREE.MathUtils.smoothstep(hook.x, reach*.71, reach);
+        const bevel = (1-Math.abs(px))*spine * (1-.69*narrow);
+        const h = spur.at+hook.y-hook.dy*bevel;
         const x = Math.sign(px)*(spine+hook.x-hook.dx*bevel);
-        return new THREE.Vector3(x,h-s.length/2,nz*s.halfThick*(1-h/s.length*(1-TIP_THICK_T)));
+        const shoulder = THREE.MathUtils.smoothstep(Math.abs(px),.88,.97);
+        const gauge = Math.sign(nz)*(.69-.29*shoulder-.09*narrow);
+        const taper = gothic ? 1-.95*(h/s.length)**1.67 : 1-h/s.length*(1-TIP_THICK_T);
+        return new THREE.Vector3(x,h-s.length/2,THREE.MathUtils.lerp(nz,gauge,land)*s.halfThick*taper);
       }
       // Keep the small chips inside the cutting bevel.
       const cut = nick && nx * nick > 0 ? nick * Math.max(0, (Math.abs(nx) - 0.965) / 0.035) : 0;
-      // The spur grows out of the flat of the ricasso, leaving the central ridge uninterrupted.
-      const spur = lug * Math.sign(nx) * THREE.MathUtils.smoothstep(Math.abs(nx), .56, .885);
-      return new THREE.Vector3(shift - cut + spur + nx * (nx >= 0 ? spineW : edgeW) + (great ? off : off * nx * nx * nx * nx), y, nz * thick);
+      return new THREE.Vector3(shift - cut + nx * (nx >= 0 ? spineW : edgeW) + (great ? off : off * nx * nx * nx * nx), y, nz * thick);
     }));
   }
 
@@ -192,8 +196,8 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   };
   for (let i = 0; i <= segments; i++) {
     const ring = rings[i];
-    const flat = great && halfWidths(s, stations[i]).ricasso;
-    const crowned = great && !flat;
+    const flat = great ? halfWidths(s, stations[i]).ricasso : 0;
+    const crowned = great ? 1-flat : 0;
     let cx = 0, cz = 0;
     for (const v of ring) { cx += v.x; cz += v.z; }
     cx /= N; cz /= N;
@@ -206,22 +210,28 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
       const push = (nrm: THREE.Vector3, x: number) => {
         // The flats next to the central ridge run straight out onto the lugs.
         // Derive their normals from the distal taper, independent of the widening quads.
-        if (great && flat === 1 && Math.abs(x) > (s.section === 'hexagonal' ? .56 : .44) && Math.abs(x) < .924) {
-          nrm.set(0, BLUNT * s.halfThick * (1 - TIP_THICK_T) / s.length, Math.sign(plain[j][1])).normalize();
+        if (great && flat && Math.abs(x) > (s.section === 'hexagonal' ? .56 : .44) && Math.abs(x) < .924) {
+          nrm.lerp(out.set(0, BLUNT*s.halfThick*(1-TIP_THICK_T)/s.length, Math.sign(plain[j][1])), flat).normalize();
         }
         if (great && flat && flat < 1 && Math.abs(nrm.z) > .42) {
           nrm.setY(.61 * nrm.y).normalize();
         }
         if (crowned && Math.abs(x) < .93 && Math.abs(nrm.z) > .71) {
-          const slope = .062 * Math.sign(x) * (Math.abs(x) / .465 - 1);
+          const slope = crowned * (s.roundPoint && !s.montante ? .031 : .062) * Math.sign(x) * (Math.abs(x) / .465 - 1);
           nrm.setX(nrm.x + slope).normalize();
         }
         if (convex) nrm.setX(nrm.x + crownLean(x, hollowTo)).normalize();
-        const side = ridged && Math.abs(nrm.x) > 0.02 ? Math.sign(nrm.x) * Math.sign(nrm.z) * (1 - fullerAt[i]) : 0;
+        const side = great && ground ? Math.sign(x*v.z) * (1-fullerAt[i]) * (crowned+.28*flat)
+          : ridged && Math.abs(nrm.x) > 0.02 ? Math.sign(nrm.x) * Math.sign(nrm.z) * (1 - fullerAt[i]) : 0;
         // Project the grind in blade space so the anisotropy follows the steel
         // straight across the root of each spur, even as the perimeter doubles.
         const u = great ? .5 + (Math.abs(x) > .97 && s.ricasso ? v.z + .08 * v.x : v.x) / .08 : j / N;
-        positions.push(v.x, v.y, v.z); normals.push(nrm.x, nrm.y, nrm.z); uvs.push(u, centre ? v.y / s.length + .5 : stations[i]); edgeAttr.push(narrowLand ? +(Math.abs(x) > bevel) : ground ? +(Math.abs(x) > 0.93) : edgeness[j]); recessAttr.push(recesses[i][j]); zoneAttr.push(s.montante && flat ? v.x / s.halfWidth : plain[j][0], stations[i], side);
+        const cross = flat ? THREE.MathUtils.lerp(plain[j][0], v.x / s.halfWidth, flat) : plain[j][0];
+        const station = spur ? v.y / s.length + .5 : stations[i];
+        positions.push(v.x, v.y, v.z); normals.push(nrm.x, nrm.y, nrm.z); uvs.push(u, station);
+        const edge = narrowLand ? +(Math.abs(x) > bevel) : ground ? +(Math.abs(x) > 0.93) : edgeness[j];
+        edgeAttr.push(flat ? THREE.MathUtils.lerp(edge, +(Math.abs(x) > .91), flat) : edge);
+        recessAttr.push(recesses[i][j]); zoneAttr.push(cross, station, side);
       };
       if (crease[j]) {
         push(facing(around.subVectors(v, prev), v, cx, cz), (plain[(j - 1 + N) % N][0] + plain[j][0]) / 2);
@@ -234,11 +244,11 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
     for (let j = 0; j < N; j++) {
       const j1 = (j + 1) % N;
       const a = r0 + slotB[j], b = r0 + slotA[j1], c = r1 + slotB[j], d = r1 + slotA[j1];
-      if (centre && i>=hookStart && i<hookEnd && (Math.abs(plain[j][0])>=.879) !== (Math.abs(plain[j1][0])>=.879)) {
+      if (edgePath && i>=hookStart && i<hookEnd && (Math.abs(plain[j][0])>=.879) !== (Math.abs(plain[j1][0])>=.879)) {
         // The hook doubles back. Triangulate its flat once, including the
         // inside radius, rather than folding a strip of quads over itself.
         if (i===hookStart) {
-          const face = crescent.map((_,k) => a+k*M).concat(crescent.map((_,k) => b+(hookEnd-i-k)*M));
+          const face = edgePath.map((_,k) => a+k*M).concat(edgePath.map((_,k) => b+(hookEnd-i-k)*M));
           const outline = face.map(idx => new THREE.Vector2(positions[3*idx],positions[3*idx+1]));
           const front = positions[3*a+2]>0;
           for (const [u,v,w] of THREE.ShapeUtils.triangulateShape(outline,[]))

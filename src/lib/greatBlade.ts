@@ -12,28 +12,31 @@ const lugs = [
   [107.6, .48], [108.25, .143], [109, 0],
 ];
 
-export function lugWidth(mm: number) {
-  if (mm <= 82 || mm >= 109) return 0;
-  const i = lugs.findIndex(([y]) => y >= mm);
-  const [a, u] = lugs[i - 1], [b, v] = lugs[i];
-  return (u + (v - u) * (mm - a) / (b - a)) / 1000;
+// The inset follows the outline normal, even at the near-horizontal
+// shoulder. A narrow land remains on the blunt outside edge.
+function inset(edge: number[][]) {
+  return edge.map(([x,y],i) => {
+    const [a,b] = edge[i-1] ?? [0,y-1], [c,d] = edge[i+1] ?? [0,y+1];
+    const len = Math.hypot(c-a,d-b);
+    const k = i && i<edge.length-1 ? 1/len : 0;
+    return { x:x/1000, y:y/1000, dx:k ? k*(d-b) : 1, dy:k*(a-c) };
+  });
 }
+const stops = inset(lugs.map(([y,x])=>[x,y-82]));
 
 export function greatStations(s: BladeSpec) {
   const centre = hookCentre(s);
   const count = centre ? s.flame ? 346 : 135 : s.flame ? 350 : 144;
   const rows = Array.from({ length: count + 1 }, (_, i) => i / count);
-  if (centre) {
-    const start = (centre-.018)/s.length, stop = (centre+.018)/s.length;
-    const a = rows.findIndex(t => t >= start), b = rows.findIndex(t => t > stop);
-    rows.splice(a,b-a,...crescent.map((_,i) => start + (stop-start)*i/(crescent.length-1)));
+  const shoulder = spurSection(s);
+  if (shoulder) {
+    const {at,edge}=shoulder;
+    const start=(at+edge[0].y)/s.length, stop=(at+edge[edge.length-1].y)/s.length;
+    const a=rows.findIndex(t=>t>=start), b=rows.findIndex(t=>t>stop);
+    rows.splice(a,b-a,...edge.map((_,i)=>start+(stop-start)*i/(edge.length-1)));
   }
   if (s.ricasso) {
-    if (s.ricasso.hooks === 'lugs') {
-      const offset = s.montante ? 0 : s.ricasso.t - .112/s.length;
-      for (const [mm] of lugs) rows.push(offset + mm / (s.length * 1000));
-    }
-    for (const d of [-.0006, 0, .0003, .00082, .0015, .0022, .0029, .00358, .0041, .0044, .005]) rows.push(s.ricasso.t + d);
+    for (let i=0; i<=14; i++) rows.push(s.ricasso.t+i*.001);
   }
   for (let i = 1; i < 15; i++) rows.push(1 - .042 * (i / 15) ** 2);
   return rows.sort((a,b) => a-b).filter((t,i) => !i || t - rows[i-1] > .000012);
@@ -56,14 +59,15 @@ function hookOutline() {
   curve(4,55.55,34.4,54.1,32.95);
   curve(17,32,11,6,10.8);
   curve(6,0,10.75,0,18);
-  return edge.map(([x,y],i) => {
-    const [a,b] = edge[i-1] ?? [0,-19], [c,d] = edge[i+1] ?? [0,19];
-    const len = Math.hypot(c-a,d-b);
-    const k = i && i<edge.length-1 ? 1/len : 0;
-    return { x:x/1000, y:y/1000, dx:k ? k*(d-b) : 1, dy:k*(a-c) };
-  });
+  return inset(edge);
 }
-export const crescent = hookOutline();
+const crescent = hookOutline();
+
+export function spurSection(s: BladeSpec) {
+  if (s.archetype!=='greatsword' || !s.ricasso) return;
+  return s.ricasso.hooks==='crescent' ? {at:hookCentre(s),edge:crescent}
+    : {at:s.montante ? .082 : s.ricasso.t*s.length-.03,edge:stops};
+}
 
 export function hookCentre(s: BladeSpec) {
   return s.archetype === 'greatsword' && s.ricasso?.hooks === 'crescent' ? s.ricasso.t*s.length-.065 : 0;

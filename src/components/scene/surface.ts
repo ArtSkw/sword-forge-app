@@ -1,3 +1,4 @@
+import { greatBinding, greatPolish } from './greatSurface';
 import { bladeScratches } from './bladeScratches';
 import { tooling, type Fitting } from './fittings';
 import * as THREE from 'three';
@@ -255,7 +256,7 @@ varying vec3 vSurfZone;
 #if defined(SURF_HERO) || defined(SURF_LENS) || defined(SURF_WIRE)
 varying vec3 vSurfAxis;
 #endif
-#if defined(SURF_LENS)
+#if defined(SURF_LENS) || (defined(SURF_BLADE) && defined(SURF_HERO))
 uniform sampler2D uBladeScratches;
 #endif
 #if defined(SURF_HERO) || defined(SURF_BAKED) || defined(SURF_LENS)
@@ -463,6 +464,9 @@ const FINISH_BLADE = /* glsl */ `
       // The polished bevel catches a narrower, brighter band than the rest of the grind.
       diffuseColor.rgb *= 1.0 + 0.32 * vSurfEdge * (1.0 - aPatina);
       float fRough = (-uFinA.z * fGrind - 0.04 * ridge + 0.16 * uFinC.x * vSurfRecess) * finKeep;
+      if (uGreatBlade) {
+        ${greatPolish}
+      }
     #else
     float fRough = (-uFinA.z * clamp(fMarks / max(uFinB.x + uFinB.y + fCloudAmp, 1e-3), -1.0, 1.0) + 0.3 * uFinC.x * vSurfRecess + 0.6 * uFinE.x * fZone) * finKeep;
     #endif
@@ -502,6 +506,10 @@ const FINISH_HILT = /* glsl */ `
     #ifdef SURF_BAKED
       // The blue channel runs from sheltered valleys through neutral to rubbed edges.
       vec3 relief = texture2D(uRelief, vSurfUv).rgb;
+      #ifdef SURF_FITTED
+        // A stoned central field inside the turned rim.
+        if (uGreat && abs(vWire.w-.53)<.005) relief = mix(vec3(.5),relief,smoothstep(.008,.0105,length(vSurfPos.xy)));
+      #endif
       #ifdef SURF_NORSE
         // At the summit of the pyramid the chart converges to a point.
         // Round the last millimetre with the smooth mesh normal alone.
@@ -644,9 +652,7 @@ const FINISH_HILT = /* glsl */ `
           float flutes = step(.7, vWire.w) * (1. - cheeks);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.29, .306, .326) * (1. + .37 * high - .58 * cavity), cheeks * hBlackK);
           diffuseColor.rgb *= mix(vec3(1.), vec3(.45, .49, .56), flutes * (1. - hBlackK) * (1. - uHiltA.w) * (1. - uHiltMix.z));
-          float cleft = max(0., 1. - abs(vSurfPos.x)/.016);
-          float capLine = vSurfPos.y + .050 - .0093 * cleft * cleft;
-          float rivet = mix(vWire.z, 1. - smoothstep(-.00018,.00018,capLine), cheeks);
+          float rivet = mix(vWire.z, smoothstep(.34,.66,vWire.z), cheeks);
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.113), vec3(.046), cheeks), rivet);
           hScale *= cavity;
           hRough = .021 - .049 * high - .217 * filing - .082 * pressure + .128 * cavity
@@ -743,15 +749,20 @@ const FINISH_GRIP = /* glsl */ `
           float footprint = length(vec2(dFdx(turn), dFdy(turn)));
           float fine = 1. - smoothstep(.17, .52, footprint);
           float resolve = 1. - smoothstep(.12, .43, fwidth(twist));
+          vec2 collar = vec2(0.);
           if (uGreat) {
-            fine = 1. - smoothstep(.13, .39, footprint);
-            resolve *= .58;
+            fine = 1. - smoothstep(.135, .405, footprint);
+            resolve *= .78;
+            float braid = 31. * u - .61 * mm;
+            float visible = 1. - smoothstep(.14, .4, fwidth(braid));
+            collar = vec2(cos(6.283185 * braid), sin(6.283185 * braid)) * visible;
           }
           float angle = 6.283185 * turn, ply = 6.283185 * twist;
           float crest = .5 - .5 * cos(angle);
           float lay = .5 - .5 * cos(ply);
           float glint = mix(.53, smoothstep(.01,.65,crest), fine) * mix(.79, .29 + .83 * smoothstep(.04,.77,lay), resolve);
           glint = mix(glint, .60 + .13 * hFiled, binding);
+          if (uGreat) glint += binding * (.17 * collar.x - .18);
           diffuseColor.rgb = (uSilver ? vec3(.514, .502, .482) : diffuseColor.rgb) * (.143 + glint) * (1. + .115 * hBlack + .16 * hFiled);
           // Uneven winding tension survives as groups of a few turns at a distance.
           float tension = .10 * sin(1.37 * mm + .51 * sin(mm * .62)) + .07 * sin(.94 * mm + 6.2832 * u);
@@ -759,6 +770,7 @@ const FINISH_GRIP = /* glsl */ `
           diffuseColor.rgb *= 1. + tension * (1. - binding) * (1. - smoothstep(.81, 1.62, footprint));
           hRough = .062 - .116 * glint + .025 * hBlack;
           strandSlope = (1. - binding) * vec2(.29 * sin(ply) * resolve, .43 * sin(angle) * fine + .24 * sin(ply) * resolve);
+          if (uGreat) strandSlope += binding * vec2(.17,-.11) * collar.y;
         } else {
           float gValley = 1.0 - sqrt(max(0.0, 1.0 - (2.0 * gF - 1.0) * (2.0 * gF - 1.0)));
           float gTwist = smoothstep(0.55, 1.0, 0.5 + 0.5 * cos(6.2832 * (gF + 14.0 * vSurfUv.x)));
@@ -1155,17 +1167,9 @@ function compile(recipe: Recipe) {
       float hand = (0.39 * palm + 0.61 * crown + 0.48 * palm * crown) * (1.0 - aPatina);
       float lift = 1.0 - smoothstep(0.02, 0.16, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
       diffuseColor.rgb *= (1.0 + 1.21 * lift) * (1.0 - 0.22 * palm + 0.29 * crown - 0.48 * cavity);
+      vec2 winding = vec2(0.);
       if (uGreat) {
-        float grain = relief.b - .5;
-        float fibre = surfNoise(vSurfPos * vec3(2120., 2890., 2230.)) - .5;
-        float cord = vWire.w;
-        vec2 yarn = vSurfUv * vec2(103., 220.);
-        float twist = cos(6.283 * (yarn.x + .39 * yarn.y) + 2.4 * grain + 1.62 * fibre);
-        float fine = 1. - smoothstep(.19,.48,fwidth(yarn.x + .39 * yarn.y));
-        diffuseColor.rgb *= mix(.47 - .23 * lift, .89, cord)
-          * (.98 + .79 * grain + .42 * fibre + cord * (.28 * twist * fine + .23 * grain));
-        hand = (.39 + .32 * palm + .46 * grain + .33 * fibre + vWire.z) * (1. - aPatina);
-        cavity *= .57;
+        ${greatBinding}
       } else if (uHiltB.w > .5) {
         float grain = relief.b - .5;
         float turns = smoothstep(.72, .99, abs(vSurfNormal.x));
@@ -1266,7 +1270,7 @@ function compile(recipe: Recipe) {
     // A honed land, a little rougher at the ends of the stone's pass.
     float hone = 0.379 + 0.048 * fCloud - 0.041 * fGrind + 0.075 * vSurfZone.y;
     roughnessFactor = mix(roughnessFactor, max(roughnessFactor, hone), vSurfEdge);` : ''}
-    ${k === 'wood' ? '// Oiled wood: glossier where the grain is pale, drier in the dark late wood.\n    roughnessFactor = uGreat ? .415 - .069 * vSurfEdge - .052 * clamp(wLum * 12.,0.,1.) : 0.44 + 0.17 * (1.0 - clamp(wLum * 3.0, 0.0, 1.0));' : ''}
+    ${k === 'wood' ? '// Oiled wood: glossier where the grain is pale, drier in the dark late wood.\n    roughnessFactor = uGreat ? .554 - .046 * vSurfEdge - .031 * clamp(wLum * 12.,0.,1.) : 0.44 + 0.17 * (1.0 - clamp(wLum * 3.0, 0.0, 1.0));' : ''}
     // The groove: niello satin, the bare floor and the cut steel rougher; a relief's ground matte. Enamel is glass.
     ${eg ? 'roughnessFactor = mix(mix(roughnessFactor, mix(mix(0.6, eGloss, eKeep), 0.6, uEngOn.y), sCut * (1.0 - eRel)) + 0.3 * eHalo * eRel - 0.08 * sCut * eRel, 0.05 + 0.3 * aPatina + 0.5 * aRust, sField);' : ''}
     ${organic ? 'roughnessFactor = mix(roughnessFactor - 0.06 * aWear * (1.0 - aPatina), 0.72, aRust);' : 'roughnessFactor = mix(roughnessFactor + 0.18 * aPatina, 0.9, max(sRust, 0.5 * aRust));'}
@@ -1285,6 +1289,7 @@ function compile(recipe: Recipe) {
       vec2 slopes = (relief.rg * 2.0 - 1.0) / 3.25;
       #ifdef SURF_FITTED
         slopes *= ${organic ? '0.84' : '0.95'};
+        ${organic && !norse ? 'slopes += winding;' : ''}
       #endif
       #ifdef SURF_NORSE
         slopes *= .32 + .55 * smoothstep(.06, .42, abs(dot(normal, normalize(vViewPosition))));
@@ -1295,6 +1300,7 @@ function compile(recipe: Recipe) {
     ${d.ch ? `normal = surfBump(normal, sDetail, ${f(norse && organic ? 0.000094 : baked && organic ? 0.00018 : (recipe.hero || baked) && hiltMetal ? 0.00002 : d.bump)} * ${k === 'leather' ? '(1.0 + 1.5 * aPatina - 0.8 * aRust)' : '1.0'} * surfFade(${f(d.tile)})${inlay ? ' * (1.0 - iSkin)' : ''});` : ''}
     ${norse && inlay ? `
     normal = normalize(normal + fileAxis * vBarTangent.w * barSlope);` : ''}
+    ${k === 'wood' ? 'if (uGreat) normal = surfBump(normal, wLum, .00042);' : ''}
     ${lens ? `
     vec3 widthAxis = cross(vSurfAxis, normal);
     float rock = 0.009 * sin(67.0 * station + across * 4.0) + 0.004 * sin(161.0 * station - across);
@@ -1307,6 +1313,10 @@ function compile(recipe: Recipe) {
     ${recipe.hero && k === 'blade' ? `
     // The stone wandered very slightly on each side of the ridge.
     float wave = 0.006 * sin(78.0 * vSurfPos.y + 1.3 * sign(vSurfZone.x)) + 0.003 * sin(191.0 * vSurfPos.y);
+    if (uGreatBlade) {
+      float wander = .013 * sin(29. * fp.x + .46 * vSurfZone.x) + .007 * sin(49. * fp.x + .9);
+      normal = normalize(normal + cross(vSurfAxis,normal) * (wander + .009 * fGrind));
+    }
     normal = normalize(normal + vSurfAxis * wave);` : ''}
     ${recipe.hero && recipe.wrap === 'cord' ? `
     vec3 axial = normalize(vSurfAxis - normal * dot(normal, vSurfAxis));
@@ -1336,7 +1346,7 @@ function compile(recipe: Recipe) {
     shader.uniforms.uSurfTarnish = { value: TARNISH };
     shader.uniforms.uSurfReady = READY;
     shader.uniforms.uSurfAge = AGE;
-    if (lens) shader.uniforms.uBladeScratches = { value: bladeScratches(recipe.viking) };
+    if (lens || (recipe.hero && k === 'blade')) shader.uniforms.uBladeScratches = { value: bladeScratches(recipe.viking) };
     if ((recipe.hero || recipe.fitting || lens) && metalPart) Object.assign(shader.uniforms, { uHeroMap: HERO_MAP, uHeroReady: HERO_READY });
     if (k === 'wood') shader.uniforms.uGreat = FIN_HILT.uGreat;
     if (hiltMetal || k === 'leather') Object.assign(shader.uniforms, FIN_HILT, { uHiltMap: { value: HILT_MAP }, uHiltReady: HILT_READY });
@@ -1414,7 +1424,8 @@ function compile(recipe: Recipe) {
               if (uGreatBlade) {
                 // Keep the lengthwise grain in the brightest reflection.
                 excess = max(0., peak - .28 - .19 * vSurfEdge);
-                knee = 3.46 - .75 * vSurfEdge;
+                knee = 3.98 - .65 * vSurfEdge;
+                contact = max(contact, .72 * (1. - smoothstep(.001,.013,fp.x+.5*uFinLen)));
               }
             #endif
           #endif

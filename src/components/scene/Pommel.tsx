@@ -47,12 +47,11 @@ export function Pommel({ fitted, cap, archetype, tone, engraved, enamel, inlaid,
   const geo = useMemo(() => fitted ?? (hero ? figPommel() : pommelGeometry(style, archetype === 'greatsword')), [fitted, hero, style, archetype]);
   useEffect(() => () => { if (!fitted) geo.dispose(); }, [fitted, geo]);
 
-  const seat = cap === 'greatWheel' || cap === 'greatDisc' || cap === 'greatOrnate' ? .00208 : 0;
   const metalProps = { color, metalness: 1, emissive, emissiveIntensity };
 
   return (
     <group position={position} scale={scale}>
-      <mesh geometry={geo} position-y={seat}>
+      <mesh geometry={geo}>
         <meshStandardMaterial key={body.key + (fitting ?? '')} {...body.props} {...metalProps} roughness={roughness} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
       </mesh>
     </group>

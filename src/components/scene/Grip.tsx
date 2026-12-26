@@ -44,7 +44,7 @@ function gripGeometry(len: number, rBot: number, rTop: number, material: GripMat
       if (turns.every(at => Math.abs(h - at) > .00155)) stations.push(h);
     }
     if (moulding) {
-      const n = LOW_TIER ? 8 : 16;
+      const n = LOW_TIER ? 16 : 24;
       for (let i = -n; i <= n; i++) stations.push(moulding + .010 * i / n);
     }
     for (const at of turns) for (const d of [-1.5, -1.14, -.91, -.55, 0, .55, .91, 1.14, 1.5]) stations.push(at + d / 1000);
@@ -82,7 +82,11 @@ function gripGeometry(len: number, rBot: number, rTop: number, material: GripMat
     let wrapOn = smooth(0, 0.003, t * len) * smooth(0, 0.003, (1 - t) * len);
     if (shape === 'twoStage') {
       const d = Math.abs(t - GRIP_MOULDING_T) * len;
-      base += GRIP_MOULDING.height * (great ? .77 : 1) * Math.exp(-((d / GRIP_MOULDING.width) ** 2));
+      if (great && wound) {
+        // A narrow plait between two rolled lips, standing above the strands.
+        const mm = d*1000;
+        base += .00119*(1-smooth(3.2,4.35,mm)) + .00081*Math.exp(-(((mm-3.23)/.54)**2));
+      } else base += GRIP_MOULDING.height * (great ? .77 : 1) * Math.exp(-((d / GRIP_MOULDING.width) ** 2));
       wrapOn *= smooth(0.0035, 0.007, d);
     }
     const end = Math.min(t, 1 - t) * len;
@@ -90,7 +94,7 @@ function gripGeometry(len: number, rBot: number, rTop: number, material: GripMat
     if (wound) {
       const d = Math.min(...turns.map(at => Math.abs(t * len - at))) * 1000;
       binding = 1 - smooth(.85, 1.14, d);
-      if (great && shape === 'twoStage') binding = Math.max(binding, 1 - smooth(.0022,.0049,Math.abs(t-GRIP_MOULDING_T)*len));
+      if (great && shape === 'twoStage') binding = Math.max(binding, 1 - smooth(.00275,.0037,Math.abs(t-GRIP_MOULDING_T)*len));
       base += .00073 * Math.sqrt(Math.max(0, 1 - (d / 1.14) ** 2));
       wrapOn = 0;
     }
@@ -138,7 +142,9 @@ function gripGeometry(len: number, rBot: number, rTop: number, material: GripMat
       // Wood: a fine seam where the two halves meet, on each edge of the grip.
       if (material === 'wood') r -= 0.00018 * woodSeam[j];
       positions[p * 3] = cosA[j] * r; positions[p * 3 + 1] = y; positions[p * 3 + 2] = sinA[j] * r * flatten;
-      uvs[p * 2] = u; uvs[p * 2 + 1] = hero ? lay : t * len;
+      // The plane cuts across growth rings at the swell of the wooden core.
+      const grain = great && material === 'wood' ? .087*(base/.014-1)*Math.sin(4*Math.PI*u) + .014*Math.sin(52*y+2*Math.PI*u) : 0;
+      uvs[p * 2] = u + grain; uvs[p * 2 + 1] = hero ? lay : t * len;
       if (recess) recess[p] = wound ? binding : Math.max(binding, 1 - smooth(0.0068, 0.0098, end));
       crown[p] = rowCrown;
     }

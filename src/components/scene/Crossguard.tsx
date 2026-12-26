@@ -1,5 +1,5 @@
 import { BAR_HALF } from '../../lib/hilt';
-import { drawBar, foilFrame, greatLift } from './greatBar';
+import { armFace, drawBar, foilFrame, seatBow } from './greatBar';
 import { greatSeat, type GreatBar } from '../../lib/greatsword';
 import { greatLeaf } from './greatLeaf';
 import { fitMouth } from './fittings';
@@ -523,13 +523,15 @@ export function Crossguard({ cross, greatBar, bow, piercing, bar: longBar, tone,
   const wrapped = blade.ricasso?.cover === 'leather';
   const boxes = useMemo(() => (engraved ? { left: engraveBox(def, terminal, motif.left, clear), right: engraveBox(def, terminal, motif.right, clear), text: motif.text, relief: !!motif.relief, rows: ENGRAVE_ROWS } : null), [engraved, def, terminal, motif, clear]);
   useLayoutEffect(() => setGuardEngraving(eng, boxes, tone === 'darkIron'), [eng, boxes, tone]);
+  const root = useMemo(() => greatBar && withEcusson ? armFace(geo,0) : undefined, [greatBar, withEcusson, geo]);
   const parts = useMemo(() => ({
     knob: knob ? new THREE.SphereGeometry(knob.r, 64, 40) : null,
     finial: finial ? turnedGeometry(FINIAL_PROFILE.map(([r, y]) => [r * finial.scale, y * finial.scale] as [number, number]), { axis: 'x', segments: 64 }) : null,
     foil: !greatBar && terminal === 'quatrefoil' ? quatrefoil(tipR * 2.1, end.sz * 1.6) : null,
-    ecusson: withEcusson ? ecFaces.map((f) => greatBar ? greatLeaf(f, wrapped) : ecusson(f)) : null,
+    ecusson: withEcusson ? ecFaces.map((f) => greatBar ? greatLeaf(f, wrapped, root, ecY) : ecusson(f)) : null,
+    bow: bow && seatBow(bow, geo, style),
     ring: rings && !bow ? new THREE.TorusGeometry(0.022, 0.0023, 20, 96) : null,
-  }), [terminal, tipR, knob, finial, end.sz, withEcusson, rings, bow, greatBar, wrapped, ecFaces]);
+  }), [terminal, tipR, knob, finial, end.sz, withEcusson, rings, bow, greatBar, wrapped, ecFaces, geo, style, root, ecY]);
   useEffect(() => () => { if (geo !== cross) geo.dispose(); }, [cross, geo]);
   useEffect(() => () => Object.values(parts).flat().forEach((g) => g?.dispose()), [parts]);
 
@@ -563,7 +565,7 @@ export function Crossguard({ cross, greatBar, bow, piercing, bar: longBar, tone,
         <mesh key={side} geometry={parts.ecusson![i]} position={[0, ecY, 0]} rotation={[0, side < 0 ? Math.PI : 0, 0]}>{mat}</mesh>
       ))}
       {bow && loop && ([1, -1] as const).slice(0, rings).map((side) => (
-        <mesh key={side} geometry={bow} position={[0,greatLift(style,.057),0]} scale={[1, 1, side]}>
+        <mesh key={side} geometry={parts.bow} scale={[1, 1, side]}>
           <meshStandardMaterial key={loop.key} {...loop.props} color={color} metalness={1} roughness={roughness} emissive={emissive} emissiveIntensity={emissiveIntensity} />
         </mesh>
       ))}

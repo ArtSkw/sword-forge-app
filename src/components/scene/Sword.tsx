@@ -66,7 +66,8 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const gripTop = cross ? gripTopY + (only ? 0 : great ? .00137 : 0.00055) : bareTop ? (gripTopY + guardY) / 2 : gripTopY - gripInset;
   // The uncollared wheel curves away under the wider wooden and wire grips.
   const sink = hide ? 0.001 : 0.0058;
-  const capInset = great?.cap ? .00077 : style === 'writhen' ? 0.00025 : 0.0016;
+  const roundCap = great?.cap === 'greatWheel' || great?.cap === 'greatDisc' || great?.cap === 'greatOrnate';
+  const capInset = roundCap ? .0038 : great?.cap ? .00077 : style === 'writhen' ? 0.00025 : 0.0016;
   const gripBottom = cap && !only ? gripBottomY - capInset : wheel && !only ? gripBottomY - sink : gripBottomY + gripInset;
 
   const { age, steelFinish } = config.finish;
