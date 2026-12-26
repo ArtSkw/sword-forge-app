@@ -1,3 +1,4 @@
+import { longGrind } from './hilt';
 import type { ArchetypeKey, BladeWidth, FullerStyle, SwordConfig } from '../store/configStore';
 import { SWORD_TYPES } from '../presets/swordTypes';
 import { BLADE_PROFILES } from '../presets/catalogue';
@@ -18,6 +19,13 @@ export type BladeSpec = {
   archetype: ArchetypeKey;
   swiss?: boolean;
   typeX?: boolean;
+  typeXI?: boolean;
+  typeXII?: boolean;
+  typeXIV?: boolean;
+  typeXX?: boolean;
+  longRunout?: boolean;
+  acutePoint?: boolean;
+  sweptPoint?: boolean;
   length: number;               // m
   halfWidth: number;            // m
   halfThick: number;            // m, at the base
@@ -51,8 +59,11 @@ function build(archetype: ArchetypeKey, profile: BladeProfile | undefined, blade
   const ricassoT = cover ? Math.min(0.4, (profile?.ricasso?.cm ?? 24) / 100 / length) : 0;
   const [fs, fe] = profile?.fullerSpan ?? [preset.fullerStart ?? DEFAULT_FULLER[0], preset.fullerEnd ?? DEFAULT_FULLER[1]];
   return {
-    archetype, typeX: archetype === 'armingSword' && profile?.id === 'x', length, halfWidth, section,
-    halfThick: square ? halfWidth : sectionHalfThickness(section, halfWidth),
+    archetype, length, halfWidth, halfThick: square ? halfWidth : sectionHalfThickness(section, halfWidth), section,
+    typeX: archetype === 'armingSword' && profile?.id === 'x',
+    typeXI: archetype === 'armingSword' && profile?.id === 'xi',
+    typeXII: archetype === 'armingSword' && profile?.id === 'xii',
+    typeXIV: archetype === 'armingSword' && profile?.id === 'xiv',
     fuller: blade.fuller,
     fullerStart: Math.max(fs, ricassoT ? ricassoT + 0.03 : 0), fullerEnd: fe,
     taperEnd: blade.shape?.bodyTaperEnd ?? profile?.shape?.bodyTaperEnd ?? preset.bodyTaperEnd,
@@ -77,6 +88,14 @@ export function bladeSpec(config: SwordConfig): BladeSpec {
   const profiles = BLADE_PROFILES[config.archetype] ?? [];
   const profile = profiles.find((p) => p.id === config.blade.profile) ?? profiles[0];
   const spec = build(config.archetype, profile, config.blade);
+  if (longGrind(config)) spec.acutePoint = true;
+  if (config.archetype === 'longsword' && profile?.id === 'xx') spec.typeXX = true;
+  if (config.archetype === 'longsword' && profile?.id === 'xviiia') spec.sweptPoint = true;
+  // Whittlesea has its own single fuller. The broad X and slender XI carry the
+  // hollow nearly to the point, the XIV only halfway down the blade.
+  spec.longRunout = config.archetype === 'armingSword' && spec.section === 'lenticular' && !spec.ricasso
+    && (!spec.typeXII || spec.fuller !== 'single' || config.form === 'norman' || config.form === 'imperial');
+  if (spec.longRunout) spec.fullerEnd = spec.typeX ? .958 : spec.typeXI ? .925 : spec.typeXIV ? .55 : .69;
   // Estimate the exposed blade of C 104 from its overall 112.5 cm and the short sheathed grip.
   // The earlier, longer grip used the profile's usual blade.
   if (config.archetype === 'estoc' && config.form === 'hungarian' && config.grip.cm === 8.3 && profile?.id === 'panzerstecher') {
@@ -113,12 +132,34 @@ function corner(t: number, tc: number, vc: number, s0: number, s1: number, r: nu
 // The double-edged taper: straight to taperEnd, then straight to the point, the shoulder between rounded.
 function taper(s: BladeSpec, t: number) {
   const hw = s.halfWidth, te = s.taperEnd, mid = hw * s.midWidth;
+  // Keep the initial taper and progressively increase the curvature
+  // towards the point. The broader the forte, the later the turn.
+  if (s.acutePoint) {
+    const slope = Math.min(1, (1 - s.midWidth) / te);
+    const power = s.sweptPoint ? 4.3 : 1 + .82 / (1 - Math.min(te, .96));
+    return hw * (slope * (1 - t) + (1 - slope) * (1 - t ** power));
+  }
   // Type X, the Swiss and broad Viking blades sweep into a rounded point. Continue the
   // body's taper under an elliptical arc so the slopes agree at the join.
   if (s.typeX || s.swiss || (s.archetype === 'vikingSword' && s.shoulder > 0)) {
     const start = te - s.shoulder * 0.5;
     const u = Math.max(0, (t - start) / (1 - start));
     return (hw + (mid - hw) * t / te) * Math.sqrt(Math.max(0, 1 - u * u));
+  }
+  // Continue the line of the body with a tangent parabola at the point.
+  if (s.typeXI || s.typeXIV) {
+    const start = s.typeXI ? .846 : .774;
+    const slope = (mid - hw) / te;
+    if (t <= start) return hw + slope * t;
+    const u = (t - start) / (1 - start);
+    return (1 - t) * ((hw + slope) * (1 + u) / (1 - start) - slope);
+  }
+  // The XII approaches a straight tip with zero curvature.
+  const start = .81;
+  if (s.typeXII && t > start) {
+    const u = (t - start) / (1 - start);
+    const slope = (mid - hw) / te;
+    return hw + slope * t - (hw + slope) * u * u * (6 - 4 * u + u * u) / 3;
   }
   const r = Math.min(Math.max(s.shoulder, MIN_ROUND), 0.9 * (1 - te), 0.5 * te);
   return Math.max(0, corner(t, te, mid, -(hw - mid) / te, -mid / (1 - te), r));

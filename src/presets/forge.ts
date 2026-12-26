@@ -162,7 +162,7 @@ export const GUARDS: Variant<GuardStyle>[] = [
   { id: 'vikingBar', name: 'Short bar', era: '8th–11th c.', years: [750, 1050], note: 'A short, heavy guard, elliptical in section with gently domed faces: 8 to 12 cm across.', anchor: 'Finnish Heritage Agency KM 18402:1', anchorUrl: 'https://museovirasto.finna.fi/Record/museovirasto.FE4D68B51D0D5FEE17E1354056773CBA' },
   { id: 'vikingCurved', name: 'Curved bar', era: 'late 9th–11th c.', years: [870, 1100], note: 'A short guard curved toward the blade, as on the English and late Viking hilts.' },
   { id: 'longBar', name: 'Long cross', era: '10th–16th c.', years: [950, 1600], note: 'The knightly cross: a slim straight bar, 17 to 20 cm across.' },
-  { id: 'bowtie', name: 'Bow-tie', era: '12th–14th c.', years: [1150, 1350], note: 'A flat cross flaring toward its ends, like a bow tie.', anchor: 'the Szczerbiec, Wawel', anchorUrl: 'https://en.wikipedia.org/wiki/Szczerbiec' },
+  { id: 'bowtie', name: 'Bow-tie', era: '12th–14th c.', years: [1150, 1350], note: 'The arms sweep toward the blade and broaden at the ends.', anchor: 'the Szczerbiec, Wawel', anchorUrl: 'https://en.wikipedia.org/wiki/Szczerbiec' },
   { id: 'curvedDown', name: 'Curved cross', era: 'late 13th–15th c.', years: [1270, 1450], note: 'Slender arms curving toward the blade, often over a short, broad blade.', anchor: 'V&A M.53-1921', anchorUrl: 'https://collections.vam.ac.uk/item/O97444/' },
   { id: 'roundCross', name: 'Round cross', era: '15th–16th c.', years: [1400, 1550], note: 'A straight bar of round section ending in knobs, as on the English and Castillon crosses.' },
   { id: 'recurved', name: 'S-recurved', era: 'c. 1400–1450', years: [1400, 1450], note: 'Seen from above, the arms bend opposite ways in a flat S.', anchor: 'the Met 2006.564', anchorUrl: 'https://www.metmuseum.org/art/collection/search/27966' },
@@ -187,7 +187,7 @@ export const GRIPS: Variant<GripMaterial>[] = [
   { id: 'wood', name: 'Wood', years: [700, 1600], note: 'Two halves of wood around the tang, planed and oiled; the grain shows.' },
   { id: 'leather', name: 'Leather', years: [700, 1600], note: 'Leather over a wooden core, wound on as a strip or sewn as one skin. It darkens with handling.' },
   { id: 'cord', name: 'Cord', years: [1100, 1600], note: 'Tight turns of cord over the core: a ridged, sure grip.' },
-  { id: 'wire', name: 'Wire', era: '12th–16th c.', years: [1150, 1600], note: 'Twisted wire wound in tight turns. A gilt arming sword takes silver wire. Elsewhere the wire matches the fittings.' },
+  { id: 'wire', name: 'Wire', era: '12th–16th c.', years: [1150, 1600], note: 'Twisted wire wound in tight turns, in the same metal as the fittings.' },
 ];
 export const STEELS: Variant<SteelFinish>[] = [
   { id: 'satin', name: 'Satin', years: [700, 1600], note: 'A hand-ground finish: the strokes of the stone still show.' },
@@ -218,10 +218,12 @@ export function ageLabel(raw: number): { stop: (typeof AGE_STOPS)[number]; betwe
 }
 // Historical dyes for leather and cord; "natural" keeps the archetype's own colour. Spread apart in lightness and
 // hue (at least ΔE 18 between any two), so each still reads as its own colour on an aged grip.
-export const DYES: { id: string; name: string; color: string | null }[] = [
+// `formOnly`: a Form's own colour, offered on that Form alone.
+export const DYES: { id: string; name: string; color: string | null; formOnly?: true }[] = [
   { id: 'natural', name: 'Natural', color: null },
   { id: 'oxblood', name: 'Oxblood', color: '#6b1e19' },
   { id: 'black', name: 'Black', color: '#1f1b18' },
+  { id: 'darkBrown', name: 'Dark brown', color: '#2b211c', formOnly: true },
   { id: 'tan', name: 'Tan', color: '#8c6a45' },
   { id: 'umber', name: 'Umber', color: '#5a3c20' },
   { id: 'bottle', name: 'Bottle green', color: '#22442b' },
@@ -247,10 +249,14 @@ export function dyeSwatch(hex: string): string {
   return `radial-gradient(circle at 35% 30%, ${at(62, 1.1)}, ${at(34, 1.05)} 55%, ${at(0, 0.7)})`;
 }
 export const colourDistance = (a: string, b: string) => { const p = hexLab(a), q = hexLab(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
-/** The dyes offered on a type whose own (natural) grip colour is `natural`: those that would look like it are left out. */
-export const dyesFor = (natural: string) => DYES.filter((d) => !d.color || colourDistance(d.color, natural) >= DYE_MIN_DE);
+/**
+ * The dyes offered on a type whose own (natural) grip colour is `natural`: those that would look like it, or like the
+ * Form's own colour, are left out. The Form's colour and the one now on the grip are always there.
+ */
+export const dyesFor = (natural: string, form?: string, current?: string) => DYES.filter((d) => !d.color || d.color === form || d.color === current?.toLowerCase()
+  || !d.formOnly && colourDistance(d.color, natural) >= DYE_MIN_DE && (!form || colourDistance(d.color, form) >= DYE_MIN_DE));
 if (import.meta.env.DEV) {
-  for (const a of DYES) for (const b of DYES) if (a.color && b.color && a !== b && colourDistance(a.color, b.color) < 18) console.error(`forge: dyes ${a.id} and ${b.id} are too alike`);
+  for (const a of DYES) for (const b of DYES) if (a.color && b.color && a !== b && !a.formOnly && !b.formOnly && colourDistance(a.color, b.color) < 18) console.error(`forge: dyes ${a.id} and ${b.id} are too alike`);
 }
 
 // ── Archetype eras (shown in the type tooltips) ──────────────────────────────

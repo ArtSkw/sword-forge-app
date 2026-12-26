@@ -1169,11 +1169,8 @@ async function renderOne(index: number, id: KeepsakeId, opts: RenderOptions, bg:
   if (!handle) throw new Error('3D forge scene is not ready yet.');
   const { gl, scene } = handle;
   const group = handle.getSwordGroup();
-  if (!group) throw new Error('Sword geometry is not ready.');
-  const shown = group.children[0]?.userData.config;
-  if ((opts.config.archetype === 'estoc' || shown?.archetype === 'estoc') && shown !== opts.config) {
-    throw new Error('The selected sword has changed.');
-  }
+  const sword = group?.children.find(child => child.userData.swordConfig === opts.config);
+  if (!group || !sword?.userData.fittingsReady) throw new Error('Sword geometry is not ready.');
   const [nW, nH] = keepsakeSize(id);
   const [W, H] = clampSize(gl, nW, nH);
   const seed = configSeed(opts.config, id.charCodeAt(0));
@@ -1181,7 +1178,10 @@ async function renderOne(index: number, id: KeepsakeId, opts: RenderOptions, bg:
   const previewMax = opts.previewPx ?? 1200;
   const pScale = Math.min(1, previewMax / Math.max(W, H));
   const [previewCanvas, pCtx] = makeCanvas(Math.max(64, Math.round(W * pScale)), Math.max(64, Math.round(H * pScale)));
-  const report = (progress: number) => opts.onProgress?.({ index, id, progress, previewCanvas });
+  const report = (progress: number) => {
+    if (sword.parent !== group || sword.userData.swordConfig !== opts.config) throw new Error('Sword changed during exposure.');
+    opts.onProgress?.({ index, id, progress, previewCanvas });
+  };
   report(0);
 
   let out: HTMLCanvasElement;
@@ -1232,10 +1232,6 @@ async function renderOne(index: number, id: KeepsakeId, opts: RenderOptions, bg:
     drawGrain(ctx, W, H, seed);
   }
   if (opts.signal?.aborted) throw abortError();
-  if (opts.config.archetype === 'estoc' && (group.children[0]?.userData.config !== opts.config || useConfigStore.getState().config !== opts.config)) {
-    release(out);
-    throw new Error('The selected sword has changed.');
-  }
   pCtx.globalAlpha = 1;
   pCtx.imageSmoothingEnabled = true;
   pCtx.imageSmoothingQuality = 'high';
@@ -1319,7 +1315,9 @@ async function withForgeRenderer<T>(fn: () => Promise<T>): Promise<T> {
  * Returns the three images, and the zip of them made on demand (on Download, not while forging).
  */
 export async function renderKeepsakeSet(opts: RenderOptions): Promise<RenderedSet> {
-  await Promise.all([loadKeepsakeFonts(opts.bladeName), fittingsSettled(opts.config)]);
+  const [ready] = await Promise.all([fittingsSettled(opts.config, undefined, opts.signal), loadKeepsakeFonts(opts.bladeName)]);
+  if (opts.signal?.aborted) throw abortError();
+  if (!ready) throw new Error('Sword fittings could not be loaded.');
   const bg = await loadForgeBg();
   const items: RenderedKeepsake[] = [];
   try {

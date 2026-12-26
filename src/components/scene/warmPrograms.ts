@@ -43,14 +43,21 @@ function materials(first: ArchetypeKey): THREE.Material[] {
     standard(surface('leather', undefined, undefined, { fitting: 'binding' })),
     standard(surface('iron', undefined, undefined, { fitting: 'lobed5' })), standard(surface('copper', undefined, undefined, { fitting: 'lobed5' })),
   ];
-  const own = first === 'longsword' ? long : first === 'vikingSword' ? viking : fitted;
+  const estoc = () => [
+    standard(surface('iron', undefined, undefined, { fitting: 'hooks' })), standard(surface('copper', undefined, undefined, { fitting: 'hooks' })),
+    standard(surface('leather', undefined, undefined, { fitting: 'saddleHide' })),
+    standard(surface('leather', undefined, undefined, { wrap: 'cord', hero: true, estoc: true })),
+    standard(surface('wood', undefined, undefined, { estoc: true }), { map: MAP_STAND_IN }),
+    standard(surface('iron', undefined, undefined, { wrap: 'wire', estoc: true })), standard(surface('copper', undefined, undefined, { wrap: 'wire', estoc: true })),
+  ];
+  const own = first === 'longsword' ? long : first === 'vikingSword' ? viking : first === 'estoc' ? estoc : fitted;
   // The sword on screen first (its modelled fittings may still be on their way), then roughly in the order people
   // reach the rest: tones and finishes, then grips, then the rarer parts.
   return [
     ...own(), ...emberMaterials(),
     standard(surface('iron')), standard(surface('copper')),
     standard(surface('iron', undefined, undefined, { quiet: true })), standard(surface('copper', undefined, undefined, { quiet: true })),
-    ...unmadeSteels(first), ...[long, fitted, viking].filter((set) => set !== own).flatMap((set) => set()),
+    ...unmadeSteels(first), ...[long, fitted, viking, estoc].filter((set) => set !== own).flatMap((set) => set()),
     standard(surface('leather', undefined, undefined, { wrap: 'strip' })), standard(surface('leather', undefined, undefined, { wrap: 'cord' })),
     standard(surface('wood'), { map: MAP_STAND_IN }),
     standard(surface('iron', undefined, undefined, { wrap: 'wire' })), standard(surface('copper', undefined, undefined, { wrap: 'wire' })),

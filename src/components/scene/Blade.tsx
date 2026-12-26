@@ -5,7 +5,7 @@ import { sectionAtHilt, sectionCreases, takesFuller } from '../../presets/bladeS
 import type { ProfilePoint } from '../../presets/bladeProfiles';
 import { RICASSO, flameOffset, halfWidths, type BladeSpec } from '../../lib/bladeSpec';
 import { surface } from './surface';
-import { BLUNT, LENS_BEVEL, halfDepth, bladeSection, fullerBlend, hiltBlend, withHilt } from './bladeFace';
+import { BLUNT, LENS_BEVEL, LONG_BEVEL, bladeHalfThickness, bladeSection, fullerBlend, hiltBlend, withHilt } from './bladeFace';
 import { steelMaterial, updateSteel } from './steel';
 
 // The blade is built ring by ring along its length from a cross-section perimeter (presets/bladeSections.ts)
@@ -37,14 +37,13 @@ function edgeWear(t: number, side: 'edge' | 'spine', depth: number): number {
 
 // The section tables have 28 points; curved faces would shade in bands. Each run between hard points is
 // resampled with a Catmull-Rom curve that stops at the hard points, so faces round smoothly and ridges stay sharp.
-const SUBDIV = 4;
-function refine(per: ProfilePoint[], hard: Set<number>): { pts: ProfilePoint[]; crease: boolean[] } {
+function refine(per: ProfilePoint[], hard: Set<number>, steps = 4): { pts: ProfilePoint[]; crease: boolean[] } {
   const n = per.length, pts: ProfilePoint[] = [], crease: boolean[] = [];
   for (let j = 0; j < n; j++) {
     const p1 = per[j], p2 = per[(j + 1) % n];
     const p0 = hard.has(j) ? p1 : per[(j - 1 + n) % n], p3 = hard.has((j + 1) % n) ? p2 : per[(j + 2) % n];
-    for (let k = 0; k < SUBDIV; k++) {
-      const u = k / SUBDIV, u2 = u * u, u3 = u2 * u;
+    for (let k = 0; k < steps; k++) {
+      const u = k / steps, u2 = u * u, u3 = u2 * u;
       const at = (i: 0 | 1) => 0.5 * (2 * p1[i] + (p2[i] - p0[i]) * u + (2 * p0[i] - 5 * p1[i] + 4 * p2[i] - p3[i]) * u2 + (3 * p1[i] - p0[i] - 3 * p2[i] + p3[i]) * u3);
       pts.push([at(0), at(1)]);
       crease.push(k === 0 && hard.has(j));
@@ -71,10 +70,31 @@ const crownLean = (x: number, hollowTo?: number) => {
 // (the point, the clip) there are more of them and the curve stays smooth. Along the straight body the
 // spacing is the base one (length / base).
 function ringStations(s: BladeSpec, base: number, nicks: number): number[] {
+  const addChips = (ts: number[]) => {
+    for (const centre of [.081, .296]) {
+      for (const offset of [-.0012, -.00042, 0, .00035, .00086]) ts.push(centre + offset / s.length);
+    }
+    return ts.sort((a, b) => a - b);
+  };
+  if (s.longRunout) {
+    // The flats taper linearly. Spend the rings on the point, run-out and individual chips.
+    const ts = Array.from({ length: 34 }, (_, i) => i / 35);
+    for (let i = 16; i >= 0; i--) ts.push(1 - .06 * (i / 16) ** 2);
+    for (let i = 0; i < 10; i++) ts.push(s.fullerEnd - .019 * i);
+    if (nicks) for (const positions of [EDGE_NICK_POSITIONS, SPINE_NICK_POSITIONS]) {
+      positions.forEach((centre, i) => {
+        for (const offset of [-1, -.5, 0, .5, 1]) ts.push(centre + offset * (.010 + i * .0015));
+      });
+    }
+    return addChips(ts).filter((t, i) => !i || t - ts[i - 1] > .00003);
+  }
   const F = 4000, arc = [0];
-  let prev = halfWidths(s, 0);
+  // Space the rings against the original taper so grinding the XII point
+  // does not move the stations along the fuller or the inlay.
+  const guide = s.typeXII ? { ...s, typeXII: false } : s;
+  let prev = halfWidths(guide, 0);
   for (let k = 1; k <= F; k++) {
-    const w = halfWidths(s, k / F);
+    const w = halfWidths(guide, k / F);
     // The back and the edge as drawn (a back-pointed blade moves its section across: shift).
     arc.push(arc[k - 1] + Math.hypot(s.length / F, w.shift + w.spine - prev.shift - prev.spine, w.shift - w.edge - prev.shift + prev.edge));
     prev = w;
@@ -85,6 +105,21 @@ function ringStations(s: BladeSpec, base: number, nicks: number): number[] {
     while (k < F - 1 && arc[k + 1] < target) k++;
     ts.push(i === n ? 1 : (k + (target - arc[k]) / Math.max(1e-12, arc[k + 1] - arc[k])) / F);
   }
+  if (s.typeXX) {
+    // The XX has two straight tapers. Keep the full sampling of the
+    // shoulder, the lifts of the stone and the ends of the cutting land.
+    const chips = nicks ? [...EDGE_NICK_POSITIONS, ...SPINE_NICK_POSITIONS] : [];
+    return ts.filter((t, i) => i % 9 === 0 || t > .98 || Math.abs(t - s.taperEnd) < .037
+      || Math.abs(t - s.fullerStart - .025) < .033 || Math.abs(t - s.fullerEnd + .025) < .033
+      || chips.some(c => Math.abs(t - c) < .016));
+  }
+  if (s.acutePoint) {
+    // Spend rings on the changing section, the nicks and the last bevel.
+    const chips = nicks ? [...EDGE_NICK_POSITIONS, ...SPINE_NICK_POSITIONS] : [];
+    return ts.filter((t, i) => i % 7 === 0 || t >= .94 || (t > .68 && i % 2 === 0)
+      || (s.fuller !== 'none' && (Math.abs(t - s.fullerStart - .025) < .029 || Math.abs(t - s.fullerEnd + .062) < .059))
+      || chips.some(c => Math.abs(t - c) < .016));
+  }
   // Along the straight section of the broad blades the width and thickness
   // both taper linearly. Keep the dense rings at the fuller runout, point and nicks.
   if ((s.swiss || s.archetype === 'vikingSword') && s.shoulder > 0 && s.section === 'lenticular'
@@ -94,16 +129,12 @@ function ringStations(s: BladeSpec, base: number, nicks: number): number[] {
     return ts.filter((t, i) => i % 8 === 0 || t >= end || chips.some((centre) => Math.abs(t - centre) < 0.026));
   }
   if (s.archetype === 'armingSword') {
-    if (s.typeX) {
-      // The final few millimetres turn through nearly a right angle. Space
-      // their rings by the radius of the closing ellipse.
+    if (s.typeXII) {
+      // Crowd rings towards the point as the section closes to zero.
       ts.splice(ts.findIndex(t => t > .96));
       for (let i = 32; i >= 0; i--) ts.push(1 - .04 * (i / 32) ** 2);
     }
-    for (const centre of [0.081, 0.296]) {
-      for (const offset of [-0.0012, -0.00042, 0, 0.00035, 0.00086]) ts.push(centre + offset / s.length);
-    }
-    ts.sort((a, b) => a - b);
+    addChips(ts);
   }
   return ts;
 }
@@ -114,9 +145,13 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   const hard = sectionCreases(s.section, takesFuller(s.section) ? s.fuller : 'none', s.grooveAt);
   if (estoc && s.section === 'square') for (const j of [6, 8, 20, 22]) hard.add(j);
   if (estoc && s.section === 'triangular') for (const j of [3, 5, 9, 11]) hard.add(j);
-  const plainR = refine(bladeSection(s, false), hard), fullerR = refine(bladeSection(s, true), hard);
+  if (s.longRunout && (s.fuller === 'double' || s.typeXI || s.typeXIV)) { hard.add(7); hard.add(21); }
+  const steps = s.acutePoint ? 3 : 4;
+  const plainR = refine(bladeSection(s, false), hard, steps), fullerR = refine(bladeSection(s, true), hard, steps);
+  const pointed = s.acutePoint || s.typeXX;
+  const collapsedTip = pointed || s.longRunout || estoc;
   const plain = plainR.pts, fullered = fullerR.pts, crease = plainR.crease;
-  const hiltPer = sectionAtHilt(s.section), hilt = hiltPer ? refine(hiltPer, hard).pts : null;
+  const hiltPer = sectionAtHilt(s.section), hilt = hiltPer ? refine(hiltPer, hard, steps).pts : null;
   const N = plain.length;
 
   const rings: THREE.Vector3[][] = [];
@@ -125,8 +160,8 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   const convex = s.archetype === 'falchion' && s.section === 'wedge', hollowTo = s.grooveAt === undefined ? undefined : s.grooveAt - 0.065;
   // For the age shader: how near each point is to a cutting edge, and how deep it sits in a fuller.
   const arming = s.archetype === 'armingSword';
-  const bevel = estoc ? .918 : s.section === 'lenticular' && (s.fuller === 'single' || s.fuller === 'none') ? LENS_BEVEL : 0.951;
-  const narrowLand = estoc || arming || (s.archetype === 'bastardSword' && bevel === LENS_BEVEL) || (s.archetype === 'vikingSword' && s.fuller === 'single' && s.section === 'lenticular');
+  const bevel = estoc ? .918 : s.acutePoint ? LONG_BEVEL : s.section === 'lenticular' && (s.longRunout || s.fuller === 'single' || s.fuller === 'none') ? LENS_BEVEL : 0.951;
+  const narrowLand = estoc || s.acutePoint || arming || (s.archetype === 'bastardSword' && bevel === LENS_BEVEL) || (s.archetype === 'vikingSword' && s.fuller === 'single' && s.section === 'lenticular');
   const ground = s.archetype === 'longsword' && s.section === 'diamond';
   const edgeness = plain.map(([px]) => (s.singleEdged && px > 0 ? 0 : Math.min(1, Math.max(0, (Math.abs(px) - 0.8) / 0.17))));
   const recesses: number[][] = [];
@@ -138,22 +173,30 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
     const chip = (centre: number) => Math.max(0, 1 - Math.abs(t - centre) * s.length / 0.00093);
     const nick = arming ? 0.00016 * (chip(0.081) - 0.65 * chip(0.296)) : 0;
     const spineW = spine - edgeWear(t, 'spine', nicks) * unworn * Math.min(spine, NICK_REACH), edgeW = edge - edgeWear(t, 'edge', nicks) * unworn * Math.min(edge, NICK_REACH);
-    // Close the section with the outline, leaving the fuller runout untouched.
-    const tipScale = s.typeX && t > .97 ? Math.sqrt(Math.max(0, 1 - ((t - .97) / .03) ** 2)) : 1;
-    const thick = halfDepth(s, t) * tipScale, off = flameOffset(s, t);
-    const ft = fullerBlend(t, s);
-    fullerAt.push(ft);
+    const thick = bladeHalfThickness(s, t), off = flameOffset(s, t);
+    const blend = fullerBlend(t, s);
+    // At a shallow run-out the lips stop screening the room well before
+    // the floor rises all the way to the face.
+    const shelter = s.longRunout ? 1 / (1 + 3 * (1 - blend)) : 1;
+    fullerAt.push(blend);
     const recess: number[] = [];
     recesses.push(recess);
     rings.push(withHilt(plain, hilt, hiltBlend(t, s)).map(([px, pz], j) => {
+      const ft = s.acutePoint ? fullerBlend(t, s, px) : blend;
       const nx = ft > 0 ? px + (fullered[j][0] - px) * ft : px;
       let nz = ft > 0 ? pz + (fullered[j][1] - pz) * ft : pz;
-      const groove = estoc && s.section === 'triangular' && j <= 14 * SUBDIV;
+      if (s.typeXI || s.typeXIV) {
+        // Fade the lenticular grind into a stiff midrib as the groove lifts.
+        const ridge = THREE.MathUtils.smoothstep(t, s.typeXI ? .8 : .53, s.typeXI ? .94 : .8);
+        nz = THREE.MathUtils.lerp(nz, Math.sign(nz) * (1 - Math.abs(nx)), .82 * ridge * (1 - ft));
+      }
+      const groove = estoc && s.section === 'triangular' && j <= 14 * steps;
       recess.push(groove ? 1 - THREE.MathUtils.smoothstep(Math.abs(Math.abs(px) - .485), .017, .062)
-        : Math.min(1, Math.max(0, ((Math.abs(pz) - Math.abs(nz)) / Math.max(Math.abs(pz), 0.05)) * 1.5)));
+        : shelter * Math.min(1, Math.max(0, ((Math.abs(pz) - Math.abs(nz)) / Math.max(Math.abs(pz), 0.05)) * 1.5)));
       if (ricasso > 0 && nz !== 0) nz += ricasso * Math.sign(nz) * Math.max(0, BLUNT - Math.abs(nz));
       // Keep the small chips inside the cutting bevel.
       const cut = nick && nx * nick > 0 ? nick * Math.max(0, (Math.abs(nx) - 0.965) / 0.035) : 0;
+      if (pointed && i === segments) return new THREE.Vector3(0, y, 0);
       return new THREE.Vector3(shift - cut + nx * (nx >= 0 ? spineW : edgeW) + off * nx * nx * nx * nx, y, nz * thick);
     }));
   }
@@ -163,39 +206,51 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   let M = 0;
   for (let j = 0; j < N; j++) { slotA[j] = M; slotB[j] = crease[j] ? M + 1 : M; M += crease[j] ? 2 : 1; }
 
+  const planes = s.acutePoint && (s.section === 'hexagonal' || s.sweptPoint && s.section === 'diamond');
   const positions: number[] = [], normals: number[] = [], uvs: number[] = [], index: number[] = [], edgeAttr: number[] = [], recessAttr: number[] = [], zoneAttr: number[] = [];
   const around = new THREE.Vector3(), along = new THREE.Vector3(), n = new THREE.Vector3(), out = new THREE.Vector3();
   // The perimeter winds consistently, so the cross product already points outward; only a degenerate
   // case (the collapsed point ring) falls back to the direction from the ring's centre.
   const facing = (a: THREE.Vector3, v: THREE.Vector3, cx: number, cz: number) => {
     n.crossVectors(a, along);
-    if (n.lengthSq() > (narrowLand ? 1e-22 : 1e-14)) return n.normalize();
+    if (n.lengthSq() > (narrowLand || s.typeXX ? 1e-22 : 1e-14)) return n.normalize();
     out.set(v.x - cx, 0, v.z - cz);
     return out.lengthSq() > 1e-14 ? n.copy(out).normalize() : n.set(0, 1, 0);
   };
   for (let i = 0; i <= segments; i++) {
     const ring = rings[i];
+    // Carry each facet's tangent through the apex, where the perimeter is zero.
+    const perimeter = pointed && i === segments ? rings[i - 1] : ring;
     let cx = 0, cz = 0;
     for (const v of ring) { cx += v.x; cz += v.z; }
     cx /= N; cz /= N;
     for (let j = 0; j < N; j++) {
-      const v = ring[j], prev = ring[(j - 1 + N) % N], next = ring[(j + 1) % N];
+      const v = ring[j], prev = perimeter[(j - 1 + N) % N], next = perimeter[(j + 1) % N];
       along.subVectors(rings[Math.min(segments, i + 1)][j], rings[Math.max(0, i - 1)][j]);
       // The finish's zones: across the section (the back of a single edge at +1), along the blade, and which
       // side of the ridge a face lies on (+1 = the faces that sit in shade in the default view, 0 = no ridge).
       // `x`: where across the section the face this normal belongs to lies (a crease's two faces lie either side of it).
       const push = (nrm: THREE.Vector3, x: number) => {
+        const table = planes && s.section === 'hexagonal' && Math.abs(x) < .253;
+        if (planes && Math.abs(x) < LONG_BEVEL) {
+          // A shallow crown on the central flat. The two broad planes
+          // take a slightly different cant with each pass of the stone.
+          const t = stations[i], side = Math.sign(x);
+          const lean = table ? .42 * x : .098 * (x - .54 * side);
+          const drift = .061 * Math.sin(7.5 * t + (table ? .3 : side)) + .014 * Math.sin(17 * t);
+          nrm.setX(nrm.x + (lean + drift) * (1 - fullerAt[i])).normalize();
+        }
         if (convex) nrm.setX(nrm.x + crownLean(x, hollowTo)).normalize();
         // At the needle point the whole ring collapses. Continue each face's
         // normal from the last open ring so the arrises run right to the point.
         if (estoc && i === segments) nrm.fromArray(normals, normals.length - M * 3);
         const back = estoc && s.section === 'triangular' && nrm.z < 0;
-        const side = !back && ridged && Math.abs(nrm.x) > 0.02 ? Math.sign(nrm.x) * Math.sign(nrm.z) * (1 - fullerAt[i]) : 0;
+        const side = !back && ridged && !table && Math.abs(nrm.x) > 0.02 ? Math.sign(nrm.x) * Math.sign(nrm.z) * (1 - fullerAt[i]) : 0;
         positions.push(v.x, v.y, v.z); normals.push(nrm.x, nrm.y, nrm.z); uvs.push(j / N, stations[i]); edgeAttr.push(narrowLand ? +(Math.abs(x) > bevel) : ground ? +(Math.abs(x) > 0.93) : edgeness[j]); recessAttr.push(recesses[i][j]); zoneAttr.push(plain[j][0], stations[i], side);
       };
       if (crease[j]) {
-        push(facing(around.subVectors(v, prev), v, cx, cz), (plain[(j - 1 + N) % N][0] + plain[j][0]) / 2);
-        push(facing(around.subVectors(next, v), v, cx, cz), (plain[j][0] + plain[(j + 1) % N][0]) / 2);
+        push(facing(around.subVectors(perimeter[j], prev), v, cx, cz), (plain[(j - 1 + N) % N][0] + plain[j][0]) / 2);
+        push(facing(around.subVectors(next, perimeter[j]), v, cx, cz), (plain[j][0] + plain[(j + 1) % N][0]) / 2);
       } else push(facing(around.subVectors(next, prev), v, cx, cz), plain[j][0]);
     }
   }
@@ -205,7 +260,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
       const j1 = (j + 1) % N;
       const a = r0 + slotB[j], b = r0 + slotA[j1], c = r1 + slotB[j], d = r1 + slotA[j1];
       index.push(a, b, c);
-      if (!estoc || i < segments - 1) index.push(b, d, c);
+      if (!collapsedTip || i + 1 < segments) index.push(b, d, c);
     }
   }
   // Caps at the base (inside the guard) and the point.
@@ -215,7 +270,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   positions.push(0, s.length / 2, 0); normals.push(0, 1, 0); uvs.push(0.5, 1); edgeAttr.push(1); recessAttr.push(0); zoneAttr.push(0, 1, 0);
   for (let j = 0; j < N; j++) {
     index.push(base, slotA[(j + 1) % N], slotA[j]);
-    if (!estoc) index.push(tip, segments * M + slotA[j], segments * M + slotA[(j + 1) % N]);
+    if (!collapsedTip) index.push(tip, segments * M + slotA[j], segments * M + slotA[(j + 1) % N]);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));

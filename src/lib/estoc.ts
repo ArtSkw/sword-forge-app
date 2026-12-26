@@ -52,7 +52,5 @@ export function estocChoice(config: SwordConfig) {
   const ring = estoc && config.guard.rings ? 'ring' : undefined;
   const wrap = original ?? (estoc ? 'core' : undefined);
   const counter = estoc && config.pommel.style !== 'scentStopper' ? estocCounters[config.pommel.style] : undefined;
-  const parts: EstocPart[] = [];
-  for (const part of [bar, cap, wrap, stock, leaf, ring, counter] as const) if (part) parts.push(part);
-  return { bar, cap, wrap, stock, leaf, ring, counter, parts } as const;
+  return { bar, cap, wrap, stock, leaf, ring, counter } as const;
 }

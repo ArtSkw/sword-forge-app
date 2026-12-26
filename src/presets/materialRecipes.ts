@@ -214,9 +214,11 @@ export function getSwordMaterialRecipes(archetype: ArchetypeKey, finish: SwordCo
     },
     grip: {
       material: gripMaterial,
-      // Wood shows its own grain (a white tint that darkens with age); leather and cord take the dye.
+      // Wood shows its own grain and darkens with age. Leather and cord take the dye.
       // A Form may give its wood a colour of its own (the Milanese court sword's black horn).
-      color: gripMaterial === 'wood' ? shadeHex(woodTint ?? '#c9ab8a', atAge(GRIP_FINISH_SHADE, age)) : shadeHex(dye, atAge(gripMaterial === 'wire' ? GRIP_FINISH_SHADE : DYE_SHADE, age) * gripRecipe.colorFactor),
+      color: gripMaterial === 'wood'
+        ? shadeHex(woodTint ?? (archetype === 'longsword' ? '#997b68' : '#c9ab8a'), atAge(GRIP_FINISH_SHADE, age))
+        : shadeHex(dye, atAge(gripMaterial === 'wire' ? GRIP_FINISH_SHADE : DYE_SHADE, age) * gripRecipe.colorFactor),
       metalness: gripRecipe.metalness,
       roughness: clamp(gripFinish(archetype, gripMaterial).rough + atAge(GRIP_ROUGHNESS_DELTA, age) * (gripMaterial === 'leather' ? 1 : 0.5), 0.18, 0.98),
     },

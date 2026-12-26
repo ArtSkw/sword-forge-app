@@ -12,15 +12,15 @@ import { surface } from './surface';
 const STEEL = new Map<string, THREE.MeshPhysicalMaterial>();
 const key = (finish: SteelFinish, type: ArchetypeKey, swiss: boolean) =>
   swiss ? `${finish}-swiss` :
-  type === 'longsword' || type === 'estoc' || type === 'bastardSword' ? `${finish}-longsword`
-    : type === 'armingSword' || type === 'vikingSword' ? `${finish}-${type}` : finish;
+  type === 'longsword' || type === 'bastardSword' ? `${finish}-longsword`
+    : type === 'armingSword' || type === 'vikingSword' || type === 'estoc' ? `${finish}-${type}` : finish;
 const FINISHES: SteelFinish[] = ['polished', 'satin', 'patternWelded'];
 
 export function steelMaterial(finish: SteelFinish, archetype: ArchetypeKey, swiss = false): THREE.MeshPhysicalMaterial {
   const id = key(finish, archetype, swiss);
   if (!STEEL.has(id)) {
-    const hero = archetype === 'longsword' || archetype === 'estoc' || (archetype === 'bastardSword' && !swiss), arming = archetype === 'armingSword';
-    const wear = surface('blade', undefined, undefined, { hero, arming, swiss, viking: archetype === 'vikingSword', pattern: finish === 'patternWelded' });
+    const estoc = archetype === 'estoc', hero = archetype === 'longsword' || estoc || (archetype === 'bastardSword' && !swiss), arming = archetype === 'armingSword';
+    const wear = surface('blade', undefined, undefined, { hero, arming, swiss, viking: archetype === 'vikingSword', estoc, pattern: finish === 'patternWelded' });
     const m = new THREE.MeshPhysicalMaterial({ metalness: 1, anisotropyRotation: Math.PI / 2 });
     m.onBeforeCompile = wear.props.onBeforeCompile;
     m.customProgramCacheKey = wear.props.customProgramCacheKey;
