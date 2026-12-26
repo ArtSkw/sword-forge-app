@@ -148,7 +148,7 @@ export function useStationChoices(station: StationId | null): StationChoices | n
     const { gripMaterial, gripColor } = config.finish;
     if (gripMaterial === 'leather' || gripMaterial === 'cord') {
       const natural = naturalGripColor(arch, gripMaterial);
-      rows.push({ label: 'Dye', kind: 'dots', items: dyesFor(natural).map((d) => {
+      rows.push({ label: 'Dye', kind: 'dots', items: dyesFor(natural, form?.gripColor, gripColor).map((d) => {
         const color = d.color ?? preset.defaults.finish.gripColor;
         return { id: d.id, name: d.name, swatch: dyeSwatch(d.color ?? natural),
           selected: color.toLowerCase() === gripColor.toLowerCase(), apply: () => update('finish', { gripColor: color }) };
