@@ -24,21 +24,25 @@ const triangular = (faceZ: (x: number) => number): ProfilePoint[] => [
 // All three faces are hollowed. A narrow land at each outer arris catches
 // a second reflection without softening the line where the planes meet.
 const estocX = [-1, -.918, -.8, -.64, -.48, -.32, -.16, 0, .16, .32, .48, .64, .8, .918, 1];
+// A fine channel along the middle of each hollow grind, with a bright
+// land either side. Keep the three outer arrises sharp.
+const triangleX = [-1, -.918, -.74, -.547, -.485, -.423, -.18, 0, .18, .423, .485, .547, .74, .918, 1];
 const ESTOC_TRIANGULAR: ProfilePoint[] = [
-  ...estocX.map((x): ProfilePoint => {
+  ...triangleX.map((x): ProfilePoint => {
     const u = Math.abs(x);
-    return [x, u === 1 ? -.86 : .86 - 1.72 * u - .68 * u * (1 - u) + (u > .91 ? .066 : 0)];
+    const channel = u === .485 ? .077 : 0;
+    return [x, .86 - 1.72 * u - .75 * u * (1 - u) + (u === .918 ? .068 : 0) - channel];
   }),
   ...estocX.slice(1, -1).reverse().map((x): ProfilePoint => [x, -.86 + .225 * (1 - x * x)]),
 ];
 const ESTOC_DIAMOND = buildFullProfile(estocX.map(x => {
   const u = Math.abs(x);
-  return [x, 1 - u - .31 * u * (1 - u) + (u > .91 && u < 1 ? .058 : 0)];
+  return [x, 1 - u - .104 * u * (1 - u) + (u > .91 && u < 1 ? .058 : 0)];
 }));
 // Equal diagonals and four identical shallow hollows, including the lands at the arrises.
 const squareX = [-1, -.918, -.78, -.6, -.4, -.22, -.082, 0, .082, .22, .4, .6, .78, .918, 1];
 const ESTOC_SQUARE = buildFullProfile(squareX.map(x => {
-  const u = Math.abs(x), cut = u > .09 && u < .91 ? .21 * (u - .082) * (.918 - u) : 0;
+  const u = Math.abs(x), cut = u > .09 && u < .91 ? .096 * (u - .082) * (.918 - u) : 0;
   return [Math.sign(x) * (u - cut), 1 - u - cut];
 }));
 // The hollows run out before the hilt: the forte is ground with flat faces (same points, so the blade blends from

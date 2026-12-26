@@ -113,6 +113,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   const stations = ringStations(s, estoc ? 84 : s.flame ? 360 : 240, nicks), segments = stations.length - 1;
   const hard = sectionCreases(s.section, takesFuller(s.section) ? s.fuller : 'none', s.grooveAt);
   if (estoc && s.section === 'square') for (const j of [6, 8, 20, 22]) hard.add(j);
+  if (estoc && s.section === 'triangular') for (const j of [3, 5, 9, 11]) hard.add(j);
   const plainR = refine(bladeSection(s, false), hard), fullerR = refine(bladeSection(s, true), hard);
   const plain = plainR.pts, fullered = fullerR.pts, crease = plainR.crease;
   const hiltPer = sectionAtHilt(s.section), hilt = hiltPer ? refine(hiltPer, hard).pts : null;
@@ -147,7 +148,9 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
     rings.push(withHilt(plain, hilt, hiltBlend(t, s)).map(([px, pz], j) => {
       const nx = ft > 0 ? px + (fullered[j][0] - px) * ft : px;
       let nz = ft > 0 ? pz + (fullered[j][1] - pz) * ft : pz;
-      recess.push(Math.min(1, Math.max(0, ((Math.abs(pz) - Math.abs(nz)) / Math.max(Math.abs(pz), 0.05)) * 1.5)));
+      const groove = estoc && s.section === 'triangular' && j <= 14 * SUBDIV;
+      recess.push(groove ? 1 - THREE.MathUtils.smoothstep(Math.abs(Math.abs(px) - .485), .017, .062)
+        : Math.min(1, Math.max(0, ((Math.abs(pz) - Math.abs(nz)) / Math.max(Math.abs(pz), 0.05)) * 1.5)));
       if (ricasso > 0 && nz !== 0) nz += ricasso * Math.sign(nz) * Math.max(0, BLUNT - Math.abs(nz));
       // Keep the small chips inside the cutting bevel.
       const cut = nick && nx * nick > 0 ? nick * Math.max(0, (Math.abs(nx) - 0.965) / 0.035) : 0;
