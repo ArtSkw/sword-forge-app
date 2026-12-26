@@ -15,9 +15,15 @@ export function bladeScratches(viking = false, longsword = false) {
   ctx.lineCap = 'round';
   ctx.strokeStyle = '#fff';
   if (longsword) {
-    // One half of the chart per face. Each nick tapers out at both ends.
+    // One half of the chart per face. Drawn nearly along the blade by the scabbard's mouth, each thins out at both ends.
     ctx.fillStyle = '#fff';
-    ctx.fill(new Path2D('M26 16Q39 17 51 24Q39 16.5 26 16 M87 35Q95 29 99 23Q95.5 29 87 35 M244 19Q257 20 267 26Q256 20.7 244 19 M537 33Q542 26 540 22Q542.6 26 537 33 M35 83Q42 80 46 72Q41.4 80 35 83 M134 64Q148 66 158 70Q148 66.6 134 64 M203 77Q225 70 237 70Q223 71 203 77 M672 81Q683 75 687 68Q682 75 672 81'));
+    for (const [x, y, dx, dy] of [
+      [34, 13, 58, 4], [71, 33, 31, -5], [82, 34, 24, -3], [168, 20, 44, -3], [262, 30, 37, 4], [521, 23, 46, 3],
+      [22, 66, 40, -4], [97, 84, 62, -6], [109, 85, 28, -2], [214, 70, 35, 5], [338, 79, 52, -3], [604, 76, 38, 2],
+    ]) {
+      const cx = x + .45 * dx, cy = y + .53 * dy;
+      ctx.fill(new Path2D(`M${x} ${y}Q${cx} ${cy + .3} ${x + dx} ${y + dy}Q${cx} ${cy - .3} ${x} ${y}`));
+    }
   } else if (viking) {
     // Two shallow curves meeting at both ends leave a tapered sliver.
     ctx.fillStyle = '#fff';

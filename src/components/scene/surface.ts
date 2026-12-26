@@ -508,7 +508,9 @@ const FINISH_BLADE = /* glsl */ `
         vec2 pass = vec2(station, fp.y + .00019 * sin(39. * fp.x + 3. * vSurfZone.x));
         vec3 strokes = texture2D(uHeroMap, pass / vec2(.094, .032)).rgb;
         file = (.62 * strokes.r + .38 * tool.r - .5) * uHeroReady;
-        vec2 mark = vec2(station / .54, (vSurfPos.z > 0. ? .25 : .75) + fp.y / .13);
+        // Blades of another length wear their scuffs elsewhere.
+        float worn = sin(97. * uFinLen);
+        vec2 mark = vec2(station / .54 + .06 * worn, (vSurfPos.z > 0. ? .25 : .75) + fp.y * (worn > 0. ? 1. : -1.) / .13);
         scuff = texture2D(uBladeScratches, mark).r;
       }
       float ridge = (1.0 - smoothstep(0.0, max(0.014, 1.2 * fwidth(vSurfZone.x)), abs(vSurfZone.x))) * (1.0 - vSurfRecess);
@@ -517,7 +519,7 @@ const FINISH_BLADE = /* glsl */ `
       diffuseColor.rgb *= 1.0 + 0.32 * vSurfEdge * (1.0 - aPatina);
       float fRough = (-uFinA.z * fGrind - 0.04 * ridge + 0.16 * uFinC.x * vSurfRecess) * finKeep;
       if (uLongsword) {
-        diffuseColor.rgb *= 1. + (.31 * file - .44 * scuff) * finKeep;
+        diffuseColor.rgb *= 1. + (.31 * file + .16 * scuff) * finKeep;
         fRough += (.143 * scuff - .137 * file) * finKeep;
       }
       if (uFineGrind) {
@@ -1745,7 +1747,7 @@ function compile(recipe: Recipe) {
           #ifdef SURF_HERO
             if (uLongsword) {
               // The stone still reads through the bright window reflection.
-              float finish = 1. + finKeep * (.32 * file - .57 * scuff + .05 * vSurfEdge);
+              float finish = 1. + finKeep * (.32 * file + .2 * scuff + .05 * vSurfEdge);
               rolloff *= finish / (1. + .34 * max(0., peak * rolloff - .46));
               #ifdef USE_CLEARCOAT
                 clearcoatSpecularIndirect *= finish;
