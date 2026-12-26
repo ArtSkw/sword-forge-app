@@ -20,7 +20,7 @@ export function estocParts(config: SwordConfig) {
   const cap = pommel.style !== 'scentStopper' ? undefined
     : form === 'hungarian' ? 'pear' : form === 'gothicStiff' ? 'cone' : 'trumpet';
   const wrap = grip.shape && grip.shape !== 'straight' ? undefined
-    : finish.gripMaterial === 'wire' && form === 'hungarian' ? 'sleeve'
+    : finish.gripMaterial === 'wire' && form === 'hungarian' && grip.cm === 8.3 ? 'sleeve'
     : finish.gripMaterial !== 'leather' ? undefined
     : form === 'gothicStiff' ? 'gothicHide' : form !== 'hungarian' ? 'saddleHide' : undefined;
   return { bar, cap, wrap } as const;

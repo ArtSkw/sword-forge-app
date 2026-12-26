@@ -7,6 +7,7 @@ import { GUARDS_BY_TYPE } from '../presets/guardShapes';
 import { offersPatternWelded } from '../presets/finishCharacter';
 import { HILT_OPTIONS, silverWire } from './hilt';
 import { applyForm, formsOf } from './forms';
+import { estocParts } from './estoc';
 import type { ArchetypeKey, SwordConfig } from '../store/configStore';
 
 // Stateless sword sharing: the sword is 100% parametric, so its full diff against its archetype's
@@ -306,7 +307,7 @@ if (import.meta.env.DEV) {
   }
   const estoc = (f: string, g?: object) => decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v: 3, a: 'estoc', f, g })))!.config;
   if (estoc('saddle').grip.cm !== 30 || estoc('saddle').pommel.style !== 'disc' || !estoc('saddle').guard.ecusson || estoc('saddle', { ecusson: null }).guard.ecusson
-    || estoc('gothicStiff').grip.cm !== 19 || estoc('hungarian').guard.cm || estoc('hungarian').grip.cm) console.error('[shareUrl] an earlier estoc changed');
+    || estoc('gothicStiff').grip.cm !== 19 || estoc('hungarian').guard.cm || estoc('hungarian').grip.cm || estocParts(estoc('hungarian')).wrap) console.error('[shareUrl] an earlier estoc changed');
   const hostile = toBase64Url('{"v":1,"a":"armingSword","g":{"cm":1e9,"style":"nope","mm":{},"__proto__":{"x":1}},"x":{"gripColor":1,"age":1e999},"b":{"length":"huge"}}');
   const got = decodeSwordHash(`s=${hostile}`)?.config, def = baseFor('armingSword');
   if (!got || got.guard.cm !== GUARD_CM[1] || got.guard.style !== def.guard.style || got.guard.mm !== def.guard.mm || got.finish.gripColor !== def.finish.gripColor
