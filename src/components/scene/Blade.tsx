@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo } from 'react';
 import type { SteelFinish } from '../../store/configStore';
 import { sectionAtHilt, sectionCreases, takesFuller } from '../../presets/bladeSections';
 import type { ProfilePoint } from '../../presets/bladeProfiles';
+import { crescent, greatStations, hookCentre, lugWidth } from '../../lib/greatBlade';
 import { RICASSO, flameOffset, halfWidths, type BladeSpec } from '../../lib/bladeSpec';
 import { surface } from './surface';
 import { BLUNT, LENS_BEVEL, TIP_THICK_T, bladeSection, fullerBlend, hiltBlend, withHilt } from './bladeFace';
@@ -38,13 +39,13 @@ function edgeWear(t: number, side: 'edge' | 'spine', depth: number): number {
 // The section tables have 28 points; curved faces would shade in bands. Each run between hard points is
 // resampled with a Catmull-Rom curve that stops at the hard points, so faces round smoothly and ridges stay sharp.
 const SUBDIV = 4;
-function refine(per: ProfilePoint[], hard: Set<number>): { pts: ProfilePoint[]; crease: boolean[] } {
+function refine(per: ProfilePoint[], hard: Set<number>, steps = SUBDIV): { pts: ProfilePoint[]; crease: boolean[] } {
   const n = per.length, pts: ProfilePoint[] = [], crease: boolean[] = [];
   for (let j = 0; j < n; j++) {
     const p1 = per[j], p2 = per[(j + 1) % n];
     const p0 = hard.has(j) ? p1 : per[(j - 1 + n) % n], p3 = hard.has((j + 1) % n) ? p2 : per[(j + 2) % n];
-    for (let k = 0; k < SUBDIV; k++) {
-      const u = k / SUBDIV, u2 = u * u, u3 = u2 * u;
+    for (let k = 0; k < steps; k++) {
+      const u = k / steps, u2 = u * u, u3 = u2 * u;
       const at = (i: 0 | 1) => 0.5 * (2 * p1[i] + (p2[i] - p0[i]) * u + (2 * p0[i] - 5 * p1[i] + 4 * p2[i] - p3[i]) * u2 + (3 * p1[i] - p0[i] - 3 * p2[i] + p3[i]) * u3);
       pts.push([at(0), at(1)]);
       crease.push(k === 0 && hard.has(j));
@@ -71,6 +72,7 @@ const crownLean = (x: number, hollowTo?: number) => {
 // (the point, the clip) there are more of them and the curve stays smooth. Along the straight body the
 // spacing is the base one (length / base).
 function ringStations(s: BladeSpec, base: number, nicks: number): number[] {
+  if (s.archetype === 'greatsword') return greatStations(s);
   const F = 4000, arc = [0];
   let prev = halfWidths(s, 0);
   for (let k = 1; k <= F; k++) {
@@ -111,9 +113,14 @@ function ringStations(s: BladeSpec, base: number, nicks: number): number[] {
 function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   const stations = ringStations(s, s.flame ? 360 : 240, nicks), segments = stations.length - 1;
   const hard = sectionCreases(s.section, takesFuller(s.section) ? s.fuller : 'none', s.grooveAt);
-  const plainR = refine(bladeSection(s, false), hard), fullerR = refine(bladeSection(s, true), hard);
+  const great = s.archetype === 'greatsword';
+  const centre = hookCentre(s);
+  const hookStart = centre ? stations.findIndex(t => Math.abs(t*s.length-centre+.018) < 1e-6) : -1;
+  const hookEnd = hookStart + crescent.length - 1;
+  const steps = great ? s.flame ? 1 : 2 : SUBDIV;
+  const plainR = refine(bladeSection(s, false), hard, steps), fullerR = refine(bladeSection(s, true), hard, steps);
   const plain = plainR.pts, fullered = fullerR.pts, crease = plainR.crease;
-  const hiltPer = sectionAtHilt(s.section), hilt = hiltPer ? refine(hiltPer, hard).pts : null;
+  const hiltPer = sectionAtHilt(s.section), hilt = hiltPer ? refine(hiltPer, hard, steps).pts : null;
   const N = plain.length;
 
   const rings: THREE.Vector3[][] = [];
@@ -124,7 +131,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   const arming = s.archetype === 'armingSword';
   const bevel = s.section === 'lenticular' && (s.fuller === 'single' || s.fuller === 'none') ? LENS_BEVEL : 0.951;
   const narrowLand = arming || (s.archetype === 'bastardSword' && bevel === LENS_BEVEL) || (s.archetype === 'vikingSword' && s.fuller === 'single' && s.section === 'lenticular');
-  const ground = s.archetype === 'longsword' && s.section === 'diamond';
+  const ground = (great || s.archetype === 'longsword') && s.section === 'diamond';
   const edgeness = plain.map(([px]) => (s.singleEdged && px > 0 ? 0 : Math.min(1, Math.max(0, (Math.abs(px) - 0.8) / 0.17))));
   const recesses: number[][] = [];
   for (let i = 0; i <= segments; i++) {
@@ -136,7 +143,10 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
     const nick = arming ? 0.00016 * (chip(0.081) - 0.65 * chip(0.296)) : 0;
     const spineW = spine - edgeWear(t, 'spine', nicks) * unworn * Math.min(spine, NICK_REACH), edgeW = edge - edgeWear(t, 'edge', nicks) * unworn * Math.min(edge, NICK_REACH);
     // Close the section with the outline, leaving the fuller runout untouched.
-    const tipScale = s.typeX && t > .97 ? Math.sqrt(Math.max(0, 1 - ((t - .97) / .03) ** 2)) : 1;
+    const hook = centre && i>=hookStart && i<=hookEnd ? crescent[i-hookStart] : undefined;
+    const lug = great && ricasso && s.ricasso?.hooks === 'lugs'
+      ? lugWidth(t*s.length*1000 - (s.montante ? 0 : s.ricasso.t*s.length*1000-112)) : 0;
+    const tipScale = great ? Math.min(1, Math.sqrt(Math.max(0, (1-t)/.03))) : s.typeX && t > .97 ? Math.sqrt(Math.max(0, 1 - ((t - .97) / .03) ** 2)) : 1;
     const thick = s.halfThick * (1 - t * (1 - TIP_THICK_T)) * tipScale, off = flameOffset(s, t);
     const ft = fullerBlend(t, s);
     fullerAt.push(ft);
@@ -147,9 +157,21 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
       let nz = ft > 0 ? pz + (fullered[j][1] - pz) * ft : pz;
       recess.push(Math.min(1, Math.max(0, ((Math.abs(pz) - Math.abs(nz)) / Math.max(Math.abs(pz), 0.05)) * 1.5)));
       if (ricasso > 0 && nz !== 0) nz += ricasso * Math.sign(nz) * Math.max(0, BLUNT - Math.abs(nz));
+      // A narrow chamfer breaks the blunt arris before the cutting bevel begins.
+      if (great && ricasso && nz) {
+        nz -= Math.sign(nz) * ricasso * .119 * THREE.MathUtils.smoothstep(Math.abs(nx), .927, .97);
+      }
+      if (hook && Math.abs(px) >= .879) {
+        const bevel = (1-Math.abs(px))*spine * (1-.61*THREE.MathUtils.smoothstep(hook.x,.034,.054));
+        const h = centre+hook.y-hook.dy*bevel;
+        const x = Math.sign(px)*(spine+hook.x-hook.dx*bevel);
+        return new THREE.Vector3(x,h-s.length/2,nz*s.halfThick*(1-h/s.length*(1-TIP_THICK_T)));
+      }
       // Keep the small chips inside the cutting bevel.
       const cut = nick && nx * nick > 0 ? nick * Math.max(0, (Math.abs(nx) - 0.965) / 0.035) : 0;
-      return new THREE.Vector3(shift - cut + nx * (nx >= 0 ? spineW : edgeW) + off * nx * nx * nx * nx, y, nz * thick);
+      // The spur grows out of the flat of the ricasso, leaving the central ridge uninterrupted.
+      const spur = lug * Math.sign(nx) * THREE.MathUtils.smoothstep(Math.abs(nx), .56, .885);
+      return new THREE.Vector3(shift - cut + spur + nx * (nx >= 0 ? spineW : edgeW) + (great ? off : off * nx * nx * nx * nx), y, nz * thick);
     }));
   }
 
@@ -164,12 +186,14 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   // case (the collapsed point ring) falls back to the direction from the ring's centre.
   const facing = (a: THREE.Vector3, v: THREE.Vector3, cx: number, cz: number) => {
     n.crossVectors(a, along);
-    if (n.lengthSq() > (narrowLand ? 1e-22 : 1e-14)) return n.normalize();
+    if (n.lengthSq() > (narrowLand || great ? 1e-22 : 1e-14)) return n.normalize();
     out.set(v.x - cx, 0, v.z - cz);
     return out.lengthSq() > 1e-14 ? n.copy(out).normalize() : n.set(0, 1, 0);
   };
   for (let i = 0; i <= segments; i++) {
     const ring = rings[i];
+    const flat = great && halfWidths(s, stations[i]).ricasso;
+    const crowned = great && !flat;
     let cx = 0, cz = 0;
     for (const v of ring) { cx += v.x; cz += v.z; }
     cx /= N; cz /= N;
@@ -180,9 +204,24 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
       // side of the ridge a face lies on (+1 = the faces that sit in shade in the default view, 0 = no ridge).
       // `x`: where across the section the face this normal belongs to lies (a crease's two faces lie either side of it).
       const push = (nrm: THREE.Vector3, x: number) => {
+        // The flats next to the central ridge run straight out onto the lugs.
+        // Derive their normals from the distal taper, independent of the widening quads.
+        if (great && flat === 1 && Math.abs(x) > (s.section === 'hexagonal' ? .56 : .44) && Math.abs(x) < .924) {
+          nrm.set(0, BLUNT * s.halfThick * (1 - TIP_THICK_T) / s.length, Math.sign(plain[j][1])).normalize();
+        }
+        if (great && flat && flat < 1 && Math.abs(nrm.z) > .42) {
+          nrm.setY(.61 * nrm.y).normalize();
+        }
+        if (crowned && Math.abs(x) < .93 && Math.abs(nrm.z) > .71) {
+          const slope = .062 * Math.sign(x) * (Math.abs(x) / .465 - 1);
+          nrm.setX(nrm.x + slope).normalize();
+        }
         if (convex) nrm.setX(nrm.x + crownLean(x, hollowTo)).normalize();
         const side = ridged && Math.abs(nrm.x) > 0.02 ? Math.sign(nrm.x) * Math.sign(nrm.z) * (1 - fullerAt[i]) : 0;
-        positions.push(v.x, v.y, v.z); normals.push(nrm.x, nrm.y, nrm.z); uvs.push(j / N, stations[i]); edgeAttr.push(narrowLand ? +(Math.abs(x) > bevel) : ground ? +(Math.abs(x) > 0.93) : edgeness[j]); recessAttr.push(recesses[i][j]); zoneAttr.push(plain[j][0], stations[i], side);
+        // Project the grind in blade space so the anisotropy follows the steel
+        // straight across the root of each spur, even as the perimeter doubles.
+        const u = great ? .5 + (Math.abs(x) > .97 && s.ricasso ? v.z + .08 * v.x : v.x) / .08 : j / N;
+        positions.push(v.x, v.y, v.z); normals.push(nrm.x, nrm.y, nrm.z); uvs.push(u, centre ? v.y / s.length + .5 : stations[i]); edgeAttr.push(narrowLand ? +(Math.abs(x) > bevel) : ground ? +(Math.abs(x) > 0.93) : edgeness[j]); recessAttr.push(recesses[i][j]); zoneAttr.push(s.montante && flat ? v.x / s.halfWidth : plain[j][0], stations[i], side);
       };
       if (crease[j]) {
         push(facing(around.subVectors(v, prev), v, cx, cz), (plain[(j - 1 + N) % N][0] + plain[j][0]) / 2);
@@ -195,7 +234,17 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
     for (let j = 0; j < N; j++) {
       const j1 = (j + 1) % N;
       const a = r0 + slotB[j], b = r0 + slotA[j1], c = r1 + slotB[j], d = r1 + slotA[j1];
-      index.push(a, b, c, b, d, c);
+      if (centre && i>=hookStart && i<hookEnd && (Math.abs(plain[j][0])>=.879) !== (Math.abs(plain[j1][0])>=.879)) {
+        // The hook doubles back. Triangulate its flat once, including the
+        // inside radius, rather than folding a strip of quads over itself.
+        if (i===hookStart) {
+          const face = crescent.map((_,k) => a+k*M).concat(crescent.map((_,k) => b+(hookEnd-i-k)*M));
+          const outline = face.map(idx => new THREE.Vector2(positions[3*idx],positions[3*idx+1]));
+          const front = positions[3*a+2]>0;
+          for (const [u,v,w] of THREE.ShapeUtils.triangulateShape(outline,[]))
+            index.push(face[u],face[front ? v : w],face[front ? w : v]);
+        }
+      } else index.push(a, b, c, b, d, c);
     }
   }
   // Caps at the base (inside the guard) and the point.
@@ -261,7 +310,7 @@ function roundedBox(halfW: number, halfT: number, len: number): THREE.BufferGeom
   return geo;
 }
 
-type BladeProps = { spec: BladeSpec; color: string; steelFinish: SteelFinish; age: number; ecusson?: boolean };
+type BladeProps = { sleeve?: THREE.BufferGeometry; spec: BladeSpec; color: string; steelFinish: SteelFinish; age: number; ecusson?: boolean };
 
 function useSteel(color: string, steelFinish: SteelFinish, age: number, archetype: BladeSpec['archetype'], swiss = false) {
   useLayoutEffect(() => updateSteel(steelFinish, color, age, archetype, swiss), [color, steelFinish, age, archetype, swiss]);
@@ -276,7 +325,7 @@ const ECUSSON_CLEAR = 0.03;
 // at each end stands 0.5 mm past the wrap, so no two faces lie flush.
 const WRAP_END = 0.009, BAND = 0.006, BAND_PAST = 0.0005;
 
-export function Blade({ spec, color, steelFinish, age, ecusson = false }: BladeProps) {
+export function Blade({ sleeve, spec, color, steelFinish, age, ecusson = false }: BladeProps) {
   // The spec is rebuilt on every config change; rebuild the geometry only when it really differs.
   const key = JSON.stringify(spec);
   // Nicks are geometry: rebuilt only when their depth changes by a step, so scrubbing the age stays smooth
@@ -287,20 +336,23 @@ export function Blade({ spec, color, steelFinish, age, ecusson = false }: BladeP
   useEffect(() => () => geo.dispose(), [geo]);
 
   const ric = spec.ricasso, hooks = ric?.hooks, cover = ric?.cover;
-  const hookGeo = useMemo(() => (hooks ? buildHookGeometry(hooks, spec.halfThick * 1.7) : null), [hooks, spec.halfThick]);
+  const hookGeo = useMemo(() => (hooks && spec.archetype !== 'greatsword' ? buildHookGeometry(hooks, spec.halfThick * 1.7) : null), [hooks, spec.halfThick, spec.archetype]);
   useEffect(() => () => hookGeo?.dispose(), [hookGeo]);
-  const rHalfW = spec.halfWidth * RICASSO.width, ricassoLen = ric ? ric.t * spec.length : 0;
+  const rHalfW = spec.halfWidth * (spec.montante ? RICASSO.toledo : RICASSO.width), ricassoLen = ric ? ric.t * spec.length : 0;
+  const centre = hookCentre(spec);
+  const sleeveStart = ecusson ? .034 : .002;
+  const sleeveEnd = spec.montante ? .079 : centre ? centre-.020 : ricassoLen-.033;
   const wrap = useMemo(() => {
-    if (cover !== 'leather') return null;
+    if (sleeve || cover !== 'leather') return null;
     const start = 0.003 + (ecusson ? ECUSSON_CLEAR : 0);
-    const end = ricassoLen - (hooks ? Math.max(WRAP_END, HOOK_ROOT[hooks] + hookBevel(spec.halfThick * 1.7) * 0.8 + 0.0005 + BAND_PAST) : WRAP_END);
+    const end = spec.archetype === 'greatsword' ? sleeveEnd : ricassoLen - (hooks ? Math.max(WRAP_END, HOOK_ROOT[hooks] + hookBevel(spec.halfThick * 1.7) * 0.8 + 0.0005 + BAND_PAST) : WRAP_END);
     const len = end - start, hw = rHalfW + LEATHER.pad, ht = spec.halfThick + LEATHER.pad;
     return { body: roundedBox(hw, ht, len), band: roundedBox(hw + 0.0012, ht + 0.0012, BAND), len, start };
-  }, [cover, hooks, ricassoLen, rHalfW, spec.halfThick, ecusson]);
+  }, [sleeve, sleeveEnd, cover, hooks, ricassoLen, rHalfW, spec.halfThick, spec.archetype, ecusson]);
   useEffect(() => () => { wrap?.body.dispose(); wrap?.band.dispose(); }, [wrap]);
 
   const steel = useSteel(color, steelFinish, age, spec.archetype, spec.swiss);
-  const grain = surface('leather');
+  const grain = surface('leather', undefined, undefined, { fitting: sleeve ? 'cover' : undefined });
   const baseY = -spec.length / 2, hookY = baseY + ricassoLen;
   return (
     <group>
@@ -310,6 +362,12 @@ export function Blade({ spec, color, steelFinish, age, ecusson = false }: BladeP
           <mesh geometry={hookGeo} material={steel} dispose={null} position={[rHalfW, hookY, 0]} />
           <mesh geometry={hookGeo} material={steel} dispose={null} position={[-rHalfW, hookY, 0]} rotation={[0, Math.PI, 0]} />
         </>
+      )}
+      {sleeve && cover === 'leather' && (
+        <mesh geometry={sleeve} position={[0,baseY+(sleeveStart+sleeveEnd)/2,0]}
+          scale={[(rHalfW+.003)/.021,(sleeveEnd-sleeveStart)/.25,(spec.halfThick+.003)/.00882]}>
+          <meshStandardMaterial key={grain.key} {...grain.props} color="#4b3020" roughness={.475} metalness={0} />
+        </mesh>
       )}
       {wrap && (
         <>

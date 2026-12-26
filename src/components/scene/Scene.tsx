@@ -303,7 +303,7 @@ function SceneContents() {
 
   useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
 
-  useEffect(() => { if (introRef.current.done && config.archetype === 'armingSword') prepareEarlyHilts(gl); }, [config.archetype, gl]);
+  useEffect(() => { if (introRef.current.done && (config.archetype === 'armingSword' || config.archetype === 'greatsword')) prepareEarlyHilts(gl, config.archetype); }, [config.archetype, gl]);
   useEffect(() => { if (station === 'pommel' && config.archetype === 'vikingSword') prepareLobes(gl); }, [station, config.archetype, gl]);
 
   // Glide to the chosen part (or back to the whole sword) whenever the station or reading changes.
@@ -466,7 +466,7 @@ function SceneContents() {
     });
     if (progress >= 1) {
       introRef.current.done = true;
-      if (config.archetype === 'armingSword') prepareEarlyHilts(gl);
+      if (config.archetype === 'armingSword' || config.archetype === 'greatsword') prepareEarlyHilts(gl, config.archetype);
       // The sword is in: build the programs of every other choice in the background (see warmPrograms).
       setTimeout(() => warmPrograms(gl, scene, camera, useConfigStore.getState().config.archetype), WARM_DELAY_MS);
     }

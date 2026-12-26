@@ -12,14 +12,14 @@ import { surface } from './surface';
 const STEEL = new Map<string, THREE.MeshPhysicalMaterial>();
 const key = (finish: SteelFinish, type: ArchetypeKey, swiss: boolean) =>
   swiss ? `${finish}-swiss` :
-  type === 'longsword' || type === 'bastardSword' ? `${finish}-longsword`
+  type === 'longsword' || type === 'greatsword' || type === 'bastardSword' ? `${finish}-longsword`
     : type === 'armingSword' || type === 'vikingSword' ? `${finish}-${type}` : finish;
 const FINISHES: SteelFinish[] = ['polished', 'satin', 'patternWelded'];
 
 export function steelMaterial(finish: SteelFinish, archetype: ArchetypeKey, swiss = false): THREE.MeshPhysicalMaterial {
   const id = key(finish, archetype, swiss);
   if (!STEEL.has(id)) {
-    const hero = archetype === 'longsword' || (archetype === 'bastardSword' && !swiss), arming = archetype === 'armingSword';
+    const hero = archetype === 'longsword' || archetype === 'greatsword' || (archetype === 'bastardSword' && !swiss), arming = archetype === 'armingSword';
     const wear = surface('blade', undefined, undefined, { hero, arming, swiss, viking: archetype === 'vikingSword', pattern: finish === 'patternWelded' });
     const m = new THREE.MeshPhysicalMaterial({ metalness: 1, anisotropyRotation: Math.PI / 2 });
     m.onBeforeCompile = wear.props.onBeforeCompile;

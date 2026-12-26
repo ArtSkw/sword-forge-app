@@ -19,7 +19,7 @@ const MAX_NAME_LEN = 40;
 type Group = 'blade' | 'guard' | 'grip' | 'pommel' | 'finish';
 
 type SharedPayload = {
-  v: 3;
+  v: 3 | 5;
   a: ArchetypeKey;
   f?: string;
   n?: string;
@@ -79,7 +79,7 @@ const flag = (offered: (a: ArchetypeKey) => boolean): Check => (v, a) => (typeof
 const range = (xs: number[]): [number, number] => [Math.min(...xs), Math.max(...xs)];
 const clampTo = ([lo, hi]: [number, number]) => (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : undefined);
 
-const GUARD_CM = range(Object.values(FORMS).flat().flatMap((f) => (f.guardCm === undefined ? [] : [f.guardCm])));
+const GUARD_CM = range([40, ...Object.values(FORMS).flat().flatMap((f) => (f.guardCm === undefined ? [] : [f.guardCm]))]);
 const GRIP_CM = range([...Object.values(FORMS).flat().flatMap((f) => (f.gripCm === undefined ? [] : [f.gripCm])), ...Object.values(SWORD_TYPES).map((t) => t.gripCm)]);
 const GUARD_MM = range(Object.values(FORMS).flat().flatMap((f) => (f.guardMm ? [...f.guardMm.high, ...f.guardMm.deep, ...(f.guardMm.point === undefined ? [] : [f.guardMm.point])] : [])));
 
@@ -187,7 +187,7 @@ export function sanitizeBladeName(name: string): string {
 /** The hash (without '#') that carries a sword config and its optional custom name. */
 export function encodeSwordHash(config: SwordConfig, bladeName = ''): string {
   const base = baseFor(config.archetype, config.form);
-  const payload: SharedPayload = { v: 3, a: config.archetype };
+  const payload: SharedPayload = { v: config.archetype === 'greatsword' ? 5 : 3, a: config.archetype };
   if (config.form && config.form !== formsOf(base)[0]?.id) payload.f = config.form;
   const cleanName = sanitizeBladeName(bladeName);
   if (cleanName) payload.n = cleanName;
@@ -237,6 +237,20 @@ export function decodeSwordHash(hashIn: string): { config: SwordConfig; bladeNam
     if (version < 3 && arch === 'armingSword' && config.form === 'imperial' && !(isRecord(data.p) && 'style' in data.p)) {
       config.pommel = { ...config.pommel, style: 'disc' };
     }
+    if (version < 5 && arch === 'greatsword' && config.form === 'montante' && !(isRecord(data.g) && 'rings' in data.g)) {
+      config.guard = { ...config.guard, rings: 1 };
+    }
+    // Greatswords used the same red dye on both early Forms. Preserve the old
+    // spans and hand lengths unless the link supplies or clears them.
+    if (version < 4 && arch === 'greatsword') {
+      const toledo = config.form === 'montante';
+      if (!(isRecord(data.r) && 'shape' in data.r)) config.grip = { ...config.grip, shape: 'twoStage' };
+      if (!(isRecord(data.g) && 'cm' in data.g)) config.guard = { ...config.guard, cm: toledo ? 40 : undefined };
+      if (!toledo) {
+        if (!(isRecord(data.r) && 'cm' in data.r)) config.grip = { ...config.grip, cm: config.form === 'gothic' ? 28 : 27 };
+        if (!(isRecord(data.x) && 'gripColor' in data.x)) config.finish = { ...config.finish, gripColor: '#4A1118' };
+      }
+    }
     const bladeName = typeof data.n === 'string' ? sanitizeBladeName(data.n) : '';
     return { config, bladeName };
   } catch {
@@ -271,6 +285,14 @@ if (import.meta.env.DEV) {
   })))?.config.pommel;
   if (imperial(1)?.style !== 'disc' || imperial(2)?.style !== 'disc' || !imperial(2)?.engraved || imperial(2, 'wheel')?.style !== 'wheel'
     || imperial(3)?.style !== 'brazilNut') console.error('[shareUrl] the Imperial lost its pommel');
+  const oldBow = (g: object) => decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v: 4, a: 'greatsword', g })))?.config.guard.rings;
+  if (oldBow({}) !== 1 || oldBow({ rings: 2 }) !== 2 || oldBow({ rings: null }) != null)
+    console.error('[shareUrl] the Montante lost its ring count');
+  const early = decodeSwordHash('s=' + toBase64Url('{"v":3,"a":"greatsword","f":"gothic"}'))?.config;
+  const custom = decodeSwordHash('s=' + toBase64Url('{"v":2,"a":"greatsword","f":"earlyTwoHander","x":{"gripColor":"#226633"},"g":{"cm":40}}'))?.config;
+  if (early?.finish.gripColor !== '#4A1118' || early.grip.cm !== 28 || early.guard.cm !== undefined ||
+      custom?.finish.gripColor !== '#226633' || custom.guard.cm !== 40 || custom.grip.cm !== 27)
+    console.error('[shareUrl] the two-handers lost their original hilt settings');
   const hostile = toBase64Url('{"v":1,"a":"armingSword","g":{"cm":1e9,"style":"nope","mm":{},"__proto__":{"x":1}},"x":{"gripColor":1,"age":1e999},"b":{"length":"huge"}}');
   const got = decodeSwordHash(`s=${hostile}`)?.config, def = baseFor('armingSword');
   if (!got || got.guard.cm !== GUARD_CM[1] || got.guard.style !== def.guard.style || got.guard.mm !== def.guard.mm || got.finish.gripColor !== def.finish.gripColor

@@ -1,3 +1,4 @@
+import type { GreatCap } from '../../lib/greatsword';
 import type { BufferGeometry } from 'three';
 import { figPommel } from './heroPommel';
 import type { ArchetypeKey, HardwareTone, PommelStyle } from '../../store/configStore';
@@ -12,7 +13,7 @@ export { POMMEL_HALF_HEIGHTS };
 
 type PommelProps = {
   fitted?: BufferGeometry;
-  cap?: 'normanCap' | 'imperialCap';
+  cap?: GreatCap | 'normanCap' | 'imperialCap';
   archetype: ArchetypeKey;
   tone: HardwareTone;
   engraved?: boolean;
@@ -43,14 +44,15 @@ export function Pommel({ fitted, cap, archetype, tone, engraved, enamel, inlaid,
   const body = surface(metal, wire ? undefined : eng, wire, { hero: !fitting && !wire && finerMetal(archetype), fitting });
 
   // Only the procedural geometries belong to this mount. The loaded mesh is shared.
-  const geo = useMemo(() => fitted ?? (hero ? figPommel() : pommelGeometry(style)), [fitted, hero, style]);
+  const geo = useMemo(() => fitted ?? (hero ? figPommel() : pommelGeometry(style, archetype === 'greatsword')), [fitted, hero, style, archetype]);
   useEffect(() => () => { if (!fitted) geo.dispose(); }, [fitted, geo]);
 
+  const seat = cap === 'greatWheel' || cap === 'greatDisc' || cap === 'greatOrnate' ? .00208 : 0;
   const metalProps = { color, metalness: 1, emissive, emissiveIntensity };
 
   return (
     <group position={position} scale={scale}>
-      <mesh geometry={geo}>
+      <mesh geometry={geo} position-y={seat}>
         <meshStandardMaterial key={body.key + (fitting ?? '')} {...body.props} {...metalProps} roughness={roughness} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
       </mesh>
     </group>

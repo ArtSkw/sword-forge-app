@@ -1314,14 +1314,20 @@ export async function renderKeepsakeSet(opts: RenderOptions): Promise<RenderedSe
   await Promise.all([loadKeepsakeFonts(opts.bladeName), fittingsSettled(opts.config)]);
   const bg = await loadForgeBg();
   const items: RenderedKeepsake[] = [];
+  // A different shared sword can replace the live scene while fittings or a shot are in flight.
+  const changed = () => opts.config.archetype === 'greatsword' && useConfigStore.getState().config !== opts.config;
   try {
     for (let i = 0; i < KEEPSAKES.length; i++) {
       if (opts.signal?.aborted) throw abortError();
       const { id } = KEEPSAKES[i];
       await opts.beforeItem?.(i, id);
       if (opts.signal?.aborted) throw abortError();
-      const res = await withForgeRenderer(() => renderOne(i, id, opts, bg));
+      const res = await withForgeRenderer(() => {
+        if (changed()) throw abortError();
+        return renderOne(i, id, opts, bg);
+      });
       items.push(res);
+      if (changed()) throw abortError();
       await opts.afterItem?.(i, res);
     }
   } catch (e) {

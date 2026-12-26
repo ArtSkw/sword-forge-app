@@ -7,6 +7,7 @@ import { currentForm, currentProfile, overlaps, periodNote, profileBlade, profil
 import { bladeSpec, profileSpec } from '../../lib/bladeSpec';
 import { POMMEL_FORM } from '../../presets/pommelProfiles';
 import { GUARDS_BY_TYPE } from '../../presets/guardShapes';
+import { greatShape } from '../../lib/greatsword';
 import { HILT_OPTIONS, defaultTerminal, hiltSpec, wearsModelledLongBar } from '../../lib/hilt';
 import { PartArt } from './PartArt';
 import { offersPatternWelded } from '../../presets/finishCharacter';
@@ -69,6 +70,7 @@ export function useStationChoices(station: StationId | null): StationChoices | n
       rows.push({ label: 'Ends', kind: 'chips', items: TERMINALS.map((t) => ({ id: t.id, name: t.name, selected: h.terminal === t.id, off: off(t, own?.terminal),
         apply: () => update('guard', { terminal: t.id === base ? undefined : t.id }) })) });
       if (h.terminal !== base) extraNote = TERMINALS.find((t) => t.id === h.terminal)?.note ?? '';
+      if (arch === 'greatsword' && h.terminal === 'quatrefoil') extraNote = 'Four equal loops form an open quatrefoil at the end of each arm.';
     }
     if (opts.ecusson) {
       rows.push({ label: 'Écusson', kind: 'chips', items: [false, true].map((v) => ({ id: String(v), name: v ? 'Leaf' : 'None', selected: h.ecusson === v, off: v ? off({ id: 'true', years: ECUSSON_YEARS }, String(own?.ecusson)) : null, apply: () => update('guard', { ecusson: v || undefined }) })) });
@@ -140,9 +142,11 @@ export function useStationChoices(station: StationId | null): StationChoices | n
       if (knife) extraNote = HILT_NOTE.messer;
     }
     if (GRIP_SHAPE_OFFERED.includes(arch) && config.grip.hilt !== 'messer') {
-      const own = DEFAULT_GRIP_SHAPE[arch], cur = config.grip.shape ?? own;
+      const own = greatShape(config) ?? DEFAULT_GRIP_SHAPE[arch], cur = config.grip.shape ?? own;
       rows.push({ label: 'Shape', kind: 'chips', items: GRIP_SHAPES.map((g) => ({ id: g.id, name: g.name, selected: cur === g.id, apply: () => update('grip', { shape: g.id === own ? undefined : g.id }) })) });
-      extraNote = GRIP_SHAPES.find((g) => g.id === cur)?.note ?? '';
+      extraNote = greatShape(config) === 'straight' && cur === 'straight'
+        ? 'The core tapers towards the pommel. A plait secures each end.'
+        : GRIP_SHAPES.find((g) => g.id === cur)?.note ?? '';
     }
     const { gripMaterial, gripColor } = config.finish;
     if (gripMaterial === 'leather' || gripMaterial === 'cord') {
@@ -178,6 +182,22 @@ export function useStationChoices(station: StationId | null): StationChoices | n
       if (station === 'grip' && card.id === 'leather' && (config.grip.shape ?? DEFAULT_GRIP_SHAPE[arch]) === 'waisted') {
         card.note = 'A single skin over wood, joined along the back and polished by the hand.';
       }
+    }
+  }
+  if (arch === 'greatsword') {
+    const english = form?.id === 'earlyTwoHander';
+    for (const card of cards) {
+      if (station === 'pommel' && card.id === 'scentStopper') {
+        card.name = 'Fluted pear';
+        card.note = 'Eight shallow facets rise from the narrow neck to a domed crown.';
+      }
+      if (station === 'pommel' && card.id === 'fishtail') {
+        card.name = english ? 'Faceted pear' : 'Gothic pear';
+        card.note = english ? 'A broad flat face, sloping shoulders and a gently rounded crown.'
+          : 'Two cheeks meet along a ridge that runs down the long neck.';
+      }
+      if (station === 'guard' && card.id === 'longQuillons' && hiltSpec(config).terminal === 'knob')
+        card.note = 'A long straight cross with small drop-shaped ends, after the Toledo montante.';
     }
   }
   const sel = cards.find((c) => c.selected);

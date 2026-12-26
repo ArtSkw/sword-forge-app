@@ -65,13 +65,13 @@ const BLADE: Record<ArchetypeKey, TypeRows> = {
     },
   },
   greatsword: {
-    forteEnd: 0.45,   // the forte reads above the leather-wrapped ricasso and the parrying hooks
-    tint: { satin: [0.92, 0.93, 0.94], polished: [0.95, 0.96, 0.97] }, tileA: 0.30, tileB: 0.60,
+    forteEnd: 0.35, calm: 1,
+    tint: { satin: [.795, .805, .815], polished: [.75, .76, .77] }, tileA: 0.30, tileB: 0.60,
     rows: {
       // A dark, rough forte fading within the first ~20 %, no forge-skin islands (they read as a black
       // splotch at the ricasso) and no wheel barring along the whole blade.
-      satin: r(0.20, 0.05, 0.04, 0, 'forte', 0.22, 0.16, 0.16, 0.36, 0.17, 0.55, 0.42),
-      polished: r(0.07, 0.04, 0.16, 0, 'forte', 0.14, 0.12, 0.10, 0.07, 0.09, 0.20, 0.18),
+      satin: r(.102, .024, .023, 0, 'forte', .22, .09, .1, .344, .068, .47, .24),
+      polished: r(.052, .017, .024, 0, 'forte', .14, .06, .08, .279, .043, .31, .315),
     },
   },
   falchion: {
@@ -173,7 +173,7 @@ const TWIST: Record<ArchetypeKey, TypeTwist> = {
   armingSword: { tile: 7, amp: 1.00, black: 0, hammer: 0, rough: 0, leather: 0.48, mottle: 1.0, turnVar: 1.0 },
   longsword: { tile: 5, amp: 0.35, black: 0, hammer: 0, rough: -0.04, leather: 0.42, mottle: 0.7, turnVar: 0.8 },
   bastardSword: { tile: 6, amp: 0.85, black: 0, hammer: 0, rough: -0.02, leather: 0.505, mottle: 0.75, turnVar: 1.0 },
-  greatsword: { tile: 11, amp: 1.25, black: 0, hammer: 0.6, rough: 0.03, leather: 0.52, mottle: 1.2, turnVar: 1.4 },
+  greatsword: { tile: 6, amp: .24, black: 0, hammer: .22, rough: -.023, leather: .399, mottle: .038, turnVar: .82 },
   falchion: { tile: 8, amp: 1.20, black: 0, hammer: 0, rough: 0.04, leather: 0.54, mottle: 1.2, turnVar: 1.4 },
   estoc: { tile: 6, amp: 0.90, black: 0, hammer: 0, rough: -0.02, leather: 0.42, mottle: 0.7, turnVar: 0.8 },
 };
