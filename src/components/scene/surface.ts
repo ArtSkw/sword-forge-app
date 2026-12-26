@@ -302,6 +302,11 @@ uniform sampler2D uSurfTarnish;
 uniform float uSurfReady;
 uniform float uSurfAge;
 uniform bool uArmingGrip, uLongsword;
+// One warm gilding for every part of a longsword: deep on the faces, pale where rubbed, red-brown in the cuts.
+vec3 longGilt(float rubbed, float dirt, float worn) {
+  vec3 gold = mix(vec3(.56, .301, .092), vec3(.88, .61, .236), clamp(rubbed, 0., 1.));
+  return mix(mix(gold, vec3(.159, .054, .009), .72 * dirt), vec3(.2, .13, .075), .85 * worn);
+}
 
 varying vec2 vEngraveUv;
 varying vec2 vSurfUv;
@@ -720,6 +725,10 @@ const FINISH_HILT = /* glsl */ `
                          * (1.0 - .52 * cavity - .47 * pits);
       // Brown-black oxide stays between the silver bars and across bare iron.
       diffuseColor.rgb *= mix(vec3(1.), vec3(.72, .591, .481), hBlackK * (1. - .47 * hEdge) * (1. - aRust));
+      if (uLongsword && uHiltA.w > .5) {
+        diffuseColor.rgb = longGilt(.2 + .62 * hEdge * (1. - cavity), cavity, hWorn) * (.96 + .16 * filing - .2 * pits);
+        hRough -= .1 * hFrost;
+      }
       hRough += .046 + .11 * cavity + .16 * pits - .021 * hEdge - .099 * filing - .079 * bruise - rub * (.112 + .11 * hScale);
     #endif
     #if defined(SURF_FITTED) || defined(SURF_HERO)
@@ -745,16 +754,10 @@ const FINISH_HILT = /* glsl */ `
       float sheen = hEdge * (1.0 - cavity);
       float rub = hBlackK * (1.0 - 0.6 * aPatina);
       diffuseColor.rgb *= (0.51 + 0.115 * filing + 0.062 * pressure - 0.48 * pits + 0.093 * sheen + 0.5 * rub - 0.12 * stain) * (1.0 - 0.75 * seat);
-      #ifdef SURF_HERO
-        if (uLongsword && uHiltA.w > .5) {
-          // One warm gilding with the cast crosses and tails: deeper on the faces, pale where rubbed, red-brown in the cuts.
-          float rubbed = clamp(.2 + .62 * sheen + .24 * pressure, 0., 1.);
-          vec3 gold = mix(vec3(.56, .301, .092), vec3(.88, .61, .236), rubbed) * (.96 + .16 * filing - .2 * pits);
-          gold = mix(gold, vec3(.159, .054, .009), .72 * max(seat, .6 * stain));
-          diffuseColor.rgb = mix(gold, vec3(.2, .13, .075), .85 * hWorn);
-          hRough -= .1 * hFrost;
-        }
-      #endif
+      if (uLongsword && uHiltA.w > .5) {
+        diffuseColor.rgb = longGilt(.2 + .62 * sheen + .24 * pressure, max(seat, .6 * stain), hWorn) * (.96 + .16 * filing - .2 * pits);
+        hRough -= .1 * hFrost;
+      }
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.33, 0.34), rivet);
       hRough += 0.021 - 0.067 * pressure + 0.18 * pits + 0.13 * stain - 0.045 * sheen + 0.14 * cavity - 0.089 * filing - rub * 0.14;
       #ifdef SURF_HERO

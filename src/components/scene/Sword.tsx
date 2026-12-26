@@ -80,7 +80,9 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   // Viking wire inlay, on iron fittings only (the pattern itself reaches the shader as a uniform). An inlaid guard is
   // decorated by its inlay: an engraving chosen before rests until the inlay is taken off.
   const inlaid = inlayOffered(config) && !!config.guard.wire;
-  const gripMetal = { silver: silverWire(config), color: materials.hardware.color, roughness: materials.hardware.roughness, tone: (config.finish.hardwareTone === 'brass' || config.finish.hardwareTone === 'bronze' ? 'copper' : 'iron') as 'iron' | 'copper' };
+  // The Longsword's gilt wire takes the warm tone of its gilt fittings.
+  const wireColor = config.archetype === 'longsword' && config.finish.hardwareTone === 'gilt' ? '#d9af68' : materials.hardware.color;
+  const gripMetal = { silver: silverWire(config), color: wireColor, roughness: materials.hardware.roughness, tone: (config.finish.hardwareTone === 'brass' || config.finish.hardwareTone === 'bronze' ? 'copper' : 'iron') as 'iron' | 'copper' };
 
   return (
     <group userData={{ swordConfig: config, fittingsReady: fittingsReady(config) }}>
