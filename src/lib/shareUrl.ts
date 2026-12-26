@@ -15,7 +15,7 @@ import type { ArchetypeKey, SwordConfig } from '../store/configStore';
 
 const HASH_PREFIX = 's=';
 const MAX_NAME_LEN = 40;
-const LINK_VERSION: Partial<Record<ArchetypeKey, number>> = { longsword: 4 };
+const LINK_VERSION: Partial<Record<ArchetypeKey, number>> = { longsword: 5 };
 
 type Group = 'blade' | 'guard' | 'grip' | 'pommel' | 'finish';
 
@@ -246,6 +246,10 @@ export function decodeSwordHash(hashIn: string): { config: SwordConfig; bladeNam
       if (!(isRecord(data.g) && 'cm' in data.g)) config.guard = { ...config.guard, cm: undefined };
       if (!(isRecord(data.r) && 'cm' in data.r)) config.grip = { ...config.grip, cm: undefined };
     }
+    // Castillon's cord was red until v5.
+    if (version < 5 && arch === 'longsword' && config.form === 'castillon' && !(isRecord(data.x) && 'gripColor' in data.x)) {
+      config.finish = { ...config.finish, gripColor: SWORD_TYPES.longsword.defaults.finish.gripColor };
+    }
     const bladeName = typeof data.n === 'string' ? sanitizeBladeName(data.n) : '';
     return { config, bladeName };
   } catch {
@@ -288,7 +292,7 @@ if (import.meta.env.DEV) {
   }
   for (const f of ['castillon', 'milanese']) {
     const earlier = decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v: 3, a: 'longsword', f })))?.config;
-    if (!earlier || earlier.grip.cm || earlier.guard.cm || earlier.pommel.style !== 'fishtail'
+    if (!earlier || earlier.grip.cm || earlier.guard.cm || earlier.pommel.style !== 'fishtail' || f === 'castillon' && earlier.finish.gripColor !== SWORD_TYPES.longsword.defaults.finish.gripColor
       || canon(decodeSwordHash(encodeSwordHash(earlier))?.config) !== canon(earlier)) console.error('[shareUrl] the fish-tail hilt changed length');
   }
   const hostile = toBase64Url('{"v":1,"a":"armingSword","g":{"cm":1e9,"style":"nope","mm":{},"__proto__":{"x":1}},"x":{"gripColor":1,"age":1e999},"b":{"length":"huge"}}');

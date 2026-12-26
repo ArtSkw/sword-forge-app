@@ -218,10 +218,12 @@ export function ageLabel(raw: number): { stop: (typeof AGE_STOPS)[number]; betwe
 }
 // Historical dyes for leather and cord; "natural" keeps the archetype's own colour. Spread apart in lightness and
 // hue (at least ΔE 18 between any two), so each still reads as its own colour on an aged grip.
-export const DYES: { id: string; name: string; color: string | null }[] = [
+// `formOnly`: a Form's own colour, offered on that Form alone.
+export const DYES: { id: string; name: string; color: string | null; formOnly?: true }[] = [
   { id: 'natural', name: 'Natural', color: null },
   { id: 'oxblood', name: 'Oxblood', color: '#6b1e19' },
   { id: 'black', name: 'Black', color: '#1f1b18' },
+  { id: 'darkBrown', name: 'Dark brown', color: '#2b211c', formOnly: true },
   { id: 'tan', name: 'Tan', color: '#8c6a45' },
   { id: 'umber', name: 'Umber', color: '#5a3c20' },
   { id: 'bottle', name: 'Bottle green', color: '#22442b' },
@@ -247,10 +249,14 @@ export function dyeSwatch(hex: string): string {
   return `radial-gradient(circle at 35% 30%, ${at(62, 1.1)}, ${at(34, 1.05)} 55%, ${at(0, 0.7)})`;
 }
 export const colourDistance = (a: string, b: string) => { const p = hexLab(a), q = hexLab(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
-/** The dyes offered on a type whose own (natural) grip colour is `natural`: those that would look like it are left out. */
-export const dyesFor = (natural: string) => DYES.filter((d) => !d.color || colourDistance(d.color, natural) >= DYE_MIN_DE);
+/**
+ * The dyes offered on a type whose own (natural) grip colour is `natural`: those that would look like it, or like the
+ * Form's own colour, are left out. The Form's colour and the one now on the grip are always there.
+ */
+export const dyesFor = (natural: string, form?: string, current?: string) => DYES.filter((d) => !d.color || d.color === form || d.color === current?.toLowerCase()
+  || !d.formOnly && colourDistance(d.color, natural) >= DYE_MIN_DE && (!form || colourDistance(d.color, form) >= DYE_MIN_DE));
 if (import.meta.env.DEV) {
-  for (const a of DYES) for (const b of DYES) if (a.color && b.color && a !== b && colourDistance(a.color, b.color) < 18) console.error(`forge: dyes ${a.id} and ${b.id} are too alike`);
+  for (const a of DYES) for (const b of DYES) if (a.color && b.color && a !== b && !a.formOnly && !b.formOnly && colourDistance(a.color, b.color) < 18) console.error(`forge: dyes ${a.id} and ${b.id} are too alike`);
 }
 
 // ── Archetype eras (shown in the type tooltips) ──────────────────────────────
