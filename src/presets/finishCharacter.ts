@@ -32,7 +32,7 @@ const r = (grind: number, cross: number, cloud: number, skin: number, skinZone: 
 // mid-grey) and leans the marks dark, so these numbers read stronger than they would in a plain mix.
 const BLADE: Record<ArchetypeKey, TypeRows> = {
   vikingSword: {
-    // Three rods fill the broad fuller (§1.4); the arming sword's core is narrower and quieter: an old blade in a newer hilt.
+    // Three rods fill the broad fuller (§1.4).
     pattern: { pattern: 0.20, core: 0.46 },
     tint: { satin: [0.975, 0.995, 1.03], polished: [0.97, 0.96, 0.95], patternWelded: [0.96, 0.96, 0.95] }, tileA: 0.26, tileB: 0.52,
     rows: {
@@ -42,7 +42,6 @@ const BLADE: Record<ArchetypeKey, TypeRows> = {
     },
   },
   armingSword: {
-    pattern: { pattern: 0.16, core: 0.38 },
     tint: { satin: [1, 1, 1], polished: [1, 1, 1], patternWelded: [0.98, 0.98, 0.98] }, tileA: 0.22, tileB: 0.46,
     rows: {
       satin: r(0.25, 0.06, 0.08, 0.08, 'fuller', 0.20, 0.20, 0, 0.30, 0.14, 0.60),
@@ -110,7 +109,7 @@ export function bladeFinish(archetype: ArchetypeKey, steel: SteelFinish): BladeF
 }
 
 /** Pattern-welding ran c. 3rd–10th c.: offered on the Viking sword, and on the arming sword with an "earlier" badge. */
-export const offersPatternWelded = (archetype: ArchetypeKey) => !!BLADE[archetype].pattern;
+export const offersPatternWelded = (archetype: ArchetypeKey) => !!BLADE[archetype].rows.patternWelded;
 
 // Ranges every value must stay inside (a typo here would make a blade white, black or mirror-flat). Tile A stays near
 // the first draft's 16–30 cm: a coarser grind tile magnifies its texels when a broad blade is zoomed and reads low-res.

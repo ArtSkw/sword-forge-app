@@ -39,7 +39,7 @@ export function applyForm(config: SwordConfig, form: Form): SwordConfig {
     grip: { ...config.grip, length: form.gripLength ?? preset.defaults.grip.length, hilt: form.hilt, cap: form.cap, cm: form.gripCm },
     pommel: { ...config.pommel, style: form.pommel, enamel: form.enamel, engraved: form.enamel ? true : config.pommel.engraved },
     finish: {
-      ...config.finish,
+      age: config.finish.age,
       gripMaterial: form.grip,
       gripColor: form.gripColor ?? preset.defaults.finish.gripColor,
       steelFinish: form.steel,
@@ -57,7 +57,7 @@ export function matchesForm(config: SwordConfig, form: Form): boolean {
     && sameHilt(config, form) && config.guard.wire === form.wire && config.pommel.enamel === form.enamel
     && config.grip.hilt === form.hilt && (config.grip.hilt !== 'messer' || (config.grip.cap ?? 'beak') === (form.cap ?? 'beak'))
     && (config.grip.hilt === 'messer' || config.pommel.style === form.pommel)
-    && config.finish.gripMaterial === form.grip
+    && config.finish.gripMaterial === form.grip && !(config.finish.legacyGoldWire && form.fittings === 'gilt')
     && config.finish.gripColor.toLowerCase() === (form.gripColor ?? preset.defaults.finish.gripColor).toLowerCase()
     && config.finish.steelFinish === form.steel
     && config.finish.hardwareTone === form.fittings;

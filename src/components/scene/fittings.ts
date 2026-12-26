@@ -1,7 +1,7 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Mesh, TextureLoader, MathUtils, type Texture, Float32BufferAttribute, type BufferGeometry, type WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { armingCap, wearsModelledLongBar } from '../../lib/hilt';
+import { armingBar, armingCap, fittedCap, longswordBar } from '../../lib/hilt';
 import { bastardBinding, bastardCap, bastardCross } from '../../lib/bastardHilt';
 import { LOW_TIER } from '../../lib/tier';
 import type { SwordConfig } from '../../store/configStore';
@@ -16,13 +16,21 @@ const capFiles = {
 };
 const coreFiles = { wireGrip: 'half-wire', ashGrip: 'half-wood', hideGrip: 'half-hide' };
 const customFiles = { ...armFiles, ...capFiles, ...coreFiles };
+const longBars = { longBar: 'longsword-bar', longArc: 'longsword-arc', longReverse: 'longsword-reverse' };
 const files = {
   ...customFiles,
   bluedCross: 'blued-cross', bluedCap: 'blued-cap', bluedGrip: 'blued-grip',
   raisedCross: 'raised-cross', raisedCap: 'raised-cap', raisedGrip: 'raised-grip',
   hookedCross: 'hooked-cross', hookedCap: 'hooked-cap', hookedGrip: 'hooked-grip',
+  ...longBars,
+  longWheel: 'longsword-wheel', longDisc: 'longsword-disc', longOrnate: 'longsword-ornate',
+  longNut: 'longsword-nut', longSpiral: 'longsword-spiral',
+  longTrefoil: 'longsword-trefoil',
+  castillonBar: 'castillon-cross', castillonTail: 'castillon-tail', milaneseBar: 'milanese-cross', milaneseTail: 'milanese-tail',
   quillons: 'swiss-cross', writhen: 'swiss-writhen', waist: 'swiss-grip',
   normanBar: 'norman-cross', normanCap: 'norman-cap', imperialBar: 'imperial-cross', imperialCap: 'imperial-cap',
+  armingPyramid: 'arming-pyramid', disc: 'arming-disc', ornate: 'arming-ornate', scentStopper: 'arming-stopper', fishtail: 'arming-fish', lobed3: 'arming-trefoil',
+  bowBlank: 'arming-bow', barBlank: 'arming-blank',
   cross: 'arming-cross', wheel: 'arming-wheel', grip: 'arming-grip',
   bar: 'viking-bar', binding: 'viking-binding', pyramid: 'viking-pyramid', lobed5: 'pommel-lobed5',
 };
@@ -34,7 +42,17 @@ function subscribe(notify: () => void) {
   return () => { listeners.delete(notify); };
 }
 
-async function fetchFitting(part: Fitting) {
+// Several swords can wear the same cap. Keep one map and one mesh per part.
+const loaded = new Map<Fitting, Promise<BufferGeometry>>();
+function load(part: Fitting) {
+  const prior = loaded.get(part);
+  if (prior) return prior;
+  const promise = readPart(part).catch(error => { loaded.delete(part); throw error; });
+  loaded.set(part, promise);
+  return promise;
+}
+
+async function readPart(part: Fitting) {
   const path = `${import.meta.env.BASE_URL}models/${files[part]}${LOW_TIER ? '-low' : ''}`;
   const [{ scene }, relief] = await Promise.all([
     new GLTFLoader().loadAsync(`${path}.glb`),
@@ -46,7 +64,7 @@ async function fetchFitting(part: Fitting) {
   tooling[part].value = relief;
   const geo: BufferGeometry = mesh.geometry;
   geo.computeBoundingBox();
-  if (part.endsWith('Cross') || part === 'normanBar' || part === 'imperialBar' || part === 'cross' || part === 'bar' || part === 'quillons') {
+  if (part.endsWith('Cross') || part in longBars || part === 'castillonBar' || part === 'milaneseBar' || part === 'normanBar' || part === 'imperialBar' || part === 'cross' || part === 'bar' || part === 'quillons') {
     const pos = geo.getAttribute('position');
     const chart = new Float32BufferAttribute(new Float32Array(pos.count * 2), 2);
     for (let i = 0; i < pos.count; i++) chart.setXY(i, pos.getX(i), pos.getY(i));
@@ -71,29 +89,48 @@ export function fitMouth(cross: BufferGeometry, halfWidth: number) {
   return geo;
 }
 
-// Swap the seats and the binding together. A failed transfer leaves the original assembly intact, and the next request
-// tries again.
+type Assembly = { request(retry?: boolean): Promise<void>; read(): Partial<Record<Fitting, BufferGeometry>> | undefined };
+
+// Swap the seats and the binding together. A failed transfer leaves the original assembly intact, until the part is chosen again.
 function assembly<T extends Fitting>(...parts: T[]) {
   let ready: Record<T, BufferGeometry> | undefined;
   let pending: Promise<void> | undefined;
-  function request() {
-    return pending ??= Promise.all(parts.map(fetchFitting)).then(meshes => {
+  let failed = false;
+  function request(retry = false) {
+    if (failed && retry) { pending = undefined; failed = false; }
+    return pending ??= Promise.all(parts.map(load)).then(meshes => {
       ready = Object.fromEntries(parts.map((part, i) => [part, meshes[i]])) as Record<T, BufferGeometry>;
       listeners.forEach(notify => notify());
-    }).catch(() => { pending = undefined; });
+    }).catch(() => { failed = true; });
   }
   return { request, read: () => ready };
 }
 
 const arming = assembly('cross', 'wheel', 'grip');
+const blanks = { bowBlank: assembly('bowBlank'), barBlank: assembly('barBlank') };
+const bars = { longBar: assembly('longBar'), longArc: assembly('longArc'), longReverse: assembly('longReverse') };
+const castillon = assembly('castillonBar', 'castillonTail');
+const milanese = assembly('milaneseBar', 'milaneseTail');
 const norman = assembly('normanBar', 'normanCap');
 const imperial = assembly('imperialBar', 'imperialCap');
 const viking = assembly('bar', 'pyramid', 'binding');
 const lobes = assembly('lobed5');
+const caps = {
+  longWheel: assembly('longWheel'), longDisc: assembly('longDisc'), longOrnate: assembly('longOrnate'),
+  longTrefoil: assembly('longTrefoil'), longNut: assembly('longNut'),
+  pyramid: assembly('pyramid'), lobed5: lobes, longSpiral: assembly('longSpiral'),
+};
+const swiss = assembly('quillons', 'writhen', 'waist');
+const extraCaps = {
+  disc: assembly('disc'), ornate: assembly('ornate'), scentStopper: assembly('scentStopper'),
+  fishtail: assembly('fishtail'), lobed3: assembly('lobed3'), pyramid: assembly('armingPyramid'),
+  lobed5: lobes, writhen: assembly('writhen'),
+};
 const blued = assembly('bluedCross', 'bluedCap', 'bluedGrip');
 const raised = assembly('raisedCross', 'raisedCap', 'raisedGrip');
 const hooked = assembly('hookedCross', 'hookedCap', 'hookedGrip');
-const swiss = assembly('quillons', 'writhen', 'waist');
+type Choice = keyof typeof customFiles;
+const choices = Object.fromEntries((Object.keys(customFiles) as Choice[]).map(id => [id, assembly(id)])) as Record<Choice, ReturnType<typeof assembly<Choice>>>;
 function setOf(config: SwordConfig) {
   const type = config.archetype;
   if (type === 'armingSword') return arming;
@@ -102,75 +139,108 @@ function setOf(config: SwordConfig) {
     || (config.finish.gripMaterial === 'leather' && !bastardBinding(config)))) return swiss;
 }
 
+function selection({ form, guard, pommel, grip, finish }: SwordConfig) {
+  return `${form}|${guard.style}|${guard.terminal}|${guard.ecusson}|${guard.rings}|${pommel.style}|${grip.shape}|${finish.gripMaterial}|${finish.hardwareTone}`;
+}
+
 export function useFittings(config: SwordConfig) {
   const set = setOf(config);
-  useEffect(() => { set?.request(); }, [set]);
+  useSelection(set, selection(config));
   return useSyncExternalStore(subscribe, () => set?.read());
 }
 
-function earlySets(config: SwordConfig) {
+function earlySets(config: SwordConfig): (Assembly | undefined)[] {
+  if (config.archetype === 'bastardSword') {
+    // A Form's hilt comes whole, the parts of every other choice one by one.
+    const own = setOf(config);
+    const set = (part?: Fitting) => !part ? own : part in choices ? choices[part as Choice]
+      : part.startsWith('blued') ? blued : part.startsWith('raised') ? raised : hooked;
+    return [
+      set(bastardCross(config)), set(bastardCap(config)), set(bastardBinding(config)),
+      config.guard.rings ? choices.halfRing : undefined, config.guard.ecusson ? choices.halfLeaf : undefined,
+    ];
+  }
+  if (config.archetype === 'longsword') {
+    const cap = fittedCap(config);
+    const round = longswordBar(config);
+    return [
+      cap === 'castillonTail' || round === 'castillonBar' ? castillon : undefined,
+      cap === 'milaneseTail' || round === 'milaneseBar' ? milanese : undefined,
+      round && round !== 'castillonBar' && round !== 'milaneseBar' ? bars[round] : undefined,
+      cap && cap !== 'castillonTail' && cap !== 'milaneseTail' && cap !== 'imperialCap' && cap !== 'normanCap' ? caps[cap] : undefined,
+    ];
+  }
   const cap = armingCap(config);
-  const bar = config.guard.style === 'longBar' && wearsModelledLongBar(config);
+  const bar = armingBar(config);
+  const style = config.pommel.style;
   return [
     cap === 'normanCap' || bar === 'normanBar' ? norman : undefined,
     cap === 'imperialCap' || bar === 'imperialBar' ? imperial : undefined,
-  ] as const;
+    bar === 'bowBlank' || bar === 'barBlank' ? blanks[bar] : undefined,
+    bar && style !== 'wheel' && style !== 'brazilNut' ? extraCaps[style] : undefined,
+  ];
 }
 
-// A shared sword may need either assembly before the other Forms are warmed.
-export function useEarlyHilts(config: SwordConfig) {
-  const [first, second] = earlySets(config);
-  useEffect(() => { first?.request(); second?.request(); }, [first, second]);
+// Retry a failed transfer on a new hilt choice. Scrubbing age keeps the current request.
+function useSelection(set: Assembly | undefined, choice: string) {
+  useEffect(() => { set?.request(true); }, [set, choice]);
+}
+
+// Hold a complete sword briefly on a cold switch. An edit within the same
+// selection applies immediately, even while the stand-ins are in use.
+export function useEarlyHilts(wanted: SwordConfig) {
+  const [{ target, config }, show] = useState({ target: wanted, config: wanted });
+  const sets = earlySets(wanted);
+  const [a, b, c, d, e] = sets;
+  const choice = selection(wanted);
+  useSelection(a, choice);
+  useSelection(b, choice);
+  useSelection(c, choice);
+  useSelection(d, choice);
+  useSelection(e, choice);
+  if (target !== wanted) {
+    const previous = earlySets(target);
+    const cold = sets.some((set, i) => set && set !== previous[i] && !set.read());
+    show({ target: wanted, config: cold ? config : wanted });
+  }
+  useEffect(() => {
+    if (config === wanted) return;
+    let active = true;
+    const reveal = () => { if (active) show({ target: wanted, config: wanted }); };
+    const timer = setTimeout(reveal, 1800);
+    Promise.all([a?.request(), b?.request(), c?.request(), d?.request(), e?.request()]).then(reveal);
+    return () => { active = false; clearTimeout(timer); };
+  }, [a, b, c, d, e, config, wanted]);
+  const [first, second, stock, pommel, extra] = earlySets(config);
   const iron = useSyncExternalStore(subscribe, () => first?.read());
   const gilt = useSyncExternalStore(subscribe, () => second?.read());
-  return { ...iron, ...gilt };
+  const blank = useSyncExternalStore(subscribe, () => stock?.read());
+  const cap = useSyncExternalStore(subscribe, () => pommel?.read());
+  const furniture = useSyncExternalStore(subscribe, () => extra?.read());
+  return { config, early: { ...iron, ...gilt, ...blank, ...cap, ...furniture } };
 }
 
-type Choice = keyof typeof customFiles;
-const choices = Object.fromEntries((Object.keys(customFiles) as Choice[]).map(id => [id, assembly(id)])) as Record<Choice, ReturnType<typeof assembly<Choice>>>;
-const choice = (part?: Fitting) => part && part in choices ? choices[part as Choice] : undefined;
-
-function bastardSets(config: SwordConfig) {
-  const cap = bastardCap(config), bar = bastardCross(config), grip = bastardBinding(config);
-  const half = config.archetype === 'bastardSword';
-  return [
-    cap === 'bluedCap' || bar === 'bluedCross' || grip === 'bluedGrip' ? blued : undefined,
-    cap === 'raisedCap' || bar === 'raisedCross' || grip === 'raisedGrip' ? raised : undefined,
-    cap === 'hookedCap' || bar === 'hookedCross' || grip === 'hookedGrip' ? hooked : undefined,
-    choice(bar), half && config.guard.rings ? choices.halfRing : undefined,
-    half && config.guard.ecusson ? choices.halfLeaf : undefined, choice(cap), choice(grip),
-  ] as const;
+/** Warm both pairs when the Form list or a station offering them opens. */
+export function prepareEarlyHilts(gl: WebGLRenderer, guard: boolean) {
+  warmSets(gl, [norman, imperial, ...(guard ? Object.values(blanks) : [])]);
 }
 
-function useChoice(set: typeof choices[Choice] | undefined) {
-  useEffect(() => { set?.request(); }, [set]);
-  return useSyncExternalStore(subscribe, () => set?.read());
+export function prepareLongParts(gl: WebGLRenderer, station?: 'guard' | 'pommel') {
+  warmSets(gl, station === 'guard' ? Object.values(bars) : station === 'pommel' ? Object.values(caps) : [castillon, milanese]);
 }
 
+/** The other hand-and-a-half Forms, once the first sword has appeared. */
+export function prepareBastardHilts(gl: WebGLRenderer) {
+  warmSets(gl, [swiss, blued, raised, hooked]);
+}
+
+/** The parts a station offers on the hand-and-a-half sword, when it opens. */
 export function prepareHandFittings(gl: WebGLRenderer, station: string | null) {
   const set = station === 'guard' ? armFiles : station === 'pommel' ? capFiles : station === 'grip' ? coreFiles : undefined;
-  if (set) warmHilts(gl, Object.keys(set).map(k => choices[k as Choice]));
+  if (set) warmSets(gl, Object.keys(set).map(k => choices[k as Choice]));
 }
 
-export function useBastardHilts(config: SwordConfig) {
-  const [a, b, c, bar, ring, shield, cap, grip] = bastardSets(config);
-  useEffect(() => { a?.request(); b?.request(); c?.request(); }, [a, b, c]);
-  const blue = useSyncExternalStore(subscribe, () => a?.read());
-  const broad = useSyncExternalStore(subscribe, () => b?.read());
-  const french = useSyncExternalStore(subscribe, () => c?.read());
-  return { ...blue, ...broad, ...french, ...useChoice(bar), ...useChoice(ring), ...useChoice(shield), ...useChoice(cap), ...useChoice(grip) };
-}
-
-export function prepareBastardHilts(gl: WebGLRenderer) {
-  warmHilts(gl, [swiss, blued, raised, hooked]);
-}
-
-/** Warm the other Arming Sword Forms only after the first sword has appeared. */
-export function prepareEarlyHilts(gl: WebGLRenderer) {
-  warmHilts(gl, [norman, imperial]);
-}
-
-function warmHilts(gl: WebGLRenderer, sets: { request(): Promise<void>; read(): object | undefined }[]) {
+function warmSets(gl: WebGLRenderer, sets: Assembly[]) {
   for (const set of sets) {
     set.request().then(() => {
       if (gl.getContext().isContextLost()) return;
@@ -182,9 +252,11 @@ function warmHilts(gl: WebGLRenderer, sets: { request(): Promise<void>; read(): 
   }
 }
 
-/** The five-lobe cap comes on its own: few Viking swords are made with it. `wanted`: this sword wears it. */
-export function useLobes(wanted: boolean) {
-  useEffect(() => { if (wanted) lobes.request(); }, [wanted]);
+const vikingLobes = (c: SwordConfig) => c.archetype === 'vikingSword' && c.pommel.style === 'lobed5' ? lobes : undefined;
+
+/** The five-lobe cap comes on its own: few Viking swords are made with it. */
+export function useLobes(config: SwordConfig) {
+  useSelection(vikingLobes(config), selection(config));
   return useSyncExternalStore(subscribe, () => lobes.read()?.lobed5);
 }
 
@@ -193,9 +265,33 @@ export function prepareLobes(gl: WebGLRenderer) {
   lobes.request().then(() => { const map = tooling.lobed5.value; if (map && !gl.getContext().isContextLost()) gl.initTexture(map); });
 }
 
-/** Settles when this sword's fittings are in, or could not be had: an export must not change parts halfway. */
-export function fittingsSettled(config: SwordConfig, most = 8000): Promise<unknown> {
-  const five = config.archetype === 'vikingSword' && config.pommel.style === 'lobed5';
-  const ready = Promise.all([setOf(config)?.request(), five && lobes.request(), ...[...earlySets(config), ...bastardSets(config)].map(set => set?.request())]);
-  return Promise.race([ready, new Promise((r) => setTimeout(r, most))]);
+function fittingSets(config: SwordConfig) {
+  return [setOf(config), vikingLobes(config), ...earlySets(config)].filter(set => set !== undefined);
+}
+
+export function fittingsReady(config: SwordConfig) {
+  return fittingSets(config).every(set => set.read());
+}
+
+/** Share the live sword's requests, with one retry for each failed set and one deadline for the whole sword. */
+export function fittingsSettled(config: SwordConfig, most = 8000, signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return Promise.resolve(false);
+  const sets = fittingSets(config);
+  return new Promise(resolve => {
+    let waiting = true;
+    const stop = () => finish(false);
+    const timer = setTimeout(stop, most);
+    function finish(ready: boolean) {
+      if (!waiting) return;
+      waiting = false;
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', stop);
+      resolve(ready);
+    }
+    signal?.addEventListener('abort', stop);
+    Promise.all(sets.map(async set => {
+      await set.request();
+      if (waiting && !set.read()) await set.request(true);
+    })).then(() => finish(sets.every(set => set.read())), stop);
+  });
 }

@@ -73,6 +73,7 @@ export interface SwordConfig {
     steelFinish: SteelFinish;
     hardwareTone: HardwareTone;
     gripMaterial: GripMaterial;
+    legacyGoldWire?: true;   // A gilt wire grip shared before silver was introduced.
     gripColor: string;
   };
 }
@@ -92,6 +93,8 @@ interface ConfigStore {
   // Forge UI state: the part being worked on (edit mode), historical account, and keepsake claim modal.
   station: StationId | null;
   setStation: (id: StationId | null) => void;
+  formsOpen: boolean;
+  setFormsOpen: (open: boolean) => void;
   reading: boolean;
   setReading: (on: boolean) => void;
   claiming: boolean;
@@ -127,19 +130,22 @@ export const useConfigStore = create<ConfigStore>((set) => ({
     const form = formsOf(state.config).find((f) => f.id === id);
     return form ? { config: applyForm(state.config, form) } : {};
   }),
-  update: (key, value) =>
-    set((state) => ({
-      config: { ...state.config, [key]: { ...(state.config[key] as object), ...value } },
-    })),
+  update: (key, value) => set((state) => {
+    const config = { ...state.config, [key]: { ...(state.config[key] as object), ...value } };
+    if (key === 'finish' && Object.hasOwn(value, 'gripMaterial')) delete config.finish.legacyGoldWire;
+    return { config };
+  }),
   viewResetTick: 0,
   bumpResetTick: () => set((s) => ({ viewResetTick: s.viewResetTick + 1 })),
   resetSword: () => set((s) => ({ config: typeConfig(s.config.archetype), bladeName: '', viewResetTick: s.viewResetTick + 1 })),
   station: null,
-  setStation: (id) => set({ station: id, reading: false, claiming: false }),
+  setStation: (id) => set({ station: id, reading: false, claiming: false, formsOpen: false }),
+  formsOpen: false,
+  setFormsOpen: (open) => set({ formsOpen: open }),
   reading: false,
-  setReading: (on) => set({ reading: on, station: null, claiming: false }),
+  setReading: (on) => set({ reading: on, station: null, claiming: false, formsOpen: false }),
   claiming: false,
-  setClaiming: (on) => set({ claiming: on, station: null, reading: false }),
+  setClaiming: (on) => set({ claiming: on, station: null, reading: false, formsOpen: false }),
   exporting: false,
   setExporting: (on) => set({ exporting: on }),
   covered: false,

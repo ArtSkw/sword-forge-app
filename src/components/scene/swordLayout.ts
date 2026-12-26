@@ -2,7 +2,7 @@ import type { SwordConfig } from '../../store/configStore';
 import { guardDef, guardHalfHeight } from '../../presets/guardShapes';
 import { POMMEL_HALF_HEIGHTS, POMMEL_SCALE } from '../../presets/pommelProfiles';
 import { bladeSpec } from '../../lib/bladeSpec';
-import { armingCap, BAR_HALF, CAP_HALF, wearsModelledLongBar } from '../../lib/hilt';
+import { fittedCap, BAR_HALF, CAP_HALF, wearsModelledLongBar } from '../../lib/hilt';
 import { bastardCap, bastardCross, BASTARD_CAP, barHeight } from '../../lib/bastardHilt';
 import { gripLengthM } from '../../lib/hiltSize';
 
@@ -18,11 +18,11 @@ const JOIN = 0.0005;
 export function getSwordLayout(config: SwordConfig) {
   const bladeLen    = bladeSpec(config).length;
   const gripLen     = gripLengthM(config);
-  const bar = config.guard.style === 'longBar' && wearsModelledLongBar(config);
+  const bar = wearsModelledLongBar(config);
   const lateBar = bastardCross(config);
   const guardHalf = lateBar ? barHeight(lateBar) : bar ? BAR_HALF[bar] : guardHalfHeight(guardDef(config.guard.style, config.archetype, config.guard.cm, config.guard.mm));
   // A Messer ends in a short cap over the grip instead of a pommel.
-  const cap = armingCap(config);
+  const cap = fittedCap(config);
   const pearOrWheel = bastardCap(config);
   const pommelHalfH = pearOrWheel ? BASTARD_CAP[pearOrWheel].height / 2 : cap ? CAP_HALF[cap] : config.archetype === 'falchion' && config.grip.hilt === 'messer' ? MESSER_CAP_HALF : POMMEL_HALF_HEIGHTS[config.pommel.style] * (POMMEL_SCALE[config.archetype] ?? 1);
   const total       = bladeLen + guardHalf * 2 + gripLen + pommelHalfH * 2 - JOIN * 3;
