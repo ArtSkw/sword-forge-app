@@ -1,3 +1,5 @@
+import { fitCore } from './bastardFit';
+import { BASTARD_BINDING, type BASTARD_CAP, type LateBar } from '../../lib/bastardHilt';
 import * as THREE from 'three';
 import { useEffect, useMemo } from 'react';
 import type { ArchetypeKey, GripMaterial, GripShape } from '../../store/configStore';
@@ -143,6 +145,9 @@ function gripGeometry(len: number, rBot: number, rTop: number, material: GripMat
 type GripProps = {
   narrowSeat: boolean;
   hide?: THREE.BufferGeometry;
+  binding?: keyof typeof BASTARD_BINDING;
+  bearing?: LateBar;
+  foot?: keyof typeof BASTARD_CAP;
   archetype: ArchetypeKey;
   length: number;          // m
   shape: GripShape;
@@ -153,21 +158,23 @@ type GripProps = {
   position: [number, number, number];
 };
 
-export function Grip({ hide, narrowSeat, archetype, length, shape, material, color, roughness, metal, position }: GripProps) {
+export function Grip({ hide, binding, bearing, foot, narrowSeat, archetype, length, shape, material, color, roughness, metal, position }: GripProps) {
   const len = length;
   const recipe = getGripDetailRecipe(archetype);
   const rTop = recipe.coreRadiusTop ?? GRIP_RADIUS_TOP, rBot = recipe.coreRadiusBottom ?? GRIP_RADIUS_BOT;
   const hero = archetype === 'longsword' && material === 'cord';
   const { silver } = metal;
-  const geo = useMemo(() => hide ?? gripGeometry(len, rBot, rTop, material, shape, archetype, narrowSeat, silver), [hide, len, rBot, rTop, material, shape, archetype, narrowSeat, silver]);
-  useEffect(() => () => { if (!hide) geo.dispose(); }, [geo, hide]);
+  const geo = useMemo(() => hide && binding ? fitCore(hide, binding, shape, foot, bearing)
+    : hide ?? gripGeometry(len, rBot, rTop, material, shape, archetype, narrowSeat, silver), [hide, binding, bearing, foot, len, rBot, rTop, material, shape, archetype, narrowSeat, silver]);
+  useEffect(() => () => { if (geo !== hide) geo.dispose(); }, [geo, hide]);
   // Each wrap reads its helix from the grip's uv (u around, v along in metres): strip, cord or wire.
-  const fitting = hide && (archetype === 'vikingSword' ? 'binding' : archetype === 'bastardSword' ? 'waist' : 'grip');
+  const fitting = hide && (binding ?? (archetype === 'vikingSword' ? 'binding' : archetype === 'bastardSword' ? 'waist' : 'grip'));
   const leather = surface('leather', undefined, undefined, { hero, fitting, wrap: hide ? undefined : material === 'cord' ? 'cord' : 'strip' });
-  const wire = surface(metal.tone, undefined, undefined, { wrap: 'wire' }), wood = surface('wood');
+  const wire = surface(metal.tone, undefined, undefined, fitting === 'wireGrip' ? { fitting } : { wrap: 'wire' });
+  const wood = surface('wood', undefined, undefined, fitting === 'ashGrip' ? { fitting } : {});
   return (
     <group position={position}>
-      <mesh geometry={geo} scale={hide ? [1, len / (fitting === 'binding' ? 0.095 : fitting === 'waist' ? 0.21 : 0.105), 1] : [recipe.sectionX ?? 1, 1, 1]}>
+      <mesh geometry={geo} scale={hide ? [1, len / (binding ? BASTARD_BINDING[binding] : fitting === 'binding' ? 0.095 : fitting === 'waist' ? 0.21 : 0.105), 1] : [recipe.sectionX ?? 1, 1, 1]}>
         {material === 'wire' && <meshStandardMaterial key={wire.key} {...wire.props} color={silver ? '#bbb9b6' : metal.color} metalness={1} roughness={silver ? .39 : metal.roughness} />}
         {material === 'wood' && <meshStandardMaterial key={wood.key} {...wood.props} map={woodTexture()} color={color} metalness={0} roughness={Math.max(0.38, roughness - 0.3)} />}
         {(material === 'leather' || material === 'cord') && <meshStandardMaterial key={leather.key + (fitting ?? '')} {...leather.props} color={color} metalness={0} roughness={roughness} />}

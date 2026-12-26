@@ -1,3 +1,4 @@
+import type { BASTARD_CAP } from '../../lib/bastardHilt';
 import type { BufferGeometry } from 'three';
 import { figPommel } from './heroPommel';
 import type { ArchetypeKey, HardwareTone, PommelStyle } from '../../store/configStore';
@@ -12,7 +13,7 @@ export { POMMEL_HALF_HEIGHTS };
 
 type PommelProps = {
   fitted?: BufferGeometry;
-  cap?: 'normanCap' | 'imperialCap';
+  cap?: keyof typeof BASTARD_CAP | 'normanCap' | 'imperialCap';
   archetype: ArchetypeKey;
   tone: HardwareTone;
   engraved?: boolean;
@@ -35,7 +36,7 @@ export function Pommel({ fitted, cap, archetype, tone, engraved, enamel, inlaid,
   // The face's own engraving uniforms (a medallion on a wheel, disc or ornate pommel): plain, engraved or enamelled, it
   // keeps the plain fitting's program.
   const eng = useMemo(() => engraveUniforms('face'), []);
-  const radius = engraved ? MEDALLION_RADIUS[style as keyof typeof MEDALLION_RADIUS] ?? null : null;
+  const radius = engraved ? fitted && cap === 'raisedCap' ? .018 : fitted && cap === 'hookedCap' ? .0112 : MEDALLION_RADIUS[style as keyof typeof MEDALLION_RADIUS] ?? null : null;
   useLayoutEffect(() => setFaceEngraving(eng, radius, enamel, tone === 'darkIron'), [eng, radius, enamel, tone]);
   const hero = archetype === 'longsword' && style === 'scentStopper';
   const fitting = fitted && cap ? cap : fitted && (style === 'wheel' || style === 'pyramid' || style === 'lobed5' || style === 'writhen') ? style : undefined;

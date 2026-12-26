@@ -53,6 +53,7 @@ function materials(first: ArchetypeKey): THREE.Material[] {
     ...unmadeSteels(first), ...[long, fitted, viking].filter((set) => set !== own).flatMap((set) => set()),
     standard(surface('leather', undefined, undefined, { wrap: 'strip' })), standard(surface('leather', undefined, undefined, { wrap: 'cord' })),
     standard(surface('wood'), { map: MAP_STAND_IN }),
+    standard(surface('wood', undefined, undefined, { fitting: 'ashGrip' }), { map: MAP_STAND_IN }),
     standard(surface('iron', undefined, undefined, { wrap: 'wire' })), standard(surface('copper', undefined, undefined, { wrap: 'wire' })),
     standard(surface('leather')), standard(null),
     standard(surface('iron', undefined, 'guard')), standard(surface('iron', undefined, 'pommel')),

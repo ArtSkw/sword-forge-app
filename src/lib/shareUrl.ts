@@ -19,7 +19,7 @@ const MAX_NAME_LEN = 40;
 type Group = 'blade' | 'guard' | 'grip' | 'pommel' | 'finish';
 
 type SharedPayload = {
-  v: 3;
+  v: 3 | 4;
   a: ArchetypeKey;
   f?: string;
   n?: string;
@@ -187,7 +187,7 @@ export function sanitizeBladeName(name: string): string {
 /** The hash (without '#') that carries a sword config and its optional custom name. */
 export function encodeSwordHash(config: SwordConfig, bladeName = ''): string {
   const base = baseFor(config.archetype, config.form);
-  const payload: SharedPayload = { v: 3, a: config.archetype };
+  const payload: SharedPayload = { v: config.archetype === 'bastardSword' ? 4 : 3, a: config.archetype };
   if (config.form && config.form !== formsOf(base)[0]?.id) payload.f = config.form;
   const cleanName = sanitizeBladeName(bladeName);
   if (cleanName) payload.n = cleanName;
@@ -237,6 +237,12 @@ export function decodeSwordHash(hashIn: string): { config: SwordConfig; bladeNam
     if (version < 3 && arch === 'armingSword' && config.form === 'imperial' && !(isRecord(data.p) && 'style' in data.p)) {
       config.pommel = { ...config.pommel, style: 'disc' };
     }
+    // Older hand-and-a-half swords used the type's standard span and grip
+    // except for the long Cleveland grip and the measured Met cross.
+    if (version < 4 && arch === 'bastardSword' && config.form !== 'swiss') {
+      if (!(isRecord(data.r) && 'cm' in data.r)) config.grip.cm = config.form === 'blued' ? 30.5 : undefined;
+      if (config.form !== 'raisedWheel' && !(isRecord(data.g) && 'cm' in data.g)) config.guard.cm = undefined;
+    }
     const bladeName = typeof data.n === 'string' ? sanitizeBladeName(data.n) : '';
     return { config, bladeName };
   } catch {
@@ -266,6 +272,11 @@ if (import.meta.env.DEV) {
   }
   const old = (x = '') => decodeSwordHash(`s=${toBase64Url(`{"v":1,"a":"bastardSword"${x}}`)}`)?.config.finish.hardwareTone;
   if (old() !== 'darkIron' || old(',"x":{"hardwareTone":"brass"}') !== 'brass' || old(',"f":"blued"') !== baseFor('bastardSword', 'blued').finish.hardwareTone) console.error('[shareUrl] an earlier link changes its fittings');
+  for (const f of ['blued', 'raisedWheel', 'hookedCross']) {
+    const saved = decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v: 3, a: 'bastardSword', f })))?.config;
+    if (!saved || saved.grip.cm !== (f === 'blued' ? 30.5 : undefined) || saved.guard.cm !== (f === 'raisedWheel' ? 25.4 : undefined)
+      || canon(saved) !== canon(decodeSwordHash(encodeSwordHash(saved))?.config)) console.error('[shareUrl] the hand-and-a-half sword changed size', f);
+  }
   const imperial = (v: number, style?: string) => decodeSwordHash('s=' + toBase64Url(JSON.stringify({
     v, a: 'armingSword', f: 'imperial', p: { style, engraved: true },
   })))?.config.pommel;
