@@ -17,6 +17,11 @@ const FLAME = { amp: 0.12, wavelength: 0.062, end: 0.86 };   // m per wave: the 
 export type BladeSpec = {
   archetype: ArchetypeKey;
   swiss?: boolean;
+  typeX?: boolean;
+  typeXI?: boolean;
+  typeXII?: boolean;
+  typeXIV?: boolean;
+  longRunout?: boolean;
   length: number;               // m
   halfWidth: number;            // m
   halfThick: number;            // m, at the base
@@ -45,6 +50,10 @@ function build(archetype: ArchetypeKey, profile: BladeProfile | undefined, blade
   const [fs, fe] = profile?.fullerSpan ?? [preset.fullerStart ?? DEFAULT_FULLER[0], preset.fullerEnd ?? DEFAULT_FULLER[1]];
   return {
     archetype, length, halfWidth, halfThick: sectionHalfThickness(section, halfWidth), section,
+    typeX: archetype === 'armingSword' && profile?.id === 'x',
+    typeXI: archetype === 'armingSword' && profile?.id === 'xi',
+    typeXII: archetype === 'armingSword' && profile?.id === 'xii',
+    typeXIV: archetype === 'armingSword' && profile?.id === 'xiv',
     fuller: blade.fuller,
     fullerStart: Math.max(fs, ricassoT ? ricassoT + 0.03 : 0), fullerEnd: fe,
     taperEnd: blade.shape?.bodyTaperEnd ?? profile?.shape?.bodyTaperEnd ?? preset.bodyTaperEnd,
@@ -69,6 +78,11 @@ export function bladeSpec(config: SwordConfig): BladeSpec {
   const profiles = BLADE_PROFILES[config.archetype] ?? [];
   const profile = profiles.find((p) => p.id === config.blade.profile) ?? profiles[0];
   const spec = build(config.archetype, profile, config.blade);
+  // Whittlesea has its own single fuller. The broad X and slender XI carry the
+  // hollow nearly to the point, the XIV only halfway down the blade.
+  spec.longRunout = config.archetype === 'armingSword' && spec.section === 'lenticular' && !spec.ricasso
+    && (!spec.typeXII || spec.fuller !== 'single' || config.form === 'norman' || config.form === 'imperial');
+  if (spec.longRunout) spec.fullerEnd = spec.typeX ? .958 : spec.typeXI ? .925 : spec.typeXIV ? .55 : .69;
   // Cleveland 1921.1253 shares a profile choice with the longer-fullered blued hilt.
   if (config.archetype === 'bastardSword' && (config.form ?? 'swiss') === 'swiss' && profile?.id === 'fullered') {
     const halfWidth = 0.0235;
@@ -100,12 +114,27 @@ function corner(t: number, tc: number, vc: number, s0: number, s1: number, r: nu
 // The double-edged taper: straight to taperEnd, then straight to the point, the shoulder between rounded.
 function taper(s: BladeSpec, t: number) {
   const hw = s.halfWidth, te = s.taperEnd, mid = hw * s.midWidth;
-  // The Swiss and broad Viking blades sweep into a rounded point. Continue the
+  // Type X, the Swiss and broad Viking blades sweep into a rounded point. Continue the
   // body's taper under an elliptical arc so the slopes agree at the join.
-  if (s.swiss || (s.archetype === 'vikingSword' && s.shoulder > 0)) {
+  if (s.typeX || s.swiss || (s.archetype === 'vikingSword' && s.shoulder > 0)) {
     const start = te - s.shoulder * 0.5;
     const u = Math.max(0, (t - start) / (1 - start));
     return (hw + (mid - hw) * t / te) * Math.sqrt(Math.max(0, 1 - u * u));
+  }
+  // Continue the line of the body with a tangent parabola at the point.
+  if (s.typeXI || s.typeXIV) {
+    const start = s.typeXI ? .846 : .774;
+    const slope = (mid - hw) / te;
+    if (t <= start) return hw + slope * t;
+    const u = (t - start) / (1 - start);
+    return (1 - t) * ((hw + slope) * (1 + u) / (1 - start) - slope);
+  }
+  // The XII approaches a straight tip with zero curvature.
+  const start = .81;
+  if (s.typeXII && t > start) {
+    const u = (t - start) / (1 - start);
+    const slope = (mid - hw) / te;
+    return hw + slope * t - (hw + slope) * u * u * (6 - 4 * u + u * u) / 3;
   }
   const r = Math.min(Math.max(s.shoulder, MIN_ROUND), 0.9 * (1 - te), 0.5 * te);
   return Math.max(0, corner(t, te, mid, -(hw - mid) / te, -mid / (1 - te), r));

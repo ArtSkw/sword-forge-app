@@ -15,9 +15,28 @@ export function hiltSpec(config: Pick<SwordConfig, 'archetype' | 'guard'>): Hilt
   return { terminal: g.terminal ?? defaultTerminal(config.archetype, g.style), ecusson: !!g.ecusson, rings: g.rings ?? 0 };
 }
 
-/** Whether the long cross, once chosen, is the modelled one. The Arming Sword's modelled cross has the Whittlesea Mere length: other lengths and ends keep the built one. */
-export const wearsModelledLongBar = (config: Pick<SwordConfig, 'archetype' | 'guard'>) =>
-  config.archetype === 'armingSword' && config.guard.cm === 18.5 && (config.guard.terminal ?? defaultTerminal('armingSword', 'longBar')) === 'plain';
+/** The long bar for this span and pair of ends, if the sword takes one. */
+export function wearsModelledLongBar({ archetype, guard }: Pick<SwordConfig, 'archetype' | 'guard'>, style = guard.style) {
+  if (style !== 'longBar' || archetype !== 'armingSword' || guard.mm || (guard.terminal ?? defaultTerminal(archetype, style)) !== 'plain') return;
+  const standard = GUARD_DEFS.longBar.width * 100;
+  const cm = guard.cm ?? standard;
+  return cm === 18.5 ? 'cross' : cm === 13.9 ? 'normanBar' : cm === standard ? 'imperialBar' : undefined;
+}
+
+export function armingBar(config: Pick<SwordConfig, 'archetype' | 'guard'>) {
+  if (config.archetype !== 'armingSword') return;
+  return wearsModelledLongBar(config) ?? (config.guard.style === 'bowtie' ? 'bowBlank' : 'barBlank');
+}
+
+export function armingCap({ archetype, pommel, form }: Pick<SwordConfig, 'archetype' | 'pommel' | 'form'>) {
+  if (archetype === 'armingSword' && pommel.style === 'brazilNut') return form === 'imperial' ? 'imperialCap' : 'normanCap';
+}
+
+export const silverWire = ({ archetype, finish }: SwordConfig) =>
+  archetype === 'armingSword' && finish.hardwareTone === 'gilt' && finish.gripMaterial === 'wire' && !finish.legacyGoldWire;
+
+export const BAR_HALF = { normanBar: .0067, imperialBar: .00535, cross: GUARD_DEFS.longBar.secY };
+export const CAP_HALF = { normanCap: .0193, imperialCap: .02225 };
 
 /** Which of these a sword type offers in its Guard station. */
 export const HILT_OPTIONS: Record<ArchetypeKey, { terminals: boolean; ecusson: boolean; rings: boolean }> = {

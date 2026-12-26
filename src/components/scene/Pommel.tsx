@@ -1,4 +1,5 @@
 import type { BufferGeometry } from 'three';
+import type { CAP_HALF } from '../../lib/hilt';
 import { figPommel } from './heroPommel';
 import type { ArchetypeKey, HardwareTone, PommelStyle } from '../../store/configStore';
 import { useEffect, useLayoutEffect, useMemo } from 'react';
@@ -12,6 +13,7 @@ export { POMMEL_HALF_HEIGHTS };
 
 type PommelProps = {
   fitted?: BufferGeometry;
+  cap?: keyof typeof CAP_HALF;
   archetype: ArchetypeKey;
   tone: HardwareTone;
   engraved?: boolean;
@@ -26,7 +28,7 @@ type PommelProps = {
   position: [number, number, number];
 };
 
-export function Pommel({ fitted, archetype, tone, engraved, enamel, inlaid, style, scale = 1, color, emissive, emissiveIntensity, roughness, position }: PommelProps) {
+export function Pommel({ fitted, cap, archetype, tone, engraved, enamel, inlaid, style, scale = 1, color, emissive, emissiveIntensity, roughness, position }: PommelProps) {
   // Brass and bronze age to a brown-green patina, iron and steel to rust.
   const metal = tone === 'brass' || tone === 'bronze' ? 'copper' : 'iron';
   const form = POMMEL_FORM[style];
@@ -37,7 +39,7 @@ export function Pommel({ fitted, archetype, tone, engraved, enamel, inlaid, styl
   const radius = engraved ? MEDALLION_RADIUS[style as keyof typeof MEDALLION_RADIUS] ?? null : null;
   useLayoutEffect(() => setFaceEngraving(eng, radius, enamel, tone === 'darkIron'), [eng, radius, enamel, tone]);
   const hero = archetype === 'longsword' && style === 'scentStopper';
-  const fitting = fitted && (style === 'wheel' || style === 'pyramid' || style === 'lobed5' || style === 'writhen') ? style : undefined;
+  const fitting = fitted && archetype === 'armingSword' && style === 'pyramid' ? 'armingPyramid' : fitted && cap ? cap : fitted && style !== 'brazilNut' ? style : undefined;
   const wire = viking && inlaid ? 'pommel' : undefined;
   const body = surface(metal, wire ? undefined : eng, wire, { hero: !fitting && !wire && finerMetal(archetype), fitting });
 
