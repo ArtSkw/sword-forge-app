@@ -1,4 +1,4 @@
-import { fitLongBar } from './longswordBars';
+import { broadEngravedReach, fitLongBar } from './longswordBars';
 import { broadEnd, fitRoundBar, guardLeaf } from './longsword';
 import { drawBar, engravedReach } from './armingBar';
 import { BAR_HALF, type armingBar, type longswordBar } from '../../lib/hilt';
@@ -206,12 +206,12 @@ function armLine(d: GuardDef, terminal: GuardTerminal) {
 // is narrowest, and starts where the arm comes clear of the centre (past the block, the écusson and the side rings),
 // where the arm is broadest; on a short arm it shrinks to fit before the end piece.
 const ENGRAVE_FILL = 0.88;
-function engraveBox(d: GuardDef, terminal: GuardTerminal, cell: EngraveCell, clearCentre: number, drawnOver?: number) {
-  if (drawnOver !== undefined) {
+function engraveBox(d: GuardDef, terminal: GuardTerminal, cell: EngraveCell, clearCentre: number, drawnReach?: number) {
+  if (drawnReach !== undefined) {
     // The blank is charted in projected span. Keep the ribbon inside the flat,
     // before the neck of a turned terminal and clear of the chased roundel.
-    const reach = d.width / 2, start = Math.min(clearCentre + .002, .21 * reach);
-    const height = Math.min(.0082, d.secY, (engravedReach(d, terminal, drawnOver) - start) / cell.aspect);
+    const start = d.pierced ? .014 : Math.min(clearCentre + .002, .21 * (d.width / 2));
+    const height = Math.min(.0082, d.secY, (drawnReach - start) / cell.aspect);
     const length = height * cell.aspect;
     return { row: cell.row, centre: start + length / 2, length, height, line: cell.line * height };
   }
@@ -564,8 +564,8 @@ export function Crossguard({ cross, bar: longBar, tone, engraved, inlaid, cm, mm
     : cross && fitting === 'quillons' ? cross
     : cross ? fitMouth(cross, blade.halfWidth) : buildGuardGeometry(def, terminal, hero), [cross, fitting, round, drawn, drawnLong, style, blade.halfWidth, def, terminal, hero, integral, withEcusson, ecFaces]);
   const motif = GUARD_ENGRAVINGS[archetype], clear = clearCentre(block, withEcusson, rings);
-  const halfBlade = drawn ? blade.halfWidth : undefined;
-  const boxes = useMemo(() => (engraved ? { left: engraveBox(def, terminal, motif.left, clear, halfBlade), right: engraveBox(def, terminal, motif.right, clear, halfBlade), text: motif.text, relief: !!motif.relief, rows: hero ? 1 : ENGRAVE_ROWS } : null), [hero, engraved, def, terminal, motif, clear, halfBlade]);
+  const reach = drawn ? engravedReach(def, terminal, blade.halfWidth) : drawnLong ? broadEngravedReach(def, terminal) : undefined;
+  const boxes = useMemo(() => (engraved ? { left: engraveBox(def, terminal, motif.left, clear, reach), right: engraveBox(def, terminal, motif.right, clear, reach), text: motif.text, relief: !!motif.relief, rows: hero ? 1 : ENGRAVE_ROWS } : null), [hero, engraved, def, terminal, motif, clear, reach]);
   useLayoutEffect(() => setGuardEngraving(eng, boxes, tone === 'darkIron'), [eng, boxes, tone]);
   const parts = useMemo(() => ({
     knob: knob ? new THREE.SphereGeometry(knob.r, 64, 40) : null,
@@ -611,7 +611,8 @@ if (import.meta.env.DEV) {
   for (const [type, guards] of Object.entries(GUARDS_BY_TYPE) as [ArchetypeKey, GuardStyle[]][]) for (const style of guards) for (const t of TERMINALS) {
     const d = guardDef(style, type), m = GUARD_ENGRAVINGS[type], clear = clearCentre(guardBlock(type, d), false, 0);
     const drawn = type === 'armingSword' && (style !== 'longBar' || t.id !== 'plain');
-    for (const cell of [m.left, m.right]) { const b = engraveBox(d, t.id, cell, clear, drawn ? .026 : undefined); if (b.line < ENGRAVE_MIN_LINE * 0.85) thin.push(`${type} ${style} ${t.id}: ${(b.line * 1000).toFixed(2)} mm`); }
+    const reach = drawn ? engravedReach(d, t.id, .026) : type === 'longsword' ? broadEngravedReach(d, t.id) : undefined;
+    for (const cell of [m.left, m.right]) { const b = engraveBox(d, t.id, cell, clear, reach); if (b.line < ENGRAVE_MIN_LINE * 0.85) thin.push(`${type} ${style} ${t.id}: ${(b.line * 1000).toFixed(2)} mm`); }
   }
   if (thin.length) console.error(`Crossguard: engraving lines under ${ENGRAVE_MIN_LINE * 1000} mm`, thin);
 }

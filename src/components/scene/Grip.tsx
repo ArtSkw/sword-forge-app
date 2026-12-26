@@ -331,7 +331,7 @@ export function Grip({ hide, roundSeat, horn, slimNeck, wheelSeat, tailSeat, sli
     <group position={position}>
       <mesh geometry={geo} scale={horn ? 1 : hide ? [1, len / (fitting === 'binding' ? 0.095 : fitting === 'waist' ? 0.21 : 0.105), 1] : [recipe.sectionX ?? 1, 1, 1]}>
         {material === 'wire' && <meshStandardMaterial key={wire.key} {...wire.props} color={silver ? '#bbb9b6' : metal.color} metalness={1} roughness={silver ? .39 : metal.roughness} />}
-        {material === 'wood' && <meshStandardMaterial key={wood.key} {...wood.props} map={woodTexture()} color={archetype === 'longsword' && !horn ? '#997b68' : color} metalness={0} roughness={Math.max(0.38, roughness - 0.3)} />}
+        {material === 'wood' && <meshStandardMaterial key={wood.key} {...wood.props} map={woodTexture()} color={color} metalness={0} roughness={Math.max(0.38, roughness - 0.3)} />}
         {(material === 'leather' || material === 'cord') && <meshStandardMaterial key={leather.key + (fitting ?? '')} {...leather.props} color={color} metalness={0} roughness={roughness} />}
       </mesh>
     </group>

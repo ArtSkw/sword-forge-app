@@ -52,6 +52,19 @@ function quatrefoil(t: number, c: number, b: number) {
   return { along, radial, face, recess };
 }
 
+function barSpan(d: GuardDef) {
+  const half = d.width * 500, station = Math.min(1, (half - 30) / 30);
+  return { half, station, neckAt: half - 23 * station };
+}
+
+// On the broad bar a turned end draws the flat down into a narrow neck.
+// Keep the leaves on the first third of the shoulder and off the last bevel on short arms.
+export function broadEngravedReach(d: GuardDef, end: GuardTerminal) {
+  if (!d.pierced || end === 'plain' || end === 'flared') return;
+  const { neckAt } = barSpan(d);
+  return Math.min(lerp(30, neckAt, 1 / 3), neckAt - 6) / 1000;
+}
+
 // Bend about the neutral axis, keeping the cross section normal to it.
 // Positive Y faces the blade. The reverse curve runs in XZ, through
 // the centre with a horizontal tangent, and changes hand across it.
@@ -63,7 +76,7 @@ export function fitLongBar(bar: THREE.BufferGeometry, style: GuardStyle, d: Guar
   const geo = fitRoundBar(bar, .2, leaf, Math.round(n / 6) / n);
   const pos = geo.getAttribute('position'), wire = geo.getAttribute('_wire');
   const chart = geo.getAttribute('engraveUv');
-  const half = d.width * 500, station = Math.min(1, (half - 30) / 30);
+  const { half, station, neckAt } = barSpan(d);
   const centre = d.secY * 1000 - 6.4;
   const flat = end === 'plain' || end === 'flared';
   const height = broad ? 8.6 : arc ? 4.42 : reverse ? 6.41 : 5.23;
@@ -131,7 +144,7 @@ export function fitLongBar(bar: THREE.BufferGeometry, style: GuardStyle, d: Guar
     y += extra;
     // Stop bending at the neck. The last 23 mm are carried by a rigid
     // tangent frame, including the hook's own circular return.
-    const run = half - 12, neckAt = half - 23 * station;
+    const run = half - 12;
     const root = pierced ? s : Math.min(s, neckAt);
     const u = Math.max(0, (root - 12) / run);
     const rise = (arc ? .24 : reverse ? .113 : 0) * run;

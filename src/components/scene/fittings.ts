@@ -111,9 +111,13 @@ const extraCaps = {
 };
 const setOf = (type: ArchetypeKey) => type === 'armingSword' ? arming : type === 'vikingSword' ? viking : type === 'bastardSword' ? swiss : undefined;
 
-export function useFittings({ archetype, guard, pommel, form }: SwordConfig) {
-  const set = setOf(archetype);
-  useSelection(set, `${form}|${guard.style}|${pommel.style}`);
+function selection({ form, guard, pommel, finish }: SwordConfig) {
+  return `${form}|${guard.style}|${guard.terminal}|${pommel.style}|${finish.gripMaterial}|${finish.hardwareTone}`;
+}
+
+export function useFittings(config: SwordConfig) {
+  const set = setOf(config.archetype);
+  useSelection(set, selection(config));
   return useSyncExternalStore(subscribe, () => set?.read());
 }
 
@@ -139,7 +143,7 @@ function earlySets(config: SwordConfig) {
   ] as const;
 }
 
-// Retry a failed transfer only when the Form, the cross or the pommel is chosen again, not on every edit.
+// Retry a failed transfer on a new hilt choice. Scrubbing age keeps the current request.
 function useSelection(set: { request: (retry?: boolean) => unknown } | undefined, choice: string) {
   useEffect(() => { set?.request(true); }, [set, choice]);
 }
@@ -150,7 +154,7 @@ export function useEarlyHilts(wanted: SwordConfig) {
   const [{ target, config }, show] = useState({ target: wanted, config: wanted });
   const sets = earlySets(wanted);
   const [a, b, c, d] = sets;
-  const choice = `${wanted.form}|${wanted.guard.style}|${wanted.pommel.style}`;
+  const choice = selection(wanted);
   useSelection(a, choice);
   useSelection(b, choice);
   useSelection(c, choice);
@@ -182,7 +186,7 @@ export function prepareEarlyHilts(gl: WebGLRenderer, guard: boolean) {
 }
 
 export function prepareLongParts(gl: WebGLRenderer, station?: 'guard' | 'pommel') {
-  warmSets(gl, station === 'guard' ? Object.values(bars) : station === 'pommel' ? Object.values(caps) : [castillon, milanese]);
+  warmSets(gl, station === 'guard' ? Object.values(bars) : station === 'pommel' ? Object.values(caps) : [castillon, milanese, bars.longBroad, caps.longFig]);
 }
 
 function warmSets(gl: WebGLRenderer, sets: { request(): Promise<void>; read(): Partial<Record<Fitting, BufferGeometry>> | undefined }[]) {
@@ -197,9 +201,11 @@ function warmSets(gl: WebGLRenderer, sets: { request(): Promise<void>; read(): P
   }
 }
 
-/** The five-lobe cap comes on its own: few Viking swords are made with it. `wanted`: this sword wears it. */
-export function useLobes(wanted: boolean) {
-  useEffect(() => { if (wanted) lobes.request(true); }, [wanted]);
+const vikingLobes = (c: SwordConfig) => c.archetype === 'vikingSword' && c.pommel.style === 'lobed5' ? lobes : undefined;
+
+/** The five-lobe cap comes on its own: few Viking swords are made with it. */
+export function useLobes(config: SwordConfig) {
+  useSelection(vikingLobes(config), selection(config));
   return useSyncExternalStore(subscribe, () => lobes.read()?.lobed5);
 }
 
@@ -208,9 +214,33 @@ export function prepareLobes(gl: WebGLRenderer) {
   lobes.request().then(() => { const map = tooling.lobed5.value; if (map && !gl.getContext().isContextLost()) gl.initTexture(map); });
 }
 
-/** Settles when this sword's fittings are in, or could not be had: an export must not change parts halfway. */
-export function fittingsSettled(config: SwordConfig, most = 8000): Promise<unknown> {
-  const five = config.archetype === 'vikingSword' && config.pommel.style === 'lobed5';
-  const ready = Promise.all([setOf(config.archetype)?.request(true), five && lobes.request(true), ...earlySets(config).map(set => set?.request(true))]);
-  return Promise.race([ready, new Promise((r) => setTimeout(r, most))]);
+function fittingSets(config: SwordConfig) {
+  return [setOf(config.archetype), vikingLobes(config), ...earlySets(config)].filter(set => set !== undefined);
+}
+
+export function fittingsReady(config: SwordConfig) {
+  return fittingSets(config).every(set => set.read());
+}
+
+/** Share the live sword's requests, with one retry for each failed set and one deadline for the whole sword. */
+export function fittingsSettled(config: SwordConfig, most = 8000, signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return Promise.resolve(false);
+  const sets = fittingSets(config);
+  return new Promise(resolve => {
+    let waiting = true;
+    const stop = () => finish(false);
+    const timer = setTimeout(stop, most);
+    function finish(ready: boolean) {
+      if (!waiting) return;
+      waiting = false;
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', stop);
+      resolve(ready);
+    }
+    signal?.addEventListener('abort', stop);
+    Promise.all(sets.map(async set => {
+      await set.request();
+      if (waiting && !set.read()) await set.request(true);
+    })).then(() => finish(sets.every(set => set.read())), stop);
+  });
 }

@@ -1,4 +1,4 @@
-import { useEarlyHilts, useFittings, useLobes } from './fittings';
+import { fittingsReady, useEarlyHilts, useFittings, useLobes } from './fittings';
 import { useLayoutEffect } from 'react';
 import { useConfigStore } from '../../store/configStore';
 import { getSwordLayout } from './swordLayout';
@@ -40,7 +40,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const arming = fittings && 'wheel' in fittings ? fittings : undefined;
   const viking = fittings && 'bar' in fittings ? fittings : undefined;
   const swiss = fittings && 'quillons' in fittings ? fittings : undefined;
-  const lobed5 = useLobes(config.archetype === 'vikingSword' && config.pommel.style === 'lobed5');
+  const lobed5 = useLobes(config);
   const round = config.guard.style === 'roundCross' && hilt.terminal === 'knob' && !config.guard.cm && !config.guard.mm
     && !hilt.rings && !hilt.ecusson ? swiss?.quillons : undefined;
   const armingCross = armingBar(config);
@@ -73,9 +73,9 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const { age, steelFinish } = config.finish;
   // Wood keeps its grain colour, unless a Form names one (black horn).
   const form = currentForm(config);
-  const horn = config.archetype === 'longsword' && form?.id === 'milanese' && config.finish.gripMaterial === 'wood';
   const gripTint = config.finish.gripMaterial === 'wood' && form?.grip === 'wood' && form.gripColor
-    && (horn || config.finish.gripColor.toLowerCase() === form.gripColor.toLowerCase()) ? form.gripColor : undefined;
+    && config.finish.gripColor.toLowerCase() === form.gripColor.toLowerCase() ? form.gripColor : undefined;
+  const horn = config.archetype === 'longsword' && form?.id === 'milanese' && !!gripTint;
   const materials = getSwordMaterialRecipes(config.archetype, config.finish, gripTint);
   // Viking wire inlay, on iron fittings only (the pattern itself reaches the shader as a uniform). An inlaid guard is
   // decorated by its inlay: an engraving chosen before rests until the inlay is taken off.
@@ -83,7 +83,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const gripMetal = { silver: silverWire(config), color: materials.hardware.color, roughness: materials.hardware.roughness, tone: (config.finish.hardwareTone === 'brass' || config.finish.hardwareTone === 'bronze' ? 'copper' : 'iron') as 'iron' | 'copper' };
 
   return (
-    <group userData={{ swordConfig: config }}>
+    <group userData={{ swordConfig: config, fittingsReady: fittingsReady(config) }}>
       {/* A single-edged blade turns its edge to face the same way as the curved guards and the swell. */}
       {show('blade') && <group position={[0, bladeY, 0]} rotation={[0, spec.singleEdged ? Math.PI : 0, 0]}>
         <Beat scope={config.archetype} k={`${config.blade.profile}|${spec.section}|${spec.ricasso?.cover ?? ''}|${spec.flame}`}>

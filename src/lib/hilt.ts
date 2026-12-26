@@ -53,8 +53,8 @@ export function gothicHilt(c: SwordConfig) {
     && (c.grip.shape ?? 'swell') === 'swell' && !c.grip.cm;
 }
 
-export function longGrind(c: SwordConfig) {
-  return c.archetype === 'longsword' && !(gothicHilt(c) && (c.blade.profile ?? 'xv') === 'xv'
+export function longGrind(c: Pick<SwordConfig, 'archetype' | 'form' | 'blade'>) {
+  return c.archetype === 'longsword' && !((c.form ?? 'italianGothic') === 'italianGothic' && (c.blade.profile ?? 'xv') === 'xv'
     && (c.blade.section ?? 'diamond') === 'diamond' && c.blade.fuller === 'none');
 }
 
