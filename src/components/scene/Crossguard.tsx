@@ -1,4 +1,6 @@
-import { BAR_HALF } from '../../lib/hilt';
+import { fitLongBar } from './longswordBars';
+import { broadEnd, fitRoundBar, guardLeaf } from './longsword';
+import { BAR_HALF, type longswordBar } from '../../lib/hilt';
 import { fitMouth } from './fittings';
 import type { ArchetypeKey, GuardMm, GuardStyle, GuardTerminal, HardwareTone } from '../../store/configStore';
 import { engraveUniforms, setGuardEngraving, finerMetal, surface } from './surface';
@@ -77,7 +79,8 @@ function armShape(d: GuardDef, terminal: GuardTerminal) {
   const yAt = (u: number) => bendAt(d, u) + hookAt(u);
   const lean = (u: number) => { const h = 1e-4, a = Math.max(0, u - h), b = Math.min(1, u + h); return Math.hypot(1, (yAt(b) - yAt(a)) / ((b - a) * (width / 2))); };
   const at = (u: number, side: number) => {
-    const kn = 1 + (knob - 1) * ease2(0.9, 1, u), sc = (1.0 - (d.flareEase ? u ** d.flareEase : u) * (1.0 - tipK)) * kn, scZ = (1.0 - u * (1.0 - tipKZ)) * kn;
+    const taper = d.pierced && tipK < .8 ? smoothstep(.26, .99, u) : d.flareEase ? u ** d.flareEase : u;
+    const kn = 1 + (knob - 1) * ease2(0.9, 1, u), sc = (1.0 - taper * (1.0 - tipK)) * kn, scZ = (1.0 - u * (1.0 - tipKZ)) * kn;
     const fl = flareAt(u), x = side * u * (width / 2);
     // The centre swells front to back where a thick blade enters it (fitToBlade).
     return { x, y: yAt(u), z: recurveAt(d, u, side), sy: d.secY * sc * pointAt(u) * (1 + FLARE * fl), sz: d.secZ * scZ * (1 - 0.3 * fl) * thinAt(u) + swellAt(d, x), lean: lean(u) };
@@ -225,8 +228,11 @@ function buildGuardGeometry(d: GuardDef, terminal: GuardTerminal, hero: boolean)
   // Engraving coordinates: along the arm's centre line from the cross's centre (m, signed by side), and across it
   // (the section's own y: the sections are cut square to the arm).
   const engraveUv: number[] = [];
+  const turned = d.pierced && (terminal === 'knob' || terminal === 'finial');
   const ringAt = (f: ArmFrame, s: number, sy: number, sz: number) => {
-    const pts = section(sy, sz, d.round);
+    const round = turned ? d.round + (1 - d.round) * smoothstep(.57, 1, Math.abs(s) / line.half) : d.round;
+    const seat = hero && d.pierced ? 1 - smoothstep(.011, .035, Math.abs(s)) : 0;
+    const pts = section(sy, sz, round * (1 - .27 * seat));
     pts.forEach(([y]) => engraveUv.push(s, y));
     return placeSection(f, pts);
   };
@@ -241,7 +247,7 @@ function buildGuardGeometry(d: GuardDef, terminal: GuardTerminal, hero: boolean)
     stations.push(shoulder);
   }
   const pierced = d.pierced && terminal === 'plain';
-  const dome = !crisp && domed(terminal);
+  const dome = turned || (!crisp && domed(terminal));
   // The domed end goes on along the arm's own direction at its end (on a hooked arm, toward the blade).
   const tip = (side: -1 | 1) => {
     if (crisp) {
@@ -249,6 +255,11 @@ function buildGuardGeometry(d: GuardDef, terminal: GuardTerminal, hero: boolean)
     }
     if (!dome) return [];
     const { sy, sz } = tipSec, len = Math.min(sy, sz) * 0.9, f = frame(1, side), out = f.t.clone().multiplyScalar(side), s1 = line.arcAt(1);
+    if (turned) {
+      const curve = broadEnd(terminal === 'finial');
+      return (side < 0 ? curve.reverse() : curve).map(({ x, y }) =>
+        ringAt({ ...f, c: f.c.clone().addScaledVector(out, x / 1000) }, side * (s1 + x / 1000), y / 1000, y / 1000));
+    }
     // Built in the order the rings are laid (left end: outermost first), so the engraving coordinates line up.
     return (side < 0 ? [...END_RINGS].reverse() : END_RINGS).map((k) => {
       const q = Math.sqrt(1 - k * k);
@@ -283,6 +294,12 @@ function buildGuardGeometry(d: GuardDef, terminal: GuardTerminal, hero: boolean)
         else if (crisp) {
           if (i === 1 || i === rings.length - 2) n.x = 0.08 * Math.sign(s);
           n.y += lean * Math.sign(y) * face ** 3;
+          if (pierced) {
+            // File a continuous shallow crown over the blade socket.
+            const centre = 1 - smoothstep(.028, .063, Math.abs(s));
+            n.x *= 1 - .96 * centre;
+            n.y *= 1 - .49 * centre * face ** 4;
+          }
         }
         n.normalize();
         edge.push(crisp && (i === 0 || i === rings.length - 1) ? 1 : arc);
@@ -356,7 +373,7 @@ function buildGuardGeometry(d: GuardDef, terminal: GuardTerminal, hero: boolean)
   // End caps close the domes (a point just past the last ring, along the arm's end) or the flat ends.
   const capL = positions.length / 3, capR = capL + 1;
   for (const [ring, side] of [[rings[0], -1], [rings[last], 1]] as const) {
-    const out = frame(1, side).t.multiplyScalar(side), p = ring.reduce((a, v) => a.add(v), new THREE.Vector3()).divideScalar(N_CS).addScaledVector(out, dome ? 0.0004 : 0);
+    const out = frame(1, side).t.multiplyScalar(side), p = ring.reduce((a, v) => a.add(v), new THREE.Vector3()).divideScalar(N_CS).addScaledVector(out, turned ? .00004 : dome ? 0.0004 : 0);
     positions.push(p.x, p.y, p.z); normals.push(out.x, out.y, out.z);
     if (hero) { uv.push(0, 0); edge.push(0); recess.push(0); }
   }
@@ -393,7 +410,7 @@ function buildGuardGeometry(d: GuardDef, terminal: GuardTerminal, hero: boolean)
 
 type CrossguardProps = {
   cross?: THREE.BufferGeometry;
-  bar?: keyof typeof BAR_HALF;
+  bar?: keyof typeof BAR_HALF | ReturnType<typeof longswordBar>;
   tone: HardwareTone;
   engraved?: boolean;   // the type's motif on each arm (presets/engravings.ts)
   terminal: GuardTerminal;
@@ -480,6 +497,8 @@ export function Crossguard({ cross, bar: longBar, tone, engraved, inlaid, cm, mm
   const eng = useMemo(() => engraveUniforms('guard'), []);
   const hero = archetype === 'longsword';
   const fitting = cross && (archetype === 'vikingSword' ? 'bar' : archetype === 'bastardSword' ? 'quillons' : longBar);
+  const drawn = !!cross && hero && !!longBar && longBar.startsWith('long');
+  const round = drawn || fitting === 'castillonBar' || fitting === 'milaneseBar';
   const bar = surface(metal, eng, inlaid ? 'guard' : undefined, { hero: !fitting && !inlaid && finerMetal(archetype), fitting });
   // The écusson rises from the cross over the blade; a thick blade swells the cross's centre (fitToBlade).
   const bladeKey = JSON.stringify(blade);
@@ -489,34 +508,48 @@ export function Crossguard({ cross, bar: longBar, tone, engraved, inlaid, cm, mm
   const face = useMemo(() => { const f = faces.map((g) => g(0.02)); return (x: number) => Math.max(f[0](x), f[1](x)); }, [faces]);
   const def = useMemo(() => {
     const d = guardDef(style, archetype, cm, mm);
-    if (longBar) d.secY = BAR_HALF[longBar];
+    if (longBar && !(longBar in BAR_HALF) && cross) {
+      d.blockless = true;
+      return d;
+    }
+    if (longBar && longBar in BAR_HALF) d.secY = BAR_HALF[longBar as keyof typeof BAR_HALF];
+    if (d.pierced && terminal !== 'plain') {
+      // Reserve the length of the terminal within the measured span.
+      if (terminal === 'knob' || terminal === 'finial' || terminal === 'quatrefoil') {
+        d.width -= 2 * ({ knob: .017, finial: .022, quatrefoil: .020 })[terminal];
+        d.tipScale = (terminal === 'quatrefoil' ? .005 : .0042) / d.secY;
+        d.tipScaleZ = terminal === 'quatrefoil' ? .79 : .0042 / d.secZ;
+      } else d.tipScale = terminal === 'hooked' ? .86 : .82;
+    }
     return fitToBlade(d, bladeDepthAt(blade, 0), gripEnd);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [style, archetype, cm, mm, longBar, bladeKey, gripEnd?.x, gripEnd?.z]);
-  // The round cross has a continuous bearing face and integral knobs.
-  const geo = useMemo(() => cross && fitting === 'quillons' ? cross
-    : cross ? fitMouth(cross, blade.halfWidth) : buildGuardGeometry(def, terminal, hero), [cross, fitting, blade.halfWidth, def, terminal, hero]);
+  }, [style, archetype, cm, mm, terminal, longBar, cross, bladeKey, gripEnd?.x, gripEnd?.z]);
   const end = armEnd(def, terminal);
   const tipR = Math.max(end.sy, end.sz);
   // End pieces follow the arm's own direction at its end (bent, sloping and recurved arms alike).
   const frames = useMemo(() => ([-1, 1] as const).map((side) => endFrame(def, terminal, side)), [def, terminal]);
-  const finial = useMemo(() => (terminal === 'finial' ? fitFinial(def, terminal, tipR) : null), [def, terminal, tipR]);
+  const finial = useMemo(() => (!cross && !def.pierced && terminal === 'finial' ? fitFinial(def, terminal, tipR) : null), [cross, def, terminal, tipR]);
   const knobZ = end.sz / end.sy > 0.9 ? 1 : 0.85;
-  const knob = useMemo(() => (!cross && terminal === 'knob' ? fitKnob(def, terminal, Math.max(0.0068, tipR * 1.45), knobZ) : null), [cross, def, terminal, tipR, knobZ]);
+  const knob = useMemo(() => (!cross && !def.pierced && terminal === 'knob' ? fitKnob(def, terminal, Math.max(0.0068, tipR * 1.45), knobZ) : null), [cross, def, terminal, tipR, knobZ]);
   const block = useMemo(() => guardBlock(archetype, def), [archetype, def]);
-  const ecY = useMemo(() => (withEcusson ? ecussonY(def, terminal, face, block) : ECUSSON_Y), [withEcusson, def, terminal, face, block]);
+  const ecY = useMemo(() => (round ? .002 : withEcusson ? ecussonY(def, terminal, face, block) : ECUSSON_Y), [round, withEcusson, def, terminal, face, block]);
   // The plate's rows along the blade: the blade starts at the cross's top.
   const ecFaces = useMemo(() => faces.map((g) => (y: number) => g(Math.max(0, ecY + y - guardHalfHeight(def)) / blade.length)), [faces, ecY, def, blade.length]);
+  const integral = drawn || fitting === 'castillonBar';
+  const geo = useMemo(() => cross && drawn ? fitLongBar(cross, style, def, terminal, withEcusson && ecFaces)
+    : cross && round ? fitRoundBar(cross, def.width, integral ? withEcusson && ecFaces : undefined)
+    : cross && fitting === 'quillons' ? cross
+    : cross ? fitMouth(cross, blade.halfWidth) : buildGuardGeometry(def, terminal, hero), [cross, fitting, round, drawn, style, blade.halfWidth, def, terminal, hero, integral, withEcusson, ecFaces]);
   const motif = GUARD_ENGRAVINGS[archetype], clear = clearCentre(block, withEcusson, rings);
-  const boxes = useMemo(() => (engraved ? { left: engraveBox(def, terminal, motif.left, clear), right: engraveBox(def, terminal, motif.right, clear), text: motif.text, relief: !!motif.relief, rows: ENGRAVE_ROWS } : null), [engraved, def, terminal, motif, clear]);
+  const boxes = useMemo(() => (engraved ? { left: engraveBox(def, terminal, motif.left, clear), right: engraveBox(def, terminal, motif.right, clear), text: motif.text, relief: !!motif.relief, rows: hero ? 1 : ENGRAVE_ROWS } : null), [hero, engraved, def, terminal, motif, clear]);
   useLayoutEffect(() => setGuardEngraving(eng, boxes, tone === 'darkIron'), [eng, boxes, tone]);
   const parts = useMemo(() => ({
     knob: knob ? new THREE.SphereGeometry(knob.r, 64, 40) : null,
     finial: finial ? turnedGeometry(FINIAL_PROFILE.map(([r, y]) => [r * finial.scale, y * finial.scale] as [number, number]), { axis: 'x', segments: 64 }) : null,
-    foil: terminal === 'quatrefoil' ? quatrefoil(tipR * 2.1, end.sz * 1.6) : null,
-    ecusson: withEcusson ? ecFaces.map((f) => ecusson(f)) : null,
+    foil: !cross && terminal === 'quatrefoil' ? quatrefoil(tipR * 2.1, end.sz * 1.6) : null,
+    ecusson: withEcusson && !integral ? ecFaces.map((f) => round ? guardLeaf(f) : ecusson(f)) : null,
     ring: rings ? new THREE.TorusGeometry(0.022, 0.0023, 20, 96) : null,
-  }), [terminal, tipR, knob, finial, end.sz, withEcusson, rings, ecFaces]);
+  }), [cross, terminal, tipR, knob, finial, end.sz, withEcusson, rings, round, integral, ecFaces]);
   useEffect(() => () => { if (geo !== cross) geo.dispose(); }, [cross, geo]);
   useEffect(() => () => Object.values(parts).flat().forEach((g) => g?.dispose()), [parts]);
 

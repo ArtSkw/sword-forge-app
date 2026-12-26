@@ -4,7 +4,13 @@ import { halfWidths, type BladeSpec } from '../../lib/bladeSpec';
 
 // The blade's section along its length, shared by the blade's own geometry and by parts that lie on it.
 
-export const TIP_THICK_T = 0.02;
+// Both the broad face and the edge now finish at the same vertex.
+export function bladeHalfThickness(s: BladeSpec, t: number) {
+  // Carry enough stock along the spine to keep the dihedral angle
+  // readable even at the last third of a broad blade.
+  if (s.acutePoint) return s.halfThick * (.54 * (1 - t) + .46 * halfWidths(s, t).spine / s.halfWidth);
+  return s.halfThick * Math.max(0, 1 - t * .98);
+}
 const FULLER_BLEND = 0.05;
 export const BLUNT = 0.6;           // ricasso: the edges are flattened to this share of the thickness
 
@@ -31,7 +37,32 @@ export const LENS_BEVEL = 0.966;
 const lensX = [-1, -LENS_BEVEL, -0.76, -0.52, -0.392, -0.31, -0.18, 0, 0.18, 0.31, 0.392, 0.52, 0.76, LENS_BEVEL, 1];
 const crown = [0, 0.092, 0.536, 0.838, 0.918, 0.951, 0.985, 1];
 const channel = [0, 0.092, 0.536, 0.838, 0.9, 0.736, 0.59, 0.548];
+
+// The cutting land ends at the same station on all four long blades.
+// Keep the middle of the grind registered as the channels fill in.
+export const LONG_BEVEL = .98;
+const longX = [1, LONG_BEVEL, .731, .514, .382, .253, .123, 0];
+const longFaces = {
+  diamond: [0, .049, .238, .43, .56, .696, .846, 1],
+  hexagonal: [0, .055, .369, .646, .815, .985, .998, 1],
+  hollow: [0, .043, .151, .328, .466, .616, .797, 1],
+  lenticular: [0, .079, .551, .819, .908, .96, .99, 1],
+};
+
 export function bladeSection(s: BladeSpec, grooved: boolean) {
+  if (s.acutePoint && s.section in longFaces) {
+    const heights = longFaces[s.section as keyof typeof longFaces];
+    const groove = grooved && takesFuller(s.section) ? s.fuller : 'none';
+    return buildFullProfile(lensX.map((u, i) => {
+      const j = Math.min(i, 14 - i);
+      let z = heights[j];
+      if (groove === 'double') z -= [0, 0, 0, 0, .097, .424, .178, 0][j];
+      if (groove === 'single' || groove === 'decorative') {
+        z = Math.min(z, [1, 1, 1, 1, .887, .71, .576, .525][j] + (groove === 'decorative' ? .08 : 0));
+      }
+      return [Math.sign(u) * longX[j], z];
+    }));
+  }
   if ((s.archetype === 'armingSword' || s.archetype === 'bastardSword') && s.section === 'lenticular' && (s.fuller === 'single' || s.fuller === 'none')) {
     if (s.swiss && s.fuller === 'single') {
       // The narrow channel draws down into the crown as it runs out.
@@ -55,8 +86,17 @@ export function bladeSection(s: BladeSpec, grooved: boolean) {
   return sectionPerimeter(s.section, grooved ? s.fuller : 'none', s.archetype, s.grooveAt);
 }
 
-export function fullerBlend(t: number, s: BladeSpec): number {
+export function fullerBlend(t: number, s: BladeSpec, x = 0): number {
   if (s.fuller === 'none' || !takesFuller(s.section)) return 0;
+  if (s.acutePoint) {
+    // Separate lifts of the stone on the paired fullers. The lips
+    // finish before each floor, closing it into a rounded runout.
+    const pair = s.fuller === 'double';
+    const offset = pair ? Math.abs(Math.abs(x) - .253) : Math.abs(x) * .5;
+    const run = s.fullerEnd - (pair && x < 0 ? .032 : 0) - .087 * offset;
+    const u = Math.max(0, Math.min(1, (t - s.fullerStart - .047 * offset) / .041, (run - t) / .069));
+    return u ** 3 * (10 + u * (6 * u - 15));
+  }
   if ((s.archetype === 'armingSword' || s.archetype === 'bastardSword' || s.archetype === 'vikingSword') && s.section === 'lenticular' && s.fuller === 'single' && !s.ricasso) {
     if (s.archetype === 'armingSword') {
       // The stone lifts progressively. Ease the curvature to zero at both ends.
@@ -78,8 +118,9 @@ export function fullerBlend(t: number, s: BladeSpec): number {
  */
 export function bladeFaceAt(s: BladeSpec, t: number, side: 1 | -1 = 1, whole = false): (x: number) => number {
   const plain = withHilt(bladeSection(s, false), sectionAtHilt(s.section), hiltBlend(t, s)), fullered = bladeSection(s, true);
-  const { spine, edge, ricasso, shift } = halfWidths(s, t), ft = fullerBlend(t, s), thick = s.halfThick * (1 - t * (1 - TIP_THICK_T));
+  const { spine, edge, ricasso, shift } = halfWidths(s, t), thick = bladeHalfThickness(s, t);
   const pts = plain.map(([px, pz], j) => {
+    const ft = fullerBlend(t, s, px);
     const nx = px + (fullered[j][0] - px) * ft;
     let nz = pz + (fullered[j][1] - pz) * ft;
     if (ricasso > 0 && nz !== 0) nz += ricasso * Math.sign(nz) * Math.max(0, BLUNT - Math.abs(nz));

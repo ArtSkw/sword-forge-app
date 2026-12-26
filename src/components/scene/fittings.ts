@@ -1,11 +1,17 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { Mesh, TextureLoader, MathUtils, type Texture, Float32BufferAttribute, type BufferGeometry, type WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { armingCap, wearsModelledLongBar } from '../../lib/hilt';
+import { fittedCap, longswordBar, wearsModelledLongBar } from '../../lib/hilt';
 import { LOW_TIER } from '../../lib/tier';
 import type { ArchetypeKey, SwordConfig } from '../../store/configStore';
 
+const longBars = { longBar: 'longsword-bar', longArc: 'longsword-arc', longReverse: 'longsword-reverse', longBroad: 'longsword-broad' };
 const files = {
+  ...longBars,
+  longWheel: 'longsword-wheel', longDisc: 'longsword-disc', longOrnate: 'longsword-ornate',
+  longNut: 'longsword-nut', longSpiral: 'longsword-spiral',
+  longFig: 'longsword-fig', longTrefoil: 'longsword-trefoil',
+  castillonBar: 'castillon-cross', castillonTail: 'castillon-tail', milaneseBar: 'milanese-cross', milaneseTail: 'milanese-tail',
   quillons: 'swiss-cross', writhen: 'swiss-writhen', waist: 'swiss-grip',
   normanBar: 'norman-cross', normanCap: 'norman-cap', imperialBar: 'imperial-cross', imperialCap: 'imperial-cap',
   cross: 'arming-cross', wheel: 'arming-wheel', grip: 'arming-grip',
@@ -19,7 +25,18 @@ function subscribe(notify: () => void) {
   return () => { listeners.delete(notify); };
 }
 
-async function load(part: Fitting) {
+// The same cap can belong to several complete hilts.
+const loaded = new Map<Fitting, Promise<BufferGeometry>>();
+function load(part: Fitting) {
+  let request = loaded.get(part);
+  if (!request) {
+    request = readPart(part).catch(error => { loaded.delete(part); throw error; });
+    loaded.set(part, request);
+  }
+  return request;
+}
+
+async function readPart(part: Fitting) {
   const path = `${import.meta.env.BASE_URL}models/${files[part]}${LOW_TIER ? '-low' : ''}`;
   const [{ scene }, relief] = await Promise.all([
     new GLTFLoader().loadAsync(`${path}.glb`),
@@ -31,7 +48,7 @@ async function load(part: Fitting) {
   tooling[part].value = relief;
   const geo: BufferGeometry = mesh.geometry;
   geo.computeBoundingBox();
-  if (part === 'normanBar' || part === 'imperialBar' || part === 'cross' || part === 'bar' || part === 'quillons') {
+  if (part in longBars || part === 'castillonBar' || part === 'milaneseBar' || part === 'normanBar' || part === 'imperialBar' || part === 'cross' || part === 'bar' || part === 'quillons') {
     const pos = geo.getAttribute('position');
     const chart = new Float32BufferAttribute(new Float32Array(pos.count * 2), 2);
     for (let i = 0; i < pos.count; i++) chart.setXY(i, pos.getX(i), pos.getY(i));
@@ -71,10 +88,18 @@ function assembly<T extends Fitting>(...parts: T[]) {
 }
 
 const arming = assembly('cross', 'wheel', 'grip');
+const bars = { longBar: assembly('longBar'), longArc: assembly('longArc'), longReverse: assembly('longReverse'), longBroad: assembly('longBroad') };
+const castillon = assembly('castillonBar', 'castillonTail');
+const milanese = assembly('milaneseBar', 'milaneseTail');
 const norman = assembly('normanBar', 'normanCap');
 const imperial = assembly('imperialBar', 'imperialCap');
 const viking = assembly('bar', 'pyramid', 'binding');
 const lobes = assembly('lobed5');
+const caps = {
+  longWheel: assembly('longWheel'), longDisc: assembly('longDisc'), longOrnate: assembly('longOrnate'),
+  longFig: assembly('longFig'), longTrefoil: assembly('longTrefoil'), longNut: assembly('longNut'),
+  pyramid: assembly('pyramid'), lobed5: lobes, longSpiral: assembly('longSpiral'),
+};
 const swiss = assembly('quillons', 'writhen', 'waist');
 const setOf = (type: ArchetypeKey) => type === 'armingSword' ? arming : type === 'vikingSword' ? viking : type === 'bastardSword' ? swiss : undefined;
 
@@ -85,7 +110,16 @@ export function useFittings(type: ArchetypeKey) {
 }
 
 function earlySets(config: SwordConfig) {
-  const cap = armingCap(config);
+  const cap = fittedCap(config);
+  if (config.archetype === 'longsword') {
+    const round = longswordBar(config);
+    return [
+      cap === 'castillonTail' || round === 'castillonBar' ? castillon : undefined,
+      cap === 'milaneseTail' || round === 'milaneseBar' ? milanese : undefined,
+      round && round !== 'castillonBar' && round !== 'milaneseBar' ? bars[round] : undefined,
+      cap && cap !== 'castillonTail' && cap !== 'milaneseTail' && cap !== 'imperialCap' && cap !== 'normanCap' ? caps[cap] : undefined,
+    ] as const;
+  }
   const bar = config.guard.style === 'longBar' && wearsModelledLongBar(config);
   return [
     cap === 'normanCap' || bar === 'normanBar' ? norman : undefined,
@@ -95,16 +129,26 @@ function earlySets(config: SwordConfig) {
 
 // A shared sword may need either assembly before the other Forms are warmed.
 export function useEarlyHilts(config: SwordConfig) {
-  const [first, second] = earlySets(config);
-  useEffect(() => { first?.request(); second?.request(); }, [first, second]);
+  const [first, second, bar, cap] = earlySets(config);
+  useEffect(() => { first?.request(); second?.request(); bar?.request(); cap?.request(); }, [first, second, bar, cap]);
   const iron = useSyncExternalStore(subscribe, () => first?.read());
   const gilt = useSyncExternalStore(subscribe, () => second?.read());
-  return { ...iron, ...gilt };
+  const arms = useSyncExternalStore(subscribe, () => bar?.read());
+  const pommel = useSyncExternalStore(subscribe, () => cap?.read());
+  return { ...iron, ...gilt, ...arms, ...pommel } as Partial<Record<Fitting, BufferGeometry>>;
 }
 
-/** Warm the other Arming Sword Forms only after the first sword has appeared. */
-export function prepareEarlyHilts(gl: WebGLRenderer) {
-  for (const set of [norman, imperial]) {
+/** Warm the other Forms only after the first sword has appeared. */
+export function prepareEarlyHilts(gl: WebGLRenderer, type: ArchetypeKey) {
+  warmSets(gl, type === 'longsword' ? [castillon, milanese] : [norman, imperial]);
+}
+
+export function prepareLongParts(gl: WebGLRenderer, station: 'guard' | 'pommel') {
+  warmSets(gl, station === 'guard' ? Object.values(bars) : Object.values(caps));
+}
+
+function warmSets(gl: WebGLRenderer, sets: { request(): Promise<void>; read(): Partial<Record<Fitting, BufferGeometry>> | undefined }[]) {
+  for (const set of sets) {
     set.request().then(() => {
       if (gl.getContext().isContextLost()) return;
       for (const part of Object.keys(set.read() ?? {}) as Fitting[]) {

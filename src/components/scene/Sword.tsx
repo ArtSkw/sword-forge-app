@@ -5,7 +5,7 @@ import { getSwordLayout } from './swordLayout';
 import { getSwordMaterialRecipes } from '../../presets/materialRecipes';
 import { Blade } from './Blade';
 import { bladeSpec } from '../../lib/bladeSpec';
-import { armingCap, hiltSpec, silverWire, wearsModelledLongBar } from '../../lib/hilt';
+import { fittedCap, longswordBar, hiltSpec, silverWire, wearsModelledLongBar } from '../../lib/hilt';
 import { currentForm } from '../../lib/forms';
 import { DEFAULT_GRIP_SHAPE, inlayOffered } from '../../presets/forge';
 import { POMMEL_HALF_HEIGHTS, POMMEL_SCALE } from '../../presets/pommelProfiles';
@@ -44,8 +44,8 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const round = config.guard.style === 'roundCross' && hilt.terminal === 'knob' && !config.guard.cm && !config.guard.mm
     && !hilt.rings && !hilt.ecusson ? swiss?.quillons : undefined;
   const early = useEarlyHilts(config);
-  const bar = config.guard.style === 'longBar' && wearsModelledLongBar(config);
-  const capName = armingCap(config);
+  const bar = longswordBar(config) ?? (config.guard.style === 'longBar' ? wearsModelledLongBar(config) : undefined);
+  const capName = fittedCap(config);
   const cross = config.guard.style === 'vikingBar' && hilt.terminal === 'plain' ? viking?.bar
     : bar === 'cross' ? arming?.cross : bar ? early[bar] : round;
   const style = config.pommel.style;
@@ -63,13 +63,18 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const gripTop = cross ? gripTopY + (only ? 0 : 0.00055) : bareTop ? (gripTopY + guardY) / 2 : gripTopY - gripInset;
   // The uncollared wheel curves away under the wider wooden and wire grips.
   const sink = hide ? 0.001 : 0.0058;
-  const capInset = style === 'writhen' ? 0.00025 : 0.0016;
+  const wheelSeat = capName === 'longDisc' || capName === 'longOrnate' || capName === 'longWheel';
+  const capInset = style === 'writhen' ? .00025 : capName === 'longDisc' ? .0014
+    : capName === 'longOrnate' && config.finish.gripMaterial === 'wood' ? .0054 : wheelSeat ? .0022 : .0016;
   const gripBottom = cap && !only ? gripBottomY - capInset : wheel && !only ? gripBottomY - sink : gripBottomY + gripInset;
 
   const { age, steelFinish } = config.finish;
   // Wood keeps its grain colour, unless a Form names one (black horn).
   const form = currentForm(config);
-  const materials = getSwordMaterialRecipes(config.archetype, config.finish, config.finish.gripMaterial === 'wood' && form?.grip === 'wood' && form.gripColor && config.finish.gripColor.toLowerCase() === form.gripColor.toLowerCase() ? form.gripColor : undefined);
+  const horn = config.archetype === 'longsword' && form?.id === 'milanese' && config.finish.gripMaterial === 'wood';
+  const gripTint = config.finish.gripMaterial === 'wood' && form?.grip === 'wood' && form.gripColor
+    && (horn || config.finish.gripColor.toLowerCase() === form.gripColor.toLowerCase()) ? form.gripColor : undefined;
+  const materials = getSwordMaterialRecipes(config.archetype, config.finish, gripTint);
   // Viking wire inlay, on iron fittings only (the pattern itself reaches the shader as a uniform). An inlaid guard is
   // decorated by its inlay: an engraving chosen before rests until the inlay is taken off.
   const inlaid = inlayOffered(config) && !!config.guard.wire;
@@ -136,6 +141,10 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
       <Beat scope={config.archetype} k={`${config.finish.gripMaterial}|${config.grip.shape ?? ''}`} soft={config.finish.gripMaterial !== 'wire'}>
       <Grip
         hide={hide}
+        horn={horn}
+        wheelSeat={!!cap && wheelSeat}
+        slimNeck={!!cap && (capName === 'longDisc' || capName === 'longSpiral' || capName === 'longFig' || capName === 'lobed5')}
+        roundSeat={!!cross && config.archetype === 'longsword'}
         narrowSeat={!!cap && (!!capName || style === 'lobed5' || style === 'writhen')}
         archetype={config.archetype}
         length={gripTop - gripBottom}

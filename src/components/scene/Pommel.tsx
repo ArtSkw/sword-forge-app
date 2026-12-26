@@ -12,7 +12,7 @@ export { POMMEL_HALF_HEIGHTS };
 
 type PommelProps = {
   fitted?: BufferGeometry;
-  cap?: 'normanCap' | 'imperialCap';
+  cap?: keyof typeof import('../../lib/hilt').CAP_HALF;
   archetype: ArchetypeKey;
   tone: HardwareTone;
   engraved?: boolean;

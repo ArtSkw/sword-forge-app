@@ -27,10 +27,52 @@ export function armingCap({ archetype, pommel, form }: Pick<SwordConfig, 'archet
   if (archetype === 'armingSword' && pommel.style === 'brazilNut') return form === 'imperial' ? 'imperialCap' : 'normanCap';
 }
 
+const longCaps = {
+  wheel: 'longWheel', disc: 'longDisc', ornate: 'longOrnate', scentStopper: 'longFig',
+  brazilNut: 'longNut', pyramid: 'pyramid', lobed3: 'longTrefoil', lobed5: 'lobed5', writhen: 'longSpiral',
+} as const;
+
+export function fittedCap(config: SwordConfig) {
+  if (config.archetype !== 'longsword') return armingCap(config);
+  if (gothicHilt(config)) return;
+  if (config.pommel.style === 'fishtail') return config.form === 'milanese' ? 'milaneseTail' : 'castillonTail';
+  return longCaps[config.pommel.style];
+}
+
+// Keep the original pierced bar, shielded fig and binding together.
+export function gothicHilt(c: SwordConfig) {
+  return c.archetype === 'longsword' && (c.form ?? 'italianGothic') === 'italianGothic'
+    && c.guard.style === 'flatBroad' && !c.guard.cm && !c.guard.mm && !c.guard.ecusson
+    && hiltSpec(c).terminal === 'plain' && c.pommel.style === 'scentStopper'
+    && c.finish.hardwareTone === 'steel' && c.finish.gripMaterial === 'cord'
+    && (c.grip.shape ?? 'swell') === 'swell' && !c.grip.cm;
+}
+
+export function longGrind(c: SwordConfig) {
+  return c.archetype === 'longsword' && !(gothicHilt(c) && (c.blade.profile ?? 'xv') === 'xv'
+    && (c.blade.section ?? 'diamond') === 'diamond' && c.blade.fuller === 'none');
+}
+
+export function longswordBar(config: SwordConfig) {
+  if (config.archetype !== 'longsword' || config.guard.mm || config.guard.rings || gothicHilt(config)) return;
+  const { terminal } = hiltSpec(config);
+  switch (config.guard.style) {
+    case 'roundCross': return terminal === 'knob' ? 'castillonBar' : terminal === 'finial' ? 'milaneseBar' : 'longBar';
+    case 'longBar': return 'longBar';
+    case 'curvedDown': return 'longArc';
+    case 'recurved': return 'longReverse';
+    case 'flatBroad': return terminal === 'plain' ? 'longBroad' : 'longBar';
+  }
+}
+
 export const silverWire = (config: SwordConfig) => config.archetype === 'armingSword' && config.finish.hardwareTone === 'gilt' && config.finish.gripMaterial === 'wire';
 
 export const BAR_HALF = { normanBar: .0067, imperialBar: .00535, cross: GUARD_DEFS.longBar.secY };
-export const CAP_HALF = { normanCap: .0193, imperialCap: .02225 };
+export const CAP_HALF = {
+  normanCap: .0193, imperialCap: .02225, castillonTail: .039, milaneseTail: .036,
+  longWheel: .027, longDisc: .027, longOrnate: .027, longFig: .026, longTrefoil: .0275,
+  pyramid: .0245, lobed5: .0205, longSpiral: .026, longNut: .0193,
+};
 
 /** Which of these a sword type offers in its Guard station. */
 export const HILT_OPTIONS: Record<ArchetypeKey, { terminals: boolean; ecusson: boolean; rings: boolean }> = {
