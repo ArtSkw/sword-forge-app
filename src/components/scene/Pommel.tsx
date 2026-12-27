@@ -46,7 +46,8 @@ export function Pommel({ fitted, cap, archetype, tone, engraved, enamel, inlaid,
   useLayoutEffect(() => setFaceEngraving(eng, radius, enamel, tone === 'darkIron'), [eng, radius, enamel, tone]);
   const hero = archetype === 'longsword' && style === 'scentStopper';
   const fitting = fitted && archetype === 'armingSword' && style === 'pyramid' ? 'armingPyramid' : fitted && cap ? cap : fitted && style !== 'brazilNut' ? style : undefined;
-  const wire = inlaid && (viking || fitting) ? 'pommel' : undefined;
+  // The ribs of the writhen pommel are its ornament: the silver stays on the cross.
+  const wire = inlaid && (viking || fitting) && fitting !== 'longSpiral' ? 'pommel' : undefined;
   const body = surface(metal, wire && !face ? undefined : eng, wire, { hero: !fitting && !wire && finerMetal(archetype), fitting, bastard: archetype === 'bastardSword', north: archetype === 'vikingSword' });
 
   // Only the procedural geometries belong to this mount. The loaded mesh is shared.

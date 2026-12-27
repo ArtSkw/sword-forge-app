@@ -37,6 +37,10 @@ export function vikingCap({ archetype, form, pommel: { style } }: SwordConfig) {
   return caps[style];
 }
 
+/** The Frankish hilt is cast in one pale bronze. A cross or a pommel chosen later is cast in it too. */
+export const paleBronze = ({ archetype, form, finish }: SwordConfig) =>
+  archetype === 'vikingSword' && form === 'frankishFive' && finish.hardwareTone === 'bronze';
+
 export function vikingBinding({ archetype, grip, finish }: SwordConfig) {
   if (archetype === 'vikingSword' && finish.gripMaterial === 'leather' && grip.length === 'short'
       && !grip.cm && (!grip.shape || grip.shape === 'straight')) return 'binding';

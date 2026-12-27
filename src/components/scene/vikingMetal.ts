@@ -8,6 +8,34 @@ const marks: Partial<Record<Fitting, number>> = {
 };
 export const northernMark = (part?: Fitting) => part ? marks[part] ?? 0 : 0;
 
+// The pale alloy of A456: brown in the beds, bright where the hand and the cloth rub.
+const castBronze = `vec3 alloy = mix(vec3(.275,.148,.061), vec3(.568,.352,.163), rub);
+            diffuseColor.rgb = alloy * (1. - .64 * bed + .08 * hCast + .19 * strokes - .42 * pits);
+            hRough = -.067 - .078 * rub + .128 * bed - .14 * strokes + .07 * pits;`;
+
+// One bronze to a sword. The fittings beside the Frankish pommel take its alloy. On the other hilts the short bar, the
+// five lobes and the type H pommel lose their blotched casting skin and get the finish of the later castings.
+// It goes under northernMetal, which adds each part's own cuts.
+export const northernBronze = /* glsl */ `
+      if (uHiltMix.z > .95 && uNorse != 13 && (uPaleBronze || uNorse == 0)) {
+        vec2 face = vSurfPos.xy * 1000. + vec2(0., 630.) * vSurfPos.z;
+        vec3 first = texture2D(uHeroMap, (face + .034 * vec2(face.y, -face.x)) / vec2(17., 25.)).rgb;
+        float second = texture2D(uHeroMap, (face + vec2(-.1, -.017) * face.yx) / vec2(17., 31.)).r;
+        float strokes = (mix(first.r, second, smoothstep(.31, .68, first.b)) - .5) * uHeroReady;
+        if (uPaleBronze) {
+          float rub = clamp(.13 + .75 * hEdge + .09 * hFiled, 0., 1.), bed = cavity;
+          ${castBronze}
+          diffuseColor.rgb *= 1. - .38 * bed;
+          // From mark 3 up the file passes that follow bring their own share of the gloss.
+          if (uNorse >= 3) hRough += .058 + .14 * strokes;
+        } else {
+          float skin = hTex * hKeep, plain = .68 + .23 * hEdge;
+          diffuseColor.rgb *= (1. + .29 * skin) / (1. + skin)
+                            * (plain + .021 * filing + .051 * bruise) / (plain + .32 * filing + .15 * bruise);
+          hRough += .71 * uHiltA.z * hMarks * hKeep + .093 * filing + .052 * bruise - .058 - .14 * strokes;
+        }
+      }`;
+
 export const northernMetal = /* glsl */ `
       vec3 mm = vSurfPos * 1000.;
       if (uNorthernGilt) {
@@ -113,9 +141,7 @@ export const northernMetal = /* glsl */ `
           float bed = max(cavity, (1. - smoothstep(.96, 1.71, joint)) * (1. - vWire.w));
           if (uHiltMix.z > .95) {
             float rub = clamp(.13 + .75 * edge + .23 * vWire.w + .09 * hFiled, 0., 1.);
-            vec3 alloy = mix(vec3(.275,.148,.061), vec3(.568,.352,.163), rub);
-            diffuseColor.rgb = alloy * (1. - .64 * bed + .08 * hCast + .19 * strokes - .42 * pits);
-            hRough = -.067 - .078 * rub + .128 * bed - .14 * strokes + .07 * pits;
+            ${castBronze}
           }
           diffuseColor.rgb *= 1. - .38 * bed;
         }
@@ -178,7 +204,7 @@ export const northernInlay = /* glsl */ `
       vec2 extent = vec2(48.,6.7);
       vec2 at = vec2(xy.x,laid.y);
       float rows = 3., columns = 44.;
-      bool around = false, spiral = false;
+      bool around = false;
       float circle = length(xy);
       #if SURF_INLAY == 1
         if (uNorse == 4 || uNorse == 6) {
@@ -202,13 +228,6 @@ export const northernInlay = /* glsl */ `
           columns = uNorse == 8 ? 48. : uNorse == 3 ? 60. : 64.;
           rows = 1.;
           around = true;
-        } else if (uNorse == 10) {
-          // Wind the silver along the twist of the fluted pear.
-          float angle = atan(mm.z, mm.x + .00001) / 6.2831853;
-          at = vec2((fract(6. * (angle - .0076 * mm.y)) - .5) * 17., xy.y + 3.);
-          extent = vec2(1.02,14.2);
-          spiral = true;
-          rows = columns = 1.;
         } else if (uNorse == 11) {
           extent = vec2(50.,5.2);
           at = vec2(atan(mm.z, mm.x + .00001) * extent.x / 3.14159265, xy.y + 9.8);
@@ -309,7 +328,7 @@ export const northernInlay = /* glsl */ `
       float aa = clamp(.58 * fwidth(rim), .034, .65);
       float wall = smoothstep(-aa,aa,rim);
       float seam = (1. - smoothstep(.032,.174 + aa,abs(rim + .18))) * min(1.,.2/aa);
-      bool lozenge = uInlayLook > .5 && !spiral;
+      bool lozenge = uInlayLook > .5;
       float row = clamp(floor(uv.y * rows),0.,rows-1.);
       if (lozenge) columns *= .5;
       else if (!around) columns -= mod(row,2.);
@@ -324,10 +343,8 @@ export const northernInlay = /* glsl */ `
       vec4 hand = sin(stamp * vec4(3.93,2.38,4.87,1.66) + vec4(.2,2.,5.,1.));
       float variation = .073 * hand.x + .042 * hand.w;
       vec2 halfBar = vec2(.233 * (1. + variation), .399 + .035 * hand.y) * pitch;
-      if (!spiral) {
-        local -= vec2(.053 * hand.z, .034 * hand.w) * pitch;
-        local.x += .026 * local.y * hand.y;
-      }
+      local -= vec2(.053 * hand.z, .034 * hand.w) * pitch;
+      local.x += .026 * local.y * hand.y;
       float radius = min(halfBar.y,halfBar.x) * (.79 + .1 * hand.z);
       vec2 dist = abs(local) - halfBar + radius;
       vec2 end = max(dist,0.);

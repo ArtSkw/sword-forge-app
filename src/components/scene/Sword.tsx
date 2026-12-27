@@ -3,7 +3,7 @@ import { bastardParts, BASTARD_CAP } from '../../lib/bastardHilt';
 import { estocChoice } from '../../lib/estoc';
 import { GREAT_CAP, greatShape } from '../../lib/greatsword';
 import { falchionParts } from '../../lib/falchion';
-import { vikingCap, vikingGuard } from '../../lib/vikingHilt';
+import { paleBronze, vikingCap, vikingGuard } from '../../lib/vikingHilt';
 import { useLayoutEffect } from 'react';
 import { useConfigStore } from '../../store/configStore';
 import { getSwordLayout } from './swordLayout';
@@ -103,6 +103,8 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
     && config.finish.gripColor.toLowerCase() === form.gripColor.toLowerCase() ? form.gripColor : undefined;
   const horn = config.archetype === 'longsword' && form?.id === 'milanese' && !!gripTint;
   const materials = getSwordMaterialRecipes(config.archetype, config.finish, gripTint);
+  // The drawn wire and the built stand-ins beside the pale castings.
+  if (paleBronze(config)) materials.hardware.color = '#a27e55';
   // Viking wire inlay, on iron fittings only (the pattern itself reaches the shader as a uniform). An inlaid guard is
   // decorated by its inlay: an engraving chosen before rests until the inlay is taken off.
   const inlaid = inlayOffered(config) && !!config.guard.wire;

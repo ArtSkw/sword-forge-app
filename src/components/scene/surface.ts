@@ -4,7 +4,7 @@ import { chaseTools, chasing } from './armingChase';
 import { BLUING, OXIDE_REFLECTION } from './bluing';
 import { BLADE_REFLECTION, FILING, HANDLED_HIDE, STOCK_METAL } from './bastardSteel';
 import { bladeScratches } from './bladeScratches';
-import { northernInlay, northernMark, northernMetal, northernWeld } from './vikingMetal';
+import { northernBronze, northernInlay, northernMark, northernMetal, northernWeld } from './vikingMetal';
 import { northernCord, northernWire } from './vikingWinding';
 import { greatBinding, greatPolish, greatWire } from './greatSurface';
 import { falchionCuts, falchionDragon, falchionGlass, falchionGrip, falchionLight, falchionMetal, falchionPolish } from './falchionFinish';
@@ -12,6 +12,7 @@ import { isEstocFitting, isFalchionFitting, isGreatFitting, tooling, type Fittin
 import * as THREE from 'three';
 import { longGrind, silverWire } from '../../lib/hilt';
 import { LOW_TIER } from '../../lib/tier';
+import { paleBronze } from '../../lib/vikingHilt';
 import type { ArchetypeKey, SwordConfig } from '../../store/configStore';
 import { isNaturalGrip } from '../../presets/materialRecipes';
 import { bladeFinish, gripFinish, hiltFinish } from '../../presets/finishCharacter';
@@ -191,7 +192,7 @@ const FIN_HILT = {
   uHiltB: { value: new THREE.Vector4() },     // hammer-facet depth (0 filed … 1 hammered), edge rub, undyed leather, 0
 };
 // The Viking Sword's own switches: bright fittings (the Kent hilt then wears its silver sheet), the worn hide of the two late Forms.
-const NORTHERN = { uTypeH: { value: false }, uSheet: { value: false }, uLateHide: { value: false } };
+const NORTHERN = { uTypeH: { value: false }, uSheet: { value: false }, uLateHide: { value: false }, uPaleBronze: { value: false } };
 // Viking wire inlay: silver bars and twisted cords drawn in the shader, on the modelled fittings and the built ones alike.
 const INLAY = {
   uInlayGuard: { value: new THREE.Vector2() },   // the guard's straight half-length and its half height (m)
@@ -230,6 +231,7 @@ export function setSurfaceFinish(config: SwordConfig, bladeLength: number, longR
   NORTHERN.uTypeH.value = config.form === 'hersirH' && config.guard.style === 'vikingBar' && config.guard.cm === 10.6;
   NORTHERN.uSheet.value = config.finish.hardwareTone === 'steel';
   NORTHERN.uLateHide.value = config.archetype === 'vikingSword' && (config.form === 'jarlThree' || config.form === 'gicelin');
+  NORTHERN.uPaleBronze.value = paleBronze(config);
   FIN_HILT.uHiltA.value.set(h.tile, h.amp, h.roughAmp, h.gilt);
   FIN_HILT.uHiltMix.value.set(h.filed, h.forgeBlack, h.cast, h.scale);
   FIN_HILT.uGripA.value.set(g.tile, g.mottle, g.turnVar, g.overlap);
@@ -1299,7 +1301,7 @@ function compile(recipe: Recipe) {
   if (recipe.falchion) defines.SURF_FALCHION = '';
   if (recipe.north) defines.SURF_NORTH = '';
   if (recipe.pattern) defines.SURF_PATTERN = '';
-  const hiltMetal = k === 'iron' || k === 'copper';
+  const hiltMetal = k === 'iron' || k === 'copper', northCopper = k === 'copper' && !!recipe.north && !!baked;
   if (hiltMetal || k === 'leather') defines.SURF_HILT = '';
   // Plain turned parts (ferrules, block) are a little cleaner (× 0.9; × 0.7 read as plain); wound wire × 0.4 (its turns vary).
   if (hiltMetal) defines.SURF_HILT_K = recipe.quiet ? '0.9' : recipe.wrap ? '0.4' : '1.0';
@@ -1686,7 +1688,7 @@ function compile(recipe: Recipe) {
       aRust *= .18;
     }` : ''}
     ${k === 'blade' ? FINISH_BLADE + LILY : ''}
-    ${hiltMetal ? FINISH_HILT : ''}
+    ${northCopper ? FINISH_HILT.replace(northernMetal, (cuts) => northernBronze + cuts) : hiltMetal ? FINISH_HILT : ''}
     ${engraveCut}
     ${k === 'leather' ? `
     #ifdef SURF_FITTED
@@ -2042,7 +2044,7 @@ function compile(recipe: Recipe) {
       .replace('#include <common>', `#include <common>\n${GLSL_VERTEX}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurfPos = position;\nvSurfNormal = normal;\nvSurfEdge = surfEdge;\nvSurfRecess = surfRecess;\nvSurfZone = surfZone;\nvEngraveUv = engraveUv;\nvSurfUv = uv;\n#ifdef SURF_BAKED\nvWire = _wire;\nvBarTangent = vec4(normalMatrix * tangent.xyz, tangent.w);\n#endif\n#if defined(SURF_HERO) || defined(SURF_LENS) || defined(SURF_WIRE)\nvSurfAxis = normalize(normalMatrix * vec3(0., 1., 0.));\n#endif');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${GLSL_FRAGMENT}`)
+      .replace('#include <common>', `#include <common>\n${GLSL_FRAGMENT}${northCopper ? '\nuniform bool uPaleBronze;' : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${color}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${rough}`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${metal}`)
