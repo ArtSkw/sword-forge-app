@@ -1,4 +1,4 @@
-import { type ComponentType, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type ComponentType, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react';
 import { ArrowLeft01Icon, ArrowReloadHorizontalIcon, ArrowRight01Icon, Download01Icon, InformationCircleIcon, MoreHorizontalIcon, ScrollTextIcon, VolumeHighIcon, VolumeMute02Icon } from '@hugeicons/core-free-icons';
 import './forge.css';
@@ -225,7 +225,7 @@ function Chooser({ station, choices }: { station: StationId; choices: StationCho
           </button>
         );
         return (
-          <button key={it.id} className="item" aria-pressed={it.selected} data-tip={it.name} data-tip-body={it.note} onClick={() => { if (!it.selected) { it.apply(); forgeSound(strikeFor(station, station === 'grip' ? it.id : undefined)); } }}>
+          <button key={it.id} className="item" aria-pressed={it.selected} data-tip={it.name} data-tip-body={it.note} onClick={() => { if (!it.selected || (station === 'grip' && it.id === 'wire' && useConfigStore.getState().config.finish.legacyGoldWire)) { it.apply(); forgeSound(strikeFor(station, station === 'grip' ? it.id : undefined)); } }}>
             <div className="card glass">
               {it.art}
               {it.off && <span className="badge" data-tip={it.off.title} data-tip-body={it.off.body} aria-hidden="true">{ICONS.info}</span>}
@@ -359,15 +359,17 @@ function PhoneSheet({ station, choices, onStep, opens }: { station: StationId; c
 function FormSwitcher() {
   const config = useConfigStore((s) => s.config);
   const setForm = useConfigStore((s) => s.setForm);
-  const busy = useConfigStore((s) => s.station !== null || s.reading || s.claiming);
-  const [open, setOpen] = useState(false);
+  const open = useConfigStore((s) => s.formsOpen);
+  const setOpen = useConfigStore((s) => s.setFormsOpen);
   const ref = useRef<HTMLDivElement>(null), nameRef = useRef<HTMLButtonElement>(null), listRef = useRef<HTMLDivElement>(null);
   const forms = formsOf(config), form = currentForm(config);
   // Focus goes back to the name without its tooltip, which would repeat the list folding away under it.
-  const close = (refocus: boolean) => { setOpen(false); if (refocus) { autoFocusing = true; nameRef.current?.focus({ preventScroll: true }); autoFocusing = false; } };
-  // The list belongs to the overview: leaving it (edit mode, History & use) closes it.
-  const [wasBusy, setWasBusy] = useState(busy);
-  if (wasBusy !== busy) { setWasBusy(busy); if (busy && open) setOpen(false); }
+  const close = useCallback(() => {
+    setOpen(false);
+    autoFocusing = true;
+    nameRef.current?.focus({ preventScroll: true });
+    autoFocusing = false;
+  }, [setOpen]);
   useEffect(() => {
     if (!open) return;
     listRef.current?.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus({ preventScroll: true });
@@ -375,7 +377,7 @@ function FormSwitcher() {
     // While the list is open it owns the keyboard: ↑/↓ move, Esc closes; nothing reaches the forge's shortcuts.
     const keys = (e: KeyboardEvent) => {
       const items = [...(listRef.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
-      if (e.key === 'Escape') { e.stopPropagation(); close(true); }
+      if (e.key === 'Escape') { e.stopPropagation(); close(); }
       else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault(); e.stopPropagation();
         const i = items.indexOf(document.activeElement as HTMLButtonElement);
@@ -384,13 +386,13 @@ function FormSwitcher() {
     };
     addEventListener('pointerdown', away); addEventListener('keydown', keys, true);
     return () => { removeEventListener('pointerdown', away); removeEventListener('keydown', keys, true); };
-  }, [open]);
+  }, [open, setOpen, close]);
   if (!form) return null;
   const i = forms.indexOf(form);
   const altered = !matchesForm(config, form);
   const pick = (id: string, fromList: boolean) => {
     if (id !== form.id || altered) { setForm(id); forgeSound(); }
-    if (fromList) close(true);
+    if (fromList) close();
   };
   const step = (d: number) => pick(forms[(i + d + forms.length) % forms.length].id, false);
   return (

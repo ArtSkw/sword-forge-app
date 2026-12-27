@@ -48,10 +48,14 @@ export function figPommel() {
   }
   const bottom: number[] = [], top: number[] = [];
   const corners: number[][] = [];
+  const floors: number[] = [], seat = radius(-7.5), slope = (radius(5.5) - seat) / 13;
   for (let k = 0; k < 8; k++) {
     const angle = k * Math.PI / 4, sin = Math.sin(angle), cos = Math.cos(angle), scale = k % 2 ? minor : 1;
     const flat = (x: number, y: number, depth = 0, e = 0, c = 0) => {
-      const z = scale * radius(y) - depth;
+      // Cut the socket to a single plane under the curved shoulder.
+      const floor = depth === .9;
+      if (floor && c < .9) floors.push(recess.length);
+      const z = floor ? seat + slope * (y + 7.5) - .93 : scale * radius(y) - depth;
       return vertex(x * cos + z * sin, y, z * cos - x * sin, y, x + k * 50, e, Math.max(c, smooth(y, 23, 26)));
     };
     const grid: number[][] = [], cols = k % 2 ? 2 : 2 * steps;
@@ -111,10 +115,10 @@ export function figPommel() {
   const neck = vertex(0, 28, 0, 0, 0, 0, 1);
   top.forEach((v, i) => index.push(v, top[(i + 1) % top.length], neck));
   let ring = bottom.reverse();
-  for (const [r, y, shade, burnish] of [[6.9, -22.5, 0, 0.6], [5.6, -22.5, 0, 0], [4.1, -22.5, 0.85, 0], [3.95, -22.85, 0.55, 0], [4.1, -24.5, 0, 0.2], [3.6, -25.4, 0, 0.9], [2.4, -25.85, 0, 0.5]]) {
+  for (const [r, y, shade, burnish] of [[6.9, -22.5, 0, 0.6], [5.6, -22.5, 0, 0], [4.1, -22.5, 0.85, 0], [3.95, -22.85, 0.55, 0], [4.18, -23.85, 0, 0.2], [4.12, -24.34, 0, 0.4], [3.88, -24.82, 0, 0.7], [3.47, -25.27, 0, 0.86], [2.78, -25.65, 0, 0.62], [1.73, -25.9, 0, 0.5]]) {
     const next = ring.map((v) => {
       const a = Math.atan2(pos[3 * v], pos[3 * v + 2] / 0.86);
-      const d = r * (y < -22.5 ? 1 + 0.035 * Math.sin(5 * a) + 0.024 * Math.cos(9 * a) : 1);
+      const d = r * (y < -22.5 ? 1 + 0.007 * Math.sin(3 * a) + 0.004 * Math.cos(5 * a) : 1);
       const x = d * Math.sin(a), z = d * Math.cos(a);
       return vertex(x, y, z, x, z, burnish, shade);
     });
@@ -124,6 +128,7 @@ export function figPommel() {
   ring.forEach((v, i) => index.push(v, ring[(i + 1) % ring.length], peen));
   const zone = new Float32Array(pos.length);
   for (let i = 0; i < pos.length; i += 3) if (pos[i + 1] < -0.0225) zone[i] = 1;
+  for (const i of floors) zone[3 * i + 1] = 1;
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('surfZone', new THREE.BufferAttribute(zone, 3));
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

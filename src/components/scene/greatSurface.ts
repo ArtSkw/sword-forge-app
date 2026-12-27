@@ -50,3 +50,28 @@ export const greatPolish = /* glsl */ `
         float edgeRub = vSurfEdge * smoothstep(.10,.68,pressure - .19*fGrind);
         diffuseColor.rgb *= .91 + .12 * ridge + .16 * edgeRub - .22 * scuff;
         fRough += (.023 * pass + .059 * (pressure-.5) + .24 * scuff - .061 * edgeRub) * finKeep;`;
+
+// Two crossed plies over every turn, bound at both ends by a flat plait.
+// Resolve the pitch, the lay and the plait independently.
+export const greatWire = /* glsl */ `
+          float u = vSurfUv.x, mm = vSurfUv.y * 1000.;
+          float binding = vSurfRecess;
+          float turn = mm / 1.02 + u + .071 * sin(mm * .43 + 6.2832 * u) + .036 * sin(mm * .88);
+          float twist = 46. * u + .24 * mm + turn + .39 * sin(mm * .68 + 12.5664 * u);
+          float footprint = length(vec2(dFdx(turn), dFdy(turn)));
+          float fine = 1. - smoothstep(.135, .405, footprint);
+          float resolve = .78 * (1. - smoothstep(.12, .43, fwidth(twist)));
+          float braid = 31. * u - .61 * mm;
+          vec2 collar = vec2(cos(6.283185 * braid), sin(6.283185 * braid)) * (1. - smoothstep(.14, .4, fwidth(braid)));
+          float angle = 6.283185 * turn, ply = 6.283185 * twist;
+          float crest = .5 - .5 * cos(angle);
+          float lay = .5 - .5 * cos(ply);
+          float glint = mix(.53, smoothstep(.01,.65,crest), fine) * mix(.79, .29 + .83 * smoothstep(.04,.77,lay), resolve);
+          glint = mix(glint, .60 + .13 * hFiled, binding) + binding * (.17 * collar.x - .18);
+          diffuseColor.rgb *= (.143 + glint) * (1. + .115 * hBlack + .16 * hFiled);
+          // Uneven winding tension survives as groups of a few turns at a distance.
+          float tension = .043 * sin(1.37 * mm + .51 * sin(mm * .62)) + .0301 * sin(.94 * mm + 6.2832 * u);
+          diffuseColor.rgb *= 1. + tension * (1. - binding) * (1. - smoothstep(.81, 1.62, footprint));
+          hRough = .062 - .116 * glint + .025 * hBlack;
+          strandSlope = (1. - binding) * vec2(.29 * sin(ply) * resolve, .43 * sin(angle) * fine + .24 * sin(ply) * resolve)
+                      + binding * vec2(.17, -.11) * collar.y;`;

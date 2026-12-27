@@ -93,11 +93,12 @@ function viking(style: VikingStyle, compact: boolean): THREE.BufferGeometry {
 
 // Writhen: the turned profile cut with spiral flutes. Each ring is built around the axis; the flutes
 // (a smooth cosine groove) twist with height and fade out at the neck and the button.
-function writhen(compact: boolean): THREE.BufferGeometry {
-  const prof = roundCorners(POMMEL_PROFILES.writhen!, 0.0006), segs = compact ? 80 : 160, rows = prof.length;
+function writhen(standIn: boolean): THREE.BufferGeometry {
+  const prof = roundCorners(POMMEL_PROFILES.writhen!, 0.0006), rows = prof.length;
+  const segs = standIn ? 130 : 160, steps = standIn ? 4 : 6;
   const top = prof[0][1], bottom = prof[rows - 1][1];
   const fine: [number, number][] = [];
-  for (let i = 0; i < rows - 1; i++) for (let k = 0; k < 6; k++) { const t = k / 6; fine.push([prof[i][0] + (prof[i + 1][0] - prof[i][0]) * t, prof[i][1] + (prof[i + 1][1] - prof[i][1]) * t]); }
+  for (let i = 0; i < rows - 1; i++) for (let k = 0; k < steps; k++) { const t = k / steps; fine.push([prof[i][0] + (prof[i + 1][0] - prof[i][0]) * t, prof[i][1] + (prof[i + 1][1] - prof[i][1]) * t]); }
   fine.push([prof[rows - 1][0], prof[rows - 1][1]]);
   const positions: number[] = [], index: number[] = [];
   fine.forEach(([r, y]) => {
@@ -120,11 +121,11 @@ function writhen(compact: boolean): THREE.BufferGeometry {
   return geo;
 }
 
-export function pommelGeometry(style: PommelStyle, compact = false): THREE.BufferGeometry {
+export function pommelGeometry(style: PommelStyle, standIn = false, compact = false): THREE.BufferGeometry {
   const form = POMMEL_FORM[style];
   if (form.axis === 'solid') return brazilNut();
   if (form.axis === 'plate') return fishtail();
   if (form.axis === 'viking') return viking(style as 'pyramid' | 'lobed3' | 'lobed5', compact);
-  if (form.axis === 'writhen') return writhen(compact);
+  if (form.axis === 'writhen') return writhen(standIn || compact);
   return turnedGeometry(POMMEL_PROFILES[style] ?? [], { axis: form.axis as 'y' | 'z', flatten: form.flatten });
 }
