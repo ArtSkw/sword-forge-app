@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { SWORD_TYPES } from '../presets/swordTypes';
 import { applyForm, formsOf } from '../lib/forms';
+import { carryEngraving } from '../lib/falchion';
 import { decodeSwordFromUrl } from '../lib/shareUrl';
 import type { BladeShape, RicassoCover, StationId } from '../presets/forge';
 import type { Section } from '../presets/bladeSections';
@@ -57,7 +58,7 @@ export interface SwordConfig {
   form?: string;
   // section / ricasso / flame: the user's choices on top of the profile (omitted = the profile's own).
   blade: { length: BladeLength; width: BladeWidth; fuller: FullerStyle; profile?: string; shape?: BladeShape; section?: Section; ricasso?: 'none' | RicassoCover; flame?: boolean;
-    legacySize?: true };   // A greatsword blade shared before the profiles were measured again.
+    legacySize?: true };   // A greatsword or falchion blade shared before the profiles were measured again.
   // terminal / ecusson / rings: omitted = the guard style's own (see lib/hilt.ts).
   // cm: the cross tip to tip (omitted = the guard style's own length on this type).
   // mm: the cross's measured section, its height along the blade and its depth front to back, [centre, ends] in mm,
@@ -134,7 +135,7 @@ export const useConfigStore = create<ConfigStore>((set) => ({
   update: (key, value) => set((state) => {
     const config = { ...state.config, [key]: { ...(state.config[key] as object), ...value } };
     if (key === 'finish' && Object.hasOwn(value, 'gripMaterial')) delete config.finish.legacyGoldWire;
-    return { config };
+    return { config: carryEngraving(state.config, config) };
   }),
   viewResetTick: 0,
   bumpResetTick: () => set((s) => ({ viewResetTick: s.viewResetTick + 1 })),

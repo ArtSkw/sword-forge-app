@@ -1,18 +1,19 @@
 import type { ReactNode } from 'react';
-import { useConfigStore, type GuardStyle, type PommelStyle, type SwordConfig } from '../../store/configStore';
+import { useConfigStore, type GripMaterial, type GuardStyle, type PommelStyle, type SwordConfig } from '../../store/configStore';
 import { naturalGripColor } from '../../presets/materialRecipes';
 import { SWORD_TYPES } from '../../presets/swordTypes';
-import { ageLabel, DEFAULT_GRIP_SHAPE, ENAMEL_NOTE, INLAYS, inlayOffered, HILT_NOTE, GREAT_ENDS, GREAT_NOTES, MESSER_CAPS, dyesFor, dyeSwatch, GRIP_SHAPES, GRIP_SHAPE_OFFERED, ECUSSON_NOTE, ECUSSON_YEARS, RING_CHOICES, TERMINALS, EDGE_CHOICES, FITTINGS, GRIPS, GUARDS, POMMELS, RICASSO_CHOICES, SECTIONS, SECTION_CHOICES, STEELS, type StationId } from '../../presets/forge';
+import { ageLabel, DEFAULT_GRIP_SHAPE, ENAMEL_NOTE, INLAYS, inlayOffered, HILT_NOTE, FALCHION_NOTES, GREAT_ENDS, GREAT_NOTES, MESSER_CAPS, dyesFor, dyeSwatch, GRIP_SHAPES, GRIP_SHAPE_OFFERED, ECUSSON_NOTE, ECUSSON_YEARS, RING_CHOICES, TERMINALS, EDGE_CHOICES, FITTINGS, GRIPS, GUARDS, POMMELS, RICASSO_CHOICES, SECTIONS, SECTION_CHOICES, STEELS, type StationId } from '../../presets/forge';
 import { greatShape, currentForm, currentProfile, overlaps, periodNote, profileBlade, profilesOf, type PeriodNote } from '../../lib/forms';
 import { bladeSpec, profileSpec } from '../../lib/bladeSpec';
 import { POMMEL_FORM } from '../../presets/pommelProfiles';
 import { GUARDS_BY_TYPE } from '../../presets/guardShapes';
 import { greatParts, isFormBar } from '../../lib/greatsword';
+import { falchionParts, isFormCross } from '../../lib/falchion';
 import { HILT_OPTIONS, defaultTerminal, hiltSpec, wearsModelledLongBar } from '../../lib/hilt';
 import { estocParts } from '../../lib/estoc';
 import { PartArt } from './PartArt';
 import { offersPatternWelded } from '../../presets/finishCharacter';
-import { ENGRAVED_FACE_NOTE, GUARD_ENGRAVINGS } from '../../presets/engravings';
+import { CONYERS_CROSS_NOTE, ENGRAVED_FACE_NOTE, FALCHION_FACES, GUARD_ENGRAVINGS } from '../../presets/engravings';
 
 // The choices offered at each station, as one model shared by the chooser, the inspector and the keyboard.
 
@@ -21,8 +22,28 @@ export type Choice = { id: string; name: string; era?: string; period: boolean; 
 export type OptionRow = { label: string; kind: 'dots' | 'chips' | 'list' | 'age'; value?: number; set?: (v: number) => void; items: { id: string; name: string; swatch?: string; selected: boolean; off?: PeriodNote | null; apply: () => void }[] };
 export type StationChoices = { cards: Choice[]; rows: OptionRow[]; note: string };
 
-/** A part of the two-hander in its own words, where it differs from the shared profile. */
-export function greatWords(config: SwordConfig, station: StationId, id: string): { name?: string; note: string } | undefined {
+/** The cross a falchion's guard card stands for. A style not worn yet is shown as it would arrive. */
+function falchionCross(config: SwordConfig, style: GuardStyle) {
+  const form = currentForm(config);
+  const guard = style === config.guard.style ? config.guard : { ...config.guard, style, mm: style === form?.guard ? form.guardMm : undefined };
+  return falchionParts({ ...config, guard }).cross;
+}
+
+/** A part of the falchion in its own words, where it differs from the shared profile. */
+function falchionWords(config: SwordConfig, station: StationId, id: string): { name?: string; note: string } | undefined {
+  if (config.archetype !== 'falchion') return;
+  if (station === 'grip') return falchionParts({ ...config, finish: { ...config.finish, gripMaterial: id as GripMaterial } }).handle === 'scales' ? FALCHION_NOTES.scales : undefined;
+  if (station !== 'guard') return;
+  const style = id as GuardStyle, cross = falchionCross(config, style), end = hiltSpec({ ...config, guard: { ...config.guard, style } }).terminal;
+  if (isFormCross(cross)) return FALCHION_NOTES[cross];
+  // Its knobs are only one of the ends the round bar can have.
+  if (style === 'roundCross' && end !== 'knob') return { note: GREAT_NOTES.roundCross! };
+}
+
+/** A part in its own words, where a two-hander or a falchion differs from the shared profile. */
+export const partWords = (config: SwordConfig, station: StationId, id: string) => greatWords(config, station, id) ?? falchionWords(config, station, id);
+
+function greatWords(config: SwordConfig, station: StationId, id: string): { name?: string; note: string } | undefined {
   if (config.archetype !== 'greatsword') return;
   if (station === 'pommel') {
     const cap = greatParts({ ...config, pommel: { ...config.pommel, style: id as PommelStyle } })!.cap;
@@ -93,6 +114,7 @@ export function useStationChoices(station: StationId | null): StationChoices | n
       if (h.terminal !== base || apart) extraNote = estocParts(config).bar === 'hooks' ? 'The tips curl in opposite directions, one toward the rider and one away.'
         : TERMINALS.find((t) => t.id === h.terminal)?.note ?? '';
       if (great) extraNote = GREAT_ENDS[h.terminal] ?? extraNote;
+      if (isFormCross(falchionParts(config).cross)) extraNote = '';   // its own note tells the ends
     }
     if (opts.ecusson) {
       rows.push({ label: 'Écusson', kind: 'chips', items: [false, true].map((v) => ({ id: String(v), name: v ? 'Leaf' : 'None', selected: h.ecusson === v, off: v ? off({ id: 'true', years: ECUSSON_YEARS }, String(own?.ecusson)) : null, apply: () => update('guard', { ecusson: v || undefined }) })) });
@@ -112,11 +134,12 @@ export function useStationChoices(station: StationId | null): StationChoices | n
     const engraved = !inlay || inlay.id === 'none' ? !!config.guard.engraved : null;
     if (engraved !== null) engraving('guard', engraved);
     const motif = engraved ? GUARD_ENGRAVINGS[arch] : null;
-    if (motif) extraNote = `${extraNote} ${motif.note}`.trim();
+    if (motif) extraNote = `${extraNote} ${falchionParts(config).cross === 'conyers' ? CONYERS_CROSS_NOTE : motif.note}`.trim();
     const guardArt = (style: typeof config.guard.style) => {
       if (arch === 'greatsword' && form?.guard === style && isFormBar(greatParts({ ...config, guard: { ...config.guard, style } })!.bar)) {
         return `guard-greatsword-${form.id}`;
       }
+      if (arch === 'falchion' && form && isFormCross(falchionCross(config, style))) return `guard-falchion-${form.id}`;
       return `guard-${arch}-${style}${arch === 'armingSword' && style === 'longBar' && wearsModelledLongBar(config, style) !== 'cross' ? '-plain' : ''}`;
     };
     // A measured section belongs to the form's own cross: another style drops it, the form's style brings it back.
@@ -129,22 +152,25 @@ export function useStationChoices(station: StationId | null): StationChoices | n
     // A Messer has a cap over the grip's end instead of a pommel.
     const own = form?.cap ?? 'beak', cur = config.grip.cap ?? 'beak';
     cards = MESSER_CAPS.map((m) => ({ ...m, period: m.id === own || ofAge(m.years), off: form ? periodNote(m, form, own) : null, selected: cur === m.id,
-      art: <PartArt name={`cap-${m.id}`} />, apply: () => update('grip', { cap: m.id === 'beak' ? undefined : m.id }) }));
+      art: <PartArt name={`cap-${m.id}`} bleed />, apply: () => update('grip', { cap: m.id === 'beak' ? undefined : m.id }) }));
   } else if (station === 'pommel') {
     if (POMMEL_FORM[config.pommel.style].axis === 'z') {
       // The face: plain, engraved, or engraved with its cuts filled with enamel.
       const p = config.pommel, cur = !p.engraved ? 'plain' : p.enamel ?? 'engraved';
       rows.push({ label: 'Face', kind: 'chips', items: ([['plain', 'Plain'], ['engraved', 'Engraved'], ['azure', 'Blue enamel'], ['gules', 'Red enamel']] as const).map(([id, name]) => ({ id, name, selected: cur === id,
         apply: () => update('pommel', { engraved: id === 'plain' ? undefined : true, enamel: id === 'azure' || id === 'gules' ? id : undefined }) })) });
-      if (p.engraved) extraNote = `${extraNote} ${p.enamel ? ENAMEL_NOTE : ENGRAVED_FACE_NOTE}`.trim();
+      const { disc } = falchionParts(config), own = disc === 'arms' || disc === 'beasts' ? FALCHION_FACES[disc] : undefined;
+      if (p.engraved) extraNote = own ? own[p.enamel ? 'enamel' : 'engraved'] : p.enamel ? ENAMEL_NOTE : ENGRAVED_FACE_NOTE;
     }
     const pommelArt = (style: typeof config.pommel.style) => {
       if (arch === 'greatsword') return `pommel-greatsword-${form && form.id === config.form && form.pommel === style ? form.id : style}`;
+      if (arch === 'falchion') {
+        const { disc } = falchionParts({ ...config, pommel: { ...config.pommel, style } });
+        return `pommel-falchion-${form && (disc === 'arms' || disc === 'beasts') ? form.id : style}`;
+      }
       if (arch === 'armingSword') return style === 'wheel' ? 'pommel-wheel' : `pommel-armingSword-${style}`;
       if (arch === 'longsword' || arch === 'bastardSword' || arch === 'estoc') return `pommel-${arch}-${style}`;
-      if (style === 'wheel') return 'pommel-wheel-turned';
-      if (arch !== 'vikingSword' && ['brazilNut', 'disc', 'pyramid', 'lobed3', 'lobed5'].includes(style)) return `pommel-${style}-plain`;
-      return `pommel-${style}`;
+      return style === 'wheel' ? 'pommel-wheel-turned' : `pommel-${style}`;
     };
     cards = POMMELS.map((g) => ({ ...g, period: ofForm(g, form?.pommel), off: off(g, form?.pommel), selected: config.pommel.style === g.id, art: <PartArt name={pommelArt(g.id)} />, apply: () => update('pommel', { style: g.id }) }));
   }
@@ -155,20 +181,20 @@ export function useStationChoices(station: StationId | null): StationChoices | n
       if (form && material === form.grip && ['whittlesea', 'italianGothic', 'gothicStiff', 'earlyTwoHander'].includes(form.id)) return `grip-${arch}-${form.id}`;
       if (arch === 'armingSword') return material === 'leather' ? 'grip-leather' : `grip-armingSword-${material}`;
       if (arch === 'longsword' || arch === 'bastardSword' || arch === 'estoc' || arch === 'greatsword') return `grip-${arch}-${material}`;
-      if (material === 'leather') {
-        if (arch === 'vikingSword') return `grip-${arch}-leather`;
-        return 'grip-leather-strip';
+      if (arch === 'falchion') {
+        // The Messer's tooled leather, the Thorpe's ribbed hide and the bare scales of a knife hilt look unlike the type's own wraps.
+        const { handle, knife } = falchionParts({ ...config, finish: { ...config.finish, gripMaterial: material } });
+        return `grip-falchion-${form && (handle === 'scales' || handle === 'hide') ? form.id : knife && material === 'wood' ? 'scales' : material}`;
       }
-      if (material === 'wood' && arch !== 'vikingSword') return 'grip-wood-turned';
-      return `grip-${material}`;
+      return material === 'leather' ? `grip-${arch}-leather` : `grip-${material}`;
     };
     cards = GRIPS.filter((g) => config.grip.hilt !== 'messer' || g.id === 'wood' || g.id === 'leather').map((g) => ({ ...g, period: ofForm(g, form?.grip), off: off(g, form?.grip), selected: config.finish.gripMaterial === g.id, art: <PartArt name={gripArt(g.id)} bleed />, apply: () => update('finish', { gripMaterial: g.id }) }));
     // Falchion: a sword hilt or the Messer's knife hilt.
     if (arch === 'falchion') {
       const knife = config.grip.hilt === 'messer';
       rows.push({ label: 'Hilt', kind: 'chips', items: [false, true].map((v) => ({ id: v ? 'messer' : 'sword', name: v ? 'Knife (Messer)' : 'Sword', selected: knife === v,
-        apply: () => update('grip', { hilt: v ? 'messer' : undefined, cap: undefined }) })) });
-      if (knife) extraNote = HILT_NOTE.messer;
+        apply: () => update('grip', { hilt: v ? 'messer' : undefined, cap: v ? form?.cap : undefined }) })) });
+      if (knife) extraNote = HILT_NOTE[config.finish.gripMaterial === 'wood' || config.finish.gripMaterial === 'leather' ? config.finish.gripMaterial : 'bound'];
     }
     if (GRIP_SHAPE_OFFERED.includes(arch) && config.grip.hilt !== 'messer') {
       const own = greatShape(config) ?? DEFAULT_GRIP_SHAPE[arch], cur = config.grip.shape ?? own;
@@ -220,7 +246,7 @@ export function useStationChoices(station: StationId | null): StationChoices | n
       }
     }
   }
-  for (const card of cards) Object.assign(card, greatWords(config, station, card.id));
+  for (const card of cards) Object.assign(card, partWords(config, station, card.id));
   const sel = cards.find((c) => c.selected);
   const note = station === 'finish' ? `${sel?.note ?? ''} ${ageLabel(config.finish.age).stop.note}`.trim() : `${sel?.note ?? ''} ${extraNote}`.trim();
   return { cards, rows, note };

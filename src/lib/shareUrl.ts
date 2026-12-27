@@ -6,8 +6,9 @@ import {
 import { GUARDS_BY_TYPE } from '../presets/guardShapes';
 import { offersPatternWelded } from '../presets/finishCharacter';
 import { HILT_OPTIONS, silverWire } from './hilt';
-import { applyForm, currentForm, currentProfile, formsOf } from './forms';
-import { bladeSpec, profileSpec } from './bladeSpec';
+import { applyForm, currentForm, currentProfile, formsOf, profileBlade } from './forms';
+import { bladeSpec, halfWidths, profileSpec } from './bladeSpec';
+import { carryEngraving, falchionParts } from './falchion';
 import { greatParts } from './greatsword';
 import { estocParts } from './estoc';
 import { bastardParts } from './bastardHilt';
@@ -20,7 +21,7 @@ import type { ArchetypeKey, SwordConfig } from '../store/configStore';
 const HASH_PREFIX = 's=';
 const MAX_NAME_LEN = 40;
 // The version each type writes in its links, 3 where none is given. Bump it when a Form of the type changes.
-const LINK_VERSION: Partial<Record<ArchetypeKey, number>> = { armingSword: 4, longsword: 6, bastardSword: 4, estoc: 5, greatsword: 5 };
+const LINK_VERSION: Partial<Record<ArchetypeKey, number>> = { armingSword: 4, longsword: 6, bastardSword: 4, estoc: 5, greatsword: 5, falchion: 4 };
 // Forms given a grip colour of their own, and the version that did it: an earlier link that names no colour keeps the
 // type's natural one, as it was shown then.
 const GRIP_COLOUR_SINCE: Partial<Record<ArchetypeKey, Record<string, number>>> = {
@@ -133,7 +134,7 @@ const SCHEMA: Record<Group, Record<string, Field>> = {
     section: { check: oneOf((a) => (SECTION_CHOICES[a] ? uniq([...SECTION_CHOICES[a]!, SWORD_TYPES[a].section, ...profiles(a).map((p) => p.section)]) : [])) },
     ricasso: { check: oneOf((a) => (a === 'greatsword' ? RICASSO_CHOICES.map((r) => r.id) : [])) },
     flame: { check: flag((a) => a === 'greatsword') },
-    legacySize: { check: oneOf((a) => (a === 'greatsword' ? [true] : [])) },
+    legacySize: { check: oneOf((a) => (a === 'greatsword' || a === 'falchion' ? [true] : [])) },
   },
   guard: {
     style: { required: true, check: oneOf((a) => GUARDS_BY_TYPE[a]) },
@@ -191,6 +192,9 @@ function baseFor(archetype: ArchetypeKey, formId?: string): SwordConfig {
   const raw: SwordConfig = { archetype, ...SWORD_TYPES[archetype].defaults };
   const forms = formsOf(raw);
   const form = (formId ? forms.find((f) => f.id === formId) : undefined) ?? forms[0];
+  // The original falchions left both faces plain. Keep that base for decoding
+  // and write the new decoration explicitly so older readers see it too.
+  if (archetype === 'falchion' && form) return applyForm(raw, { ...form, fittings: form.id === 'grossesMesser' ? 'darkIron' : form.fittings, engravedGuard: undefined, engravedPommel: undefined, enamel: undefined });
   return form ? applyForm(raw, form) : raw;
 }
 
@@ -203,6 +207,9 @@ export function encodeSwordHash(config: SwordConfig, bladeName = ''): string {
   const base = baseFor(config.archetype, config.form);
   const payload: SharedPayload = { v: LINK_VERSION[config.archetype] ?? 3, a: config.archetype };
   if (config.form && config.form !== formsOf(base)[0]?.id) payload.f = config.form;
+  // Omitted f identifies the first Form in earlier links. An explicitly
+  // unnamed sword keeps the plain fittings even at the same dimensions.
+  if (config.archetype === 'falchion' && !config.form) payload.f = '';
   const cleanName = sanitizeBladeName(bladeName);
   if (cleanName) payload.n = cleanName;
   const b = diffGroup(config.blade, base.blade);
@@ -248,6 +255,7 @@ export function decodeSwordHash(hashIn: string): { config: SwordConfig; bladeNam
       pommel: mergeGroup('pommel', arch, base.pommel, data.p),
       finish: mergeGroup('finish', arch, base.finish, data.x),
     };
+    if (arch === 'falchion' && data.f === '') config.form = undefined;
     // Links made before v 2 left the Swiss writhen sword's fittings out: they were dark iron then.
     if (version < 2 && arch === 'bastardSword' && config.form === 'swiss' && !(isRecord(data.x) && 'hardwareTone' in data.x)) config.finish = { ...config.finish, hardwareTone: 'darkIron' };
     // The Imperial used a disc until v3. An explicit pommel always takes precedence.
@@ -270,6 +278,8 @@ export function decodeSwordHash(hashIn: string): { config: SwordConfig; bladeNam
         if (!(isRecord(data.x) && 'gripColor' in data.x)) config.finish = { ...config.finish, gripColor: '#4A1118' };
       }
     }
+    // The falchions' blades were measured again: an older link keeps the outline it was made with.
+    if (version < 4 && arch === 'falchion') config.blade = { ...config.blade, legacySize: true };
     // Older hand-and-a-half swords used the type's standard span and grip
     // except for the long Cleveland grip and the measured Met cross.
     if (version < 4 && arch === 'bastardSword' && config.form !== 'swiss') {
@@ -311,6 +321,38 @@ if (import.meta.env.DEV) {
   for (const a of Object.keys(SWORD_TYPES) as ArchetypeKey[]) {
     for (const form of FORMS[a] ?? []) {
       const c = applyForm({ archetype: a, ...SWORD_TYPES[a].defaults }, form);
+      if (a === 'falchion') {
+        const original = falchionParts(c);
+        const keys = ['cross', 'disc', 'handle'] as const;
+        const free = decodeSwordHash(encodeSwordHash({ ...c, form: undefined }))?.config;
+        if (!free || keys.some(k => original[k] && original[k] === falchionParts(free)[k]))
+          console.error('[shareUrl] the free falchion took a named fitting', form.id);
+        const edits: [Partial<SwordConfig>, typeof keys[number] | undefined][] = [
+          [{ finish: { ...c.finish, gripColor: '#92512e', age: 1, hardwareTone: 'gilt', steelFinish: 'polished' } }, undefined],
+          [{ blade: { ...c.blade, profile: 'short' }, guard: { ...c.guard, engraved: !c.guard.engraved }, pommel: { ...c.pommel, engraved: !c.pommel.engraved } }, undefined],
+          [{ guard: { ...c.guard, terminal: 'finial' } }, 'cross'],
+          [{ guard: { ...c.guard, cm: 21 } }, 'cross'],
+          [{ pommel: { ...c.pommel, style: 'wheel' } }, form.hilt ? undefined : 'disc'],
+          [{ grip: { ...c.grip, cm: 14 } }, 'handle'],
+          [{ finish: { ...c.finish, gripMaterial: 'cord' } }, 'handle'],
+        ];
+        for (const [edit, changed] of edits) {
+          const back = decodeSwordHash(encodeSwordHash({ ...c, ...edit }))?.config;
+          const parts = back && falchionParts(back);
+          if (!parts || keys.some(k => (parts[k] !== original[k]) !== (k === changed)))
+            console.error('[shareUrl] the falchion lost a fitting', form.id, edit);
+        }
+        // Another cross and pommel, shared, then the Form's own again: decorated as they were, or plain as the user left them.
+        const bare = { ...c, guard: { ...c.guard, engraved: undefined }, pommel: { ...c.pommel, engraved: undefined, enamel: undefined } };
+        for (const from of [c, bare]) {
+          const away = carryEngraving(from, { ...from, guard: { ...from.guard, terminal: 'knob' }, pommel: { ...from.pommel, style: 'wheel' } });
+          const sent = decodeSwordHash(encodeSwordHash(away))?.config ?? away;
+          const back = carryEngraving(sent, { ...sent, guard: { ...sent.guard, terminal: from.guard.terminal }, pommel: { ...sent.pommel, style: from.pommel.style } });
+          if (away.guard.engraved || away.pommel.engraved || !!back.guard.engraved !== !!from.guard.engraved
+            || !!back.pommel.engraved !== !!from.pommel.engraved || back.pommel.enamel !== from.pommel.enamel)
+            console.error('[shareUrl] the falchion changed its engraving', form.id);
+        }
+      }
       if (a === 'greatsword') {
         const original = greatParts(c)!;
         const edits: [Partial<SwordConfig>, 'bar' | 'cap' | 'hide' | undefined][] = [
@@ -399,6 +441,12 @@ if (import.meta.env.DEV) {
   if (early?.finish.gripColor !== '#4A1118' || early.grip.cm !== 28 || early.guard.cm !== undefined ||
       custom?.finish.gripColor !== '#226633' || custom.guard.cm !== 40 || custom.grip.cm !== 27)
     console.error('[shareUrl] the two-handers lost their original hilt settings');
+  const oldKnife = decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v: 3, a: 'falchion', f: 'grossesMesser' })))?.config;
+  if (oldKnife?.finish.hardwareTone !== 'darkIron') console.error('[shareUrl] the earlier Messer changed metal');
+  for (const f of ['conyers', 'thorpe']) {
+    const plain = decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v: 3, a: 'falchion', f })))?.config;
+    if (!plain || plain.guard.engraved || plain.pommel.engraved || plain.pommel.enamel) console.error('[shareUrl] the earlier falchion acquired engraving');
+  }
   // Each released two-hander, and its hilt on the Montante's blade: blade, width, grip and cross in cm.
   const released = { montante: [122, 4.8, 38, 40], gothic: [117, 5.8, 28, undefined], earlyTwoHander: [117, 5.8, 27, undefined] };
   const size = (c: SwordConfig) => { const { length, halfWidth } = bladeSpec(c); return canon([Math.round(length * 1000) / 10, Math.round(halfWidth * 2000) / 10, c.grip.cm, c.guard.cm]); };
@@ -407,6 +455,22 @@ if (import.meta.env.DEV) {
     const again = saved && decodeSwordHash(encodeSwordHash(saved))?.config;
     if (!saved || size(saved) !== canon(profile ? [122, 4.8, own[2], own[3]] : own) || canon(again) !== canon(saved)
       || bladeSpec(applyForm(saved, currentForm(saved)!)).length !== bladeSpec(baseFor('greatsword', f)).length) console.error('[shareUrl] a two-hander shared earlier changed size', f, v, profile);
+  }
+  // Each released falchion blade on every Form: length, width at the hilt and at the widest, in cm. A new link carries the new one.
+  const blades = { cleaver: [[74, 3.8, 10.8], [74, 3.8, 10.85]], narrow: [[80, 4.8, 5.59], [80, 4.8, 5.6]], short: [[64, 5.5, 9.89], [64, 5.5, 9.89]], messer: [[101, 4.4, 4.49], [101, 4.4, 5.43]] };
+  const measure = (c: SwordConfig) => {
+    const s = bladeSpec(c), widths = Array.from({ length: 101 }, (_, i) => { const w = halfWidths(s, i / 100); return w.spine + w.edge; });
+    return canon([s.length, widths[0], Math.max(...widths)].map((m) => Math.round(m * 1e4) / 100));
+  };
+  for (const { id } of FORMS.falchion) for (const [profile, [first, now]] of Object.entries(blades)) {
+    for (const v of [1, 2, 3]) {
+      const saved = decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v, a: 'falchion', f: id, b: { profile } })))?.config;
+      const again = saved && decodeSwordHash(encodeSwordHash(saved))?.config;
+      if (!saved || measure(saved) !== canon(first) || canon(again) !== canon(saved)) console.error('[shareUrl] a falchion shared earlier changed its blade', id, v, profile);
+    }
+    const sword = baseFor('falchion', id), fresh = { ...sword, blade: { ...sword.blade, ...profileBlade(BLADE_PROFILES.falchion!.find((p) => p.id === profile)!) } };
+    const back = decodeSwordHash(encodeSwordHash(fresh))?.config;
+    if (!back || back.blade.legacySize || measure(back) !== canon(now)) console.error('[shareUrl] a new falchion lost its blade', id, profile);
   }
   const hostile = toBase64Url('{"v":1,"a":"armingSword","g":{"cm":1e9,"style":"nope","mm":{},"__proto__":{"x":1}},"x":{"gripColor":1,"age":1e999},"b":{"length":"huge"}}');
   const got = decodeSwordHash(`s=${hostile}`)?.config, def = baseFor('armingSword');

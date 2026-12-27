@@ -1,6 +1,6 @@
 import type { SwordConfig } from '../store/configStore';
 import { currentForm, matchesForm, periodNote } from './forms';
-import { hiltSpec } from './hilt';
+import { hiltSpec, showsEnamel } from './hilt';
 import { ECUSSON_YEARS, GRIPS, GUARDS, MESSER_CAPS, POMMELS, RING_CHOICES, STEELS, TERMINALS } from '../presets/forge';
 
 // Master Gustav's word on the sword, for the Armory Card. One voice: a working smith, first person, dry, concrete,
@@ -46,7 +46,7 @@ export function smithVerdict(config: SwordConfig): SmithVerdict {
       ? 'A waved edge, because you asked.'
       : config.guard.wire
         ? 'Silver and copper wire, hammered in cold.'
-        : config.pommel.enamel
+        : showsEnamel(config)
           ? 'Champlevé on the pommel. Meant to be seen.'
           : config.finish.steelFinish === 'patternWelded'
             ? 'Twisted rods, welded and ground back.'

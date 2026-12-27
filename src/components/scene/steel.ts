@@ -11,15 +11,14 @@ import { surface } from './surface';
 // once the program is built. Only the Swiss profile has its own grind among the bastard sword blades.
 const STEEL = new Map<string, THREE.MeshPhysicalMaterial>();
 const key = (finish: SteelFinish, type: ArchetypeKey, swiss: boolean) =>
-  swiss ? `${finish}-swiss` :
-  type === 'armingSword' || type === 'vikingSword' || type === 'longsword' || type === 'bastardSword' || type === 'estoc' || type === 'greatsword' ? `${finish}-${type}` : finish;
+  `${finish}-${swiss ? 'swiss' : type}`;
 const FINISHES: SteelFinish[] = ['polished', 'satin', 'patternWelded'];
 
 export function steelMaterial(finish: SteelFinish, archetype: ArchetypeKey, swiss = false): THREE.MeshPhysicalMaterial {
   const id = key(finish, archetype, swiss);
   if (!STEEL.has(id)) {
     const estoc = archetype === 'estoc', bastard = archetype === 'bastardSword', great = archetype === 'greatsword', hero = archetype === 'longsword' || estoc || great || (bastard && !swiss), arming = archetype === 'armingSword';
-    const wear = surface('blade', undefined, undefined, { hero, arming, swiss, viking: archetype === 'vikingSword', estoc, bastard, great, pattern: finish === 'patternWelded' });
+    const wear = surface('blade', undefined, undefined, { hero, arming, swiss, viking: archetype === 'vikingSword', falchion: archetype === 'falchion', estoc, bastard, great, pattern: finish === 'patternWelded' });
     const m = new THREE.MeshPhysicalMaterial({ metalness: 1, anisotropyRotation: Math.PI / 2 });
     m.onBeforeCompile = wear.props.onBeforeCompile;
     m.customProgramCacheKey = wear.props.customProgramCacheKey;

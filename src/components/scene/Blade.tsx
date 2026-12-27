@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { useEffect, useLayoutEffect, useMemo } from 'react';
 import type { SteelFinish } from '../../store/configStore';
-import { sectionAtHilt, sectionCreases, takesFuller } from '../../presets/bladeSections';
+import { sectionAtHilt, sectionCreases } from '../../presets/bladeSections';
 import type { ProfilePoint } from '../../presets/bladeProfiles';
 import { RICASSO, flameOffset, halfWidths, type BladeSpec } from '../../lib/bladeSpec';
 import { greatStations, hookCentre, spurSection } from '../../lib/greatBlade';
 import { surface } from './surface';
 import { BLUNT, LENS_BEVEL, LONG_BEVEL, TIP_THICK_T, bladeHalfThickness, bladeSection, fullerBlend, hiltBlend, withHilt } from './bladeFace';
+import { falchionBlade } from './falchionBlade';
+import { LOW_TIER } from '../../lib/tier';
 import { steelMaterial, updateSteel } from './steel';
 
 // The blade is built ring by ring along its length from a cross-section perimeter (presets/bladeSections.ts)
@@ -54,20 +56,6 @@ function refine(per: ProfilePoint[], hard: Set<number>, steps = 4): { pts: Profi
   }
   return { pts, crease };
 }
-
-// The falchion's broad wedge faces are flat planes: each mirrors one patch of the room evenly, so the face read as
-// flat paint and its finish marks as blotches on it. They are shaded as a convex grind instead: across the face
-// (from the edge bevel's line to the back's shoulder) the normals lean out toward the edge and toward the back, up to
-// CROWN at either side, so the face catches a smooth highlight gradient. Shading only: the outline, the thickness and
-// everything fitted to the blade (the cross, the écusson) stay as they are.
-// The Conyers blade (a groove placed by measure) follows its description instead: "a slight hollow on both sides" between
-// the groove and the edge (Hodges 1892), so there the lean is reversed (a shallow concave face) and the band from the
-// groove to the back stays flat.
-const CROWN = Math.tan(THREE.MathUtils.degToRad(8)), FACE_FROM = -0.88, FACE_TO = 0.975;
-const crownLean = (x: number, hollowTo?: number) => {
-  if (hollowTo !== undefined) return x > FACE_FROM && x < hollowTo ? -CROWN * (2 * (x - FACE_FROM) / (hollowTo - FACE_FROM) - 1) : 0;
-  return x > FACE_FROM && x < FACE_TO ? CROWN * (2 * (x - FACE_FROM) / (FACE_TO - FACE_FROM) - 1) : 0;
-};
 
 // Rings at t: evenly spaced along the outline rather than along the blade, so where the edge sweeps fast
 // (the point, the clip) there are more of them and the curve stays smooth. Along the straight body the
@@ -153,9 +141,13 @@ function ringStations(s: BladeSpec, base: number, nicks: number): number[] {
 }
 
 function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
+  if (s.archetype === 'falchion' && s.singleEdged) {
+    const rings = ringStations(s, LOW_TIER ? 96 : 180, nicks);
+    return falchionBlade(s, rings, (t, back) => edgeWear(t, back ? 'spine' : 'edge', nicks) * Math.min(s.halfWidth, NICK_REACH));
+  }
   const estoc = s.archetype === 'estoc', great = s.archetype === 'greatsword';
   const stations = ringStations(s, estoc ? 84 : s.flame ? 360 : 240, nicks), segments = stations.length - 1;
-  const hard = sectionCreases(s.section, takesFuller(s.section) ? s.fuller : 'none', s.grooveAt);
+  const hard = sectionCreases(s.section);
   if (estoc && s.section === 'square') for (const j of [6, 8, 20, 22]) hard.add(j);
   if (estoc && s.section === 'triangular') for (const j of [3, 5, 9, 11]) hard.add(j);
   if (s.longRunout && (s.fuller === 'double' || s.typeXI || s.typeXIV)) { hard.add(7); hard.add(21); }
@@ -174,7 +166,6 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   const rings: THREE.Vector3[][] = [];
   // Facets ground in their own pass: only sections with a ridge, and not where a fuller replaces the ridge.
   const ridged = RIDGED.has(s.section), fullerAt: number[] = [];
-  const convex = s.archetype === 'falchion' && s.section === 'wedge', hollowTo = s.grooveAt === undefined ? undefined : s.grooveAt - 0.065;
   // For the age shader: how near each point is to a cutting edge, and how deep it sits in a fuller.
   const arming = s.archetype === 'armingSword';
   const bevel = estoc ? .918 : s.acutePoint ? LONG_BEVEL : s.section === 'lenticular' && (s.longRunout || s.fuller === 'single' || s.fuller === 'none') ? LENS_BEVEL : 0.951;
@@ -301,7 +292,6 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
           const drift = .061 * Math.sin(7.5 * t + (table ? .3 : side)) + .014 * Math.sin(17 * t);
           nrm.setX(nrm.x + (lean + drift) * (1 - fullerAt[i])).normalize();
         }
-        if (convex) nrm.setX(nrm.x + crownLean(x, hollowTo)).normalize();
         // The flats next to the central ridge run straight out onto the lugs.
         // Derive their normals from the distal taper, independent of the widening quads.
         if (great && flat && Math.abs(x) > (s.section === 'hexagonal' ? .56 : .44) && Math.abs(x) < .924) {

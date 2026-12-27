@@ -5,7 +5,8 @@ import { BLUING, OXIDE_REFLECTION } from './bluing';
 import { BLADE_REFLECTION, FILING, HANDLED_HIDE, STOCK_METAL } from './bastardSteel';
 import { bladeScratches } from './bladeScratches';
 import { greatBinding, greatBounce, greatPolish, greatTraces, greatWire, markSeed } from './greatSurface';
-import { isEstocFitting, isGreatFitting, tooling, type Fitting } from './fittings';
+import { falchionBrush, falchionNormal, falchionCuts, falchionDragon, falchionGlass, falchionGrip, falchionLight, falchionMetal, falchionPolish, falchionSatin, falchionStone } from './falchionFinish';
+import { isEstocFitting, isFalchionFitting, isGreatFitting, tooling, type Fitting } from './fittings';
 import * as THREE from 'three';
 import { longGrind, silverWire } from '../../lib/hilt';
 import { LOW_TIER } from '../../lib/tier';
@@ -209,7 +210,7 @@ function setInlay(config: SwordConfig) {
 }
 
 export function setSurfaceFinish(config: SwordConfig, bladeLength: number, longRunout = false) {
-  if (['longsword', 'bastardSword', 'armingSword', 'vikingSword', 'estoc', 'greatsword'].includes(config.archetype)) requestToolMarks();
+  requestToolMarks();
   setInlay(config);
   const h = hiltFinish(config.archetype, config.finish.hardwareTone), g = gripFinish(config.archetype, config.finish.gripMaterial);
   ESTOC_SHAPED_BAR.value = config.archetype === 'estoc' && config.guard.style !== 'longBar';
@@ -252,6 +253,7 @@ type Recipe = {
   estoc?: boolean;     // the estoc's modelled parts: its branches compile only here, the other types' only elsewhere
   bastard?: boolean;   // the hand-and-a-half sword, in the same way
   great?: boolean;     // the greatsword, in the same way
+  falchion?: boolean;  // the falchion, in the same way
   fitting?: Fitting;
   barSpan?: number;
   mapping: 'blade' | 'triplanar';
@@ -311,7 +313,7 @@ const float uEarly = 0.;
 uniform float uEstoc;
 uniform bool uEstocBurnish;
 uniform float uEstocFileStart;
-#elif defined(SURF_GREAT)
+#elif defined(SURF_GREAT) || defined(SURF_FALCHION)
 const float uEarly = 0., uEstoc = 0., uEstocFileStart = -1.;
 const bool uEstocBurnish = false;
 #else
@@ -322,9 +324,16 @@ const bool uEstocBurnish = false;
 #ifdef SURF_BASTARD
 uniform bool uBlued, uRaised, uChased, uTurned;
 uniform float uHandStock;
+#elif defined(SURF_FALCHION)
+uniform float uHandStock;
+uniform bool uTurned;
+const bool uBlued = false, uRaised = false, uChased = false;
 #else
 const float uHandStock = 0.;
 const bool uBlued = false, uRaised = false, uChased = false, uTurned = false;
+#endif
+#ifdef SURF_FALCHION
+uniform float uFalchion;   // the grip: 1 leather, 2 ash
 #endif
 varying vec4 vBarTangent;
 varying vec4 vWire;
@@ -344,6 +353,8 @@ const bool uEstocType = true, uBastardType = false, uGreat = false, uArmingGrip 
 const bool uEstocType = false, uBastardType = true, uGreat = false, uArmingGrip = false, uLongsword = false;
 #elif defined(SURF_GREAT)
 const bool uEstocType = false, uBastardType = false, uGreat = true, uArmingGrip = false, uLongsword = false;
+#elif defined(SURF_FALCHION)
+const bool uEstocType = false, uBastardType = false, uGreat = false, uArmingGrip = false, uLongsword = false;
 #else
 const bool uEstocType = false, uBastardType = false, uGreat = false;
 uniform bool uArmingGrip, uLongsword;
@@ -369,7 +380,7 @@ uniform float uFinReady;
 uniform vec4 uFinA, uFinB, uFinC, uFinD, uFinE;
 uniform float uFinLen, uScratchDepth;
 uniform sampler2D uLily;
-#if defined(SURF_ESTOC) || defined(SURF_BASTARD) || defined(SURF_GREAT)
+#if defined(SURF_ESTOC) || defined(SURF_BASTARD) || defined(SURF_GREAT) || defined(SURF_FALCHION)
 const bool uArmingX = false, uLilyOn = false, uLongGrind = false, uFineGrind = false, uTypeXX = false;
 #else
 uniform bool uArmingX, uLilyOn, uLongGrind, uFineGrind, uTypeXX;
@@ -379,7 +390,7 @@ uniform bool uArmingX, uLilyOn, uLongGrind, uFineGrind, uTypeXX;
 uniform sampler2D uHiltMap;
 uniform float uHiltReady;
 uniform bool uSilver;
-#if defined(SURF_ESTOC) || defined(SURF_GREAT)
+#if defined(SURF_ESTOC) || defined(SURF_GREAT) || defined(SURF_FALCHION)
 const bool uLongGrip = false;
 #elif defined(SURF_BASTARD)
 const bool uLongGrip = true;
@@ -494,10 +505,10 @@ const THIN_NORMAL = /* glsl */ `
 // Polished with use (fHaze): a haze, rougher where the polish cloud is dull, so the mirror goes soft in patches. Only
 // in the cloud's dull patches: an even haze widened the softbox's highlight into a clipped band; the milky look comes
 // from the cloud's albedo growing with use.
-const FINISH_BLADE = /* glsl */ `
+const finishBlade = (falchion = false) => /* glsl */ `
     vec2 fp = vSurfPos.yx;
     #if defined(SURF_LENS)
-      // Stagger the strokes and break their length at each pass of the stone.
+${falchion ? falchionSatin : `      // Stagger the strokes and break their length at each pass of the stone.
       float across = vSurfZone.x;
       float station = vSurfPos.y + uFinLen * 0.5;
       vec4 fT2 = texture2D(uFinMap, vec2(fp.x / .193, fp.y / .079 + .32 * station));
@@ -507,7 +518,7 @@ const FINISH_BLADE = /* glsl */ `
       vec4 fT = texture2D(uFinMap, (fp - vec2(.026, .62 * drift)) / vec2(.083, .064));
       fT.r = mix(fT.r, tool.r, uHeroReady * smoothstep(.19, .74, tool.b));
       fT.r = mix(.5, fT.r, .27 + .65 * fT2.b);
-      fT2.a = mix(1.0, fT2.a, .97);
+      fT2.a = mix(1.0, fT2.a, .97);`}
     #elif defined(SURF_HERO)
       vec4 fT2 = texture2D(uFinMap, fp / vec2(.185, .071));
       vec2 stone = fp + vec2(.018, .00029 * (fT2.b - .5));
@@ -554,7 +565,7 @@ const FINISH_BLADE = /* glsl */ `
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.047, 0.055), fSkin);
     #if defined(SURF_LENS)
       float floorMask = smoothstep(0.01, 0.27, vSurfRecess);
-      #ifdef SURF_SWISS
+${falchion ? falchionStone : `      #ifdef SURF_SWISS
       // The stone left a cleaner groove and a bloom of grey towards the rounded point.
       float pressure = texture2D(uSurfMap, stone / vec2(.097, .058)).b - .5;
       float scuff = texture2D(uBladeScratches, vec2(station / .508, .5 + fp.y / .064)).r;
@@ -598,9 +609,12 @@ const FINISH_BLADE = /* glsl */ `
         diffuseColor.rgb *= (.91 - .21 * vSurfEdge + .12 * scuff + .12 * pressure) * (1.0 - .11 * vSurfRecess);
       #else
       fRough += mix(-0.009, 0.101, mirror);
+      #ifdef SURF_FALCHION
+        fRough += (.014 * fGrind - .04 * pressure + .061 * scuff) * finKeep;
+      #endif
       diffuseColor.rgb *= (0.835 - 0.207 * vSurfEdge + 0.16 * scuff + 0.26 * pressure) * (1.0 - 0.24 * floorMask);
       #endif
-      #endif
+      #endif`}
     #elif defined(SURF_HERO)
       float file = 0., scuff = 0.;
       if (uLongsword) {
@@ -672,7 +686,7 @@ const FINISH_BLADE = /* glsl */ `
     float fPat = 0.0;
     #ifdef SURF_PATTERN
     {
-      #if defined(SURF_LENS) && !defined(SURF_VIKING) && !defined(SURF_SWISS)
+      #if defined(SURF_LENS) && !defined(SURF_VIKING) && !defined(SURF_SWISS) && !defined(SURF_FALCHION)
       // Alternate straight stock with turns of two counter-wound rods.
       // Integrate the twist rate so each layer continues into the straight.
       float xRod = across / uFinE.z;
@@ -721,8 +735,8 @@ const FINISH_BLADE = /* glsl */ `
 // driven by the part's shape), under the age layers: file strokes, forge-black scale over hammer facets, or a cast
 // skin with pinholes, by tone; the edges and rims rubbed brighter; gilt burnished and frosted, thinning on the high
 // points and wearing through on the edges and bosses with age.
-const finishHilt = (traces: boolean) => /* glsl */ `
-    #ifdef SURF_GREAT
+const finishHilt = (traces: boolean, falchion?: boolean) => /* glsl */ `
+    #if defined(SURF_GREAT) || defined(SURF_FALCHION)
       vec3 stock = diffuseColor.rgb;
     #endif
     vec4 hT = hiltSample(uHiltA.x);
@@ -811,6 +825,9 @@ const finishHilt = (traces: boolean) => /* glsl */ `
           float rim = smoothstep(uEstocFileStart, uEstocFileStart + .003, length(vSurfPos.xy));
           fileWeight -= rim * smoothstep(.34, .87, across);
         }
+        #ifdef SURF_FALCHION
+        if (uHandStock < .5)
+        #endif
         if (!uBastardType) {
           // On the wheel and long bar the last pass of the stone runs
           // uninterrupted across the older, overlapping file cuts.
@@ -899,7 +916,11 @@ const finishHilt = (traces: boolean) => /* glsl */ `
       float sheen = hEdge * (1.0 - cavity);
       float rub = hBlackK * (1.0 - 0.6 * aPatina);
       diffuseColor.rgb *= (0.51 + 0.115 * filing + 0.062 * pressure - 0.48 * pits + 0.093 * sheen + 0.5 * rub - 0.12 * stain) * (1.0 - 0.75 * seat);
+      #ifdef SURF_FALCHION
+      if (uHiltA.w > .5) {
+      #else
       if ((uLongsword || uBastardType || uGreat) && uHiltA.w > .5) {
+      #endif
         diffuseColor.rgb = longGilt(.2 + .62 * sheen + .24 * pressure, max(seat, .6 * stain), hWorn) * (.96 + .16 * filing - .2 * pits);
         hRough -= .1 * hFrost;
       }
@@ -958,6 +979,9 @@ const finishHilt = (traces: boolean) => /* glsl */ `
         }
         #endif
         // Filed wheel and bar. The blade mouth and tang seat hold darker oxide.
+        #ifdef SURF_FALCHION
+        if (uHandStock < .5 && uHiltA.w < .5)
+        #endif
         if (!uBastardType && !uGreat) {
           float corner = smoothstep(.34, .94, hEdge) * (1. - seat) * (1. - 2.8 * rivet);
           float shadow = max(seat, .62 * cavity);
@@ -965,6 +989,9 @@ const finishHilt = (traces: boolean) => /* glsl */ `
           diffuseColor.rgb *= (.68 + .27 * burnish + .18 * filing + .61 * corner)
                             * (1. - shadow * vec3(.53, .59, .66));
           hRough += .066 - .098 * burnish - .064 * corner + .071 * shadow + .16 * rivet;
+          #ifdef SURF_FALCHION
+${falchionMetal(falchion)}
+          #endif
           ${FISHTAIL_METAL}
           if (uEstoc > .5) {
             // Oxide at the seat, stone polish broken by the last few hammer blows.
@@ -1239,7 +1266,7 @@ function compile(recipe: Recipe) {
   if (baked && (!norse || baked === 'binding')) defines.SURF_FITTED = '';
   if (norse && baked !== 'binding') defines.SURF_NORSE = '';
   if (baked === 'binding') defines.SURF_HIDE = '';
-  const lens = recipe.arming || recipe.viking || recipe.swiss;
+  const lens = recipe.arming || recipe.viking || recipe.swiss || (recipe.falchion && k === 'blade');
   if (lens) defines.SURF_LENS = '';
   if (recipe.swiss) defines.SURF_SWISS = '';
   if (recipe.viking) defines.SURF_VIKING = '';
@@ -1247,6 +1274,7 @@ function compile(recipe: Recipe) {
   if (recipe.estoc) defines.SURF_ESTOC = '';
   if (recipe.bastard) defines.SURF_BASTARD = '';
   if (recipe.great && !recipe.bastard) defines.SURF_GREAT = '';
+  if (recipe.falchion) defines.SURF_FALCHION = '';
   if (recipe.pattern) defines.SURF_PATTERN = '';
   const hiltMetal = k === 'iron' || k === 'copper';
   const traces = !!(recipe.great && baked && hiltMetal);
@@ -1482,6 +1510,7 @@ function compile(recipe: Recipe) {
   const engraveCut = eg ? `
     float sCut = 0.0, sField = 0.0, eH = 0.0, eKeep = 1.0, eHalo = 0.0, eRel = 0.0, eWall = 0.0, eGloss = 0.45;
     ${chasing}
+    ${recipe.falchion ? falchionCuts : ''}
     if (uEngOn.x > 0.5${baked && !norse ? ' && !uBow' : ''}) {
       vec3 eN = normalize(vSurfNormal);
       float eFace = smoothstep(0.18, 0.4, abs(eN.z)) * (uEngOn.x < 1.5 && uEngOn.w == 1. ? 1. : uEngReady);
@@ -1555,6 +1584,7 @@ function compile(recipe: Recipe) {
         vec3 eCol = mix(mix(eBare, eNiello, eKeep), eSteel, uEngOn.y);
         // Buried, the groove fills with the corrosion round it: only its walls are left to read.
         eCol = mix(eCol, diffuseColor.rgb * 0.75, aRust);
+        ${recipe.falchion ? falchionDragon : ''}
         diffuseColor.rgb = mix(diffuseColor.rgb, eCol, sCut);
         // The burr beside the cut, burnished by the cloth: a bright lip on bright metal, dull on dark iron.
         diffuseColor.rgb *= 1.0 + mix(0.45, 0.15, uEngOn.y) * eHalo * (1.0 - sCut);
@@ -1578,6 +1608,7 @@ function compile(recipe: Recipe) {
       // Seen through the glass, the metal floor lifts the middle of each cell a little; the walls shade its edges.
       float eDeep = clamp(1.0 - 2.5 * eWall, 0.0, 1.0);
       vec3 eGlass = uEngB.rgb * mix(0.25, 1.15, eDeep) * (1.0 - 0.35 * aPatina);
+      ${recipe.falchion ? '// The right half of the shield is black.\n      if (uEngOn.x > 2.5 && uEngOn.w == 1. && vSurfUv.x > .5) eGlass = vec3(.003, .002, .003);' : ''}
       eGlass = mix(eGlass, vec3(0.03, 0.021, 0.015), 0.85 * aRust);   // buried: crazed and dirtied over
       diffuseColor.rgb = mix(diffuseColor.rgb, eGlass, sField);
     }` : '';
@@ -1597,8 +1628,8 @@ function compile(recipe: Recipe) {
       aPatina *= .37;
       aRust *= .18;
     }` : ''}
-    ${k === 'blade' ? FINISH_BLADE + LILY : ''}
-    ${hiltMetal ? finishHilt(traces) : ''}
+    ${k === 'blade' ? finishBlade(recipe.falchion) + LILY : ''}
+    ${hiltMetal ? finishHilt(traces, recipe.falchion) : ''}${hiltMetal && recipe.falchion ? falchionBrush : ''}
     ${engraveCut}
     ${k === 'leather' ? `
     #ifdef SURF_FITTED
@@ -1655,7 +1686,7 @@ function compile(recipe: Recipe) {
         // The ridges flatten under the fingers and the exposed skin takes a gloss.
         hand += 1.64 * vWire.z * (1. - aPatina);
         diffuseColor.rgb *= 1. + .24 * vWire.z;
-      }`}
+      }${recipe.falchion ? falchionGrip : ''}`}
     #endif
     #endif
     // Leather and cord: the dye takes unevenly (cloudy 1–3 cm); handling grimes it over (mottle fades with age).
@@ -1766,7 +1797,7 @@ function compile(recipe: Recipe) {
     ${recipe.wrap === 'cord' ? 'if (uLongsword || uBastardType) roughnessFactor = .88 - .13 * (1. - smoothstep(.015, .048, abs(vSurfPos.y - .008)));' : ''}
     ${recipe.wrap === 'cord' ? 'if (uArmingGrip) roughnessFactor -= .25 * (1. - smoothstep(.013, .048, abs(vSurfPos.y - .003)));' : ''}
     // The groove: niello satin, the bare floor and the cut steel rougher; a relief's ground matte. Enamel is glass.
-    ${eg ? 'roughnessFactor = mix(mix(roughnessFactor, mix(mix(0.6, eGloss, eKeep), 0.6, uEngOn.y), sCut * (1.0 - eRel)) + 0.3 * eHalo * eRel - 0.08 * sCut * eRel, (uEstocType ? .206 : .05) + 0.3 * aPatina + 0.5 * aRust, sField);' : ''}
+    ${eg ? 'roughnessFactor = mix(mix(roughnessFactor, mix(mix(0.6, eGloss, eKeep), 0.6, uEngOn.y), sCut * (1.0 - eRel)) + 0.3 * eHalo * eRel - 0.08 * sCut * eRel, (' + (recipe.falchion ? 'uEngOn.x > 2.5 ? .136' : 'uEstocType ? .206') + ' : .05) + 0.3 * aPatina + 0.5 * aRust, sField);' : ''}
     ${organic ? 'roughnessFactor = mix(roughnessFactor - 0.06 * aWear * (1.0 - aPatina), 0.72, aRust);' : 'roughnessFactor = mix(roughnessFactor + 0.18 * aPatina, 0.9, max(sRust, 0.5 * aRust));'}
     ${recipe.fitting && organic ? 'roughnessFactor = clamp(roughnessFactor - 0.112 * hand + 0.14 * cavity' + (recipe.great ? ' - .101 * vWire.w' : '') + ', 0.27, 0.98);' : ''}
     ${norse && organic ? 'roughnessFactor = clamp(roughnessFactor + .103 - .056 * hand + .097 * crown - .12 * grain - .038 * press - hide * .058 * hand - .18 * pores, .39 - .04 * hide, 1.0);' : ''}
@@ -1821,7 +1852,8 @@ function compile(recipe: Recipe) {
       #endif
       normal = normalize(normal + fileAxis * slopes.x + cross(normal, fileAxis) * vBarTangent.w * slopes.y);
     #endif
-    ${recipe.great && k === 'leather' && baked ? 'sDetail = .5 + (.31 + (vWire.w < .5 ? .52 * smoothstep(.87,.99,lift) : 0.)) * (sDetail - .5);' : ''}
+    ${recipe.falchion && organic ? 'if (uFalchion > 1.5) normal = surfBump(nonPerturbedNormal, woodHeight, .000017);'
+      : recipe.falchion && hiltMetal ? falchionNormal : ''}${recipe.great && k === 'leather' && baked ? 'sDetail = .5 + (.31 + (vWire.w < .5 ? .52 * smoothstep(.87,.99,lift) : 0.)) * (sDetail - .5);' : ''}
     ${d.ch ? `normal = surfBump(normal, sDetail, ${f(norse && organic ? 0.000094 : baked && organic ? 0.00018 : (recipe.hero || baked) && hiltMetal ? 0.00002 : d.bump)} * ${k === 'leather' ? '(1.0 + 1.5 * aPatina - 0.8 * aRust)' : '1.0'} * surfFade(${f(d.tile)})${inlay ? ' * (1.0 - iSkin)' : ''});` : ''}
     ${norse && inlay ? `
     normal = normalize(normal + fileAxis * vBarTangent.w * barSlope);` : ''}
@@ -1829,6 +1861,7 @@ function compile(recipe: Recipe) {
     vec3 widthAxis = cross(vSurfAxis, normal);
     float rock = 0.009 * sin(67.0 * station + across * 4.0) + 0.004 * sin(161.0 * station - across);
     float honing = sign(across * vSurfNormal.z) * vSurfEdge * (abs(across) - 0.982) * 2.7;
+    ${recipe.falchion ? falchionPolish : ''}
     #if defined(SURF_VIKING) || defined(SURF_SWISS)
     normal = normalize(normal + widthAxis * (honing + .73 * rock + .012 * (tool.b - .5) + .009 * pressure - .03 * scuff) + vSurfAxis * (.3 * rock + .004 * fGrind));
     #else
@@ -1897,7 +1930,7 @@ function compile(recipe: Recipe) {
     ${eg ? `
     // Glass pools over the file marks. Only its meniscus reflects the cut.
     if (uEstocType && sField > .0) normal = normalize(mix(normal, nonPerturbedNormal, .89 * sField));
-    if (uEngOn.x > 0.5) normal = surfBump(normal, eH, 0.00022);` : ''}`;
+    ${recipe.falchion ? 'if (cutSlope) normal = cutNormal(normalize(mix(normal, nonPerturbedNormal, .94 * sField)), .00019 * eSlope); else ' : ''}if (uEngOn.x > 0.5) normal = surfBump(normal, eH, 0.00022);` : ''}`;
   return (shader: THREE.WebGLProgramParametersWithUniforms) => {
     shader.uniforms.uSurfMap = { value: MAP };
     shader.uniforms.uSurfTarnish = { value: TARNISH };
@@ -1924,6 +1957,7 @@ function compile(recipe: Recipe) {
       // Dried, grimed leather, cord and wood lose their sheen: the room's cool reflection on them fades with age,
       // so an old grip goes black-brown rather than blue-grey.
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${organic ? 'reflectedLight.indirectSpecular *= mix(1.0, 0.3, max(aPatina, aRust) * (1.0 - 0.6 * vSurfEdge * (1.0 - aRust)));' : ''}${recipe.wrap === 'cord' ? CORD_RIM : ''}
+      ${eg && recipe.falchion ? falchionGlass : ''}
       ${k === 'wood' ? HORN_GLOSS + `
         if (uBastardType && vSurfRecess < -1.5) {
           reflectedLight.indirectSpecular *= .34;
@@ -1944,6 +1978,10 @@ function compile(recipe: Recipe) {
         float wax = mix(.36, .51, hand) + .21 * vWire.w;
         reflectedLight.indirectSpecular *= wax;
         reflectedLight.directSpecular *= wax;` : `
+        ${recipe.falchion ? `if (uFalchion > 1.5) {
+          reflectedLight.indirectSpecular *= vec3(.38, .31, .23);
+          reflectedLight.directSpecular *= vec3(.40, .32, .23);
+        } else reflectedLight.indirectSpecular *= uFalchion < .5 ? .78 : .46;` : ''}
         if (uBastardType || uEstoc > .5) {
           // Oiled hide takes a warm polish. Its fibres screen the window
           // reflection most strongly when looking along the grip.
@@ -1969,7 +2007,9 @@ function compile(recipe: Recipe) {
       #if defined(SURF_HERO) || defined(SURF_LENS)
         // The narrow seats block the room's reflection before they block the key light.
         #ifdef SURF_BLADE
-          #if defined(SURF_LENS)
+          #ifdef SURF_FALCHION
+            float contact = .87 * (1. - smoothstep(-.0058, .009, station));
+          #elif defined(SURF_LENS)
             float contact = 1.0 - smoothstep(0.00045, 0.0034, station);
           #else
             float contact = 1.0 - smoothstep(0.0009, 0.0075, vSurfPos.y + 0.5 * uFinLen);
@@ -2062,6 +2102,7 @@ function compile(recipe: Recipe) {
             // The broad satin faces lose some reflected light between the grind marks.
             rolloff *= .91 + .068 * fGrind + .072 * vSurfEdge - .105 * bloom - .093 * scuff;
           #endif
+          ${recipe.falchion ? falchionLight : ''}
           if (uEstocType) rolloff *= (1. - .56 * vSurfRecess) * (1. - .18 * fFacet);
           ${recipe.arming && recipe.pattern ? `
           // The ground channel diffuses the coloured reflection of the forge.
@@ -2127,11 +2168,12 @@ const shaderFor = (key: string, recipe: Recipe) => {
 // `engrave`: this material's own engraving uniforms (engraveUniforms), for the guard's bar or a pommel's face; they
 // share the plain fitting's program. `inlay`: Viking wire inlay on this part; the pattern itself is a uniform
 // (setSurfaceFinish), never part of the program.
-export function surface(kind: Recipe['kind'], engrave?: EngraveUniforms, inlay?: Recipe['inlay'], opts: Pick<Recipe, 'pattern' | 'quiet' | 'wrap' | 'hero' | 'fitting' | 'barSpan' | 'arming' | 'swiss' | 'viking' | 'estoc' | 'bastard' | 'great'> & { wearId?: string } = {}) {
-  const estoc = opts.estoc || !opts.bastard && !opts.great && !!opts.fitting && isEstocFitting(opts.fitting);
+export function surface(kind: Recipe['kind'], engrave?: EngraveUniforms, inlay?: Recipe['inlay'], opts: Pick<Recipe, 'pattern' | 'quiet' | 'wrap' | 'hero' | 'fitting' | 'barSpan' | 'arming' | 'swiss' | 'viking' | 'estoc' | 'bastard' | 'great' | 'falchion'> & { wearId?: string } = {}) {
+  const estoc = opts.estoc || !opts.falchion && !opts.bastard && !opts.great && !!opts.fitting && isEstocFitting(opts.fitting);
   const great = opts.great || !opts.bastard && !!opts.fitting && isGreatFitting(opts.fitting);
-  const key = `surf-${kind}${inlay ? `-inlay-${inlay}` : ''}${opts.pattern ? '-pattern' : ''}${opts.quiet ? '-quiet' : ''}${opts.wrap ? `-wrap-${opts.wrap}` : ''}${opts.hero ? '-hero' : ''}${opts.swiss ? '-swiss' : opts.arming ? '-arming' : opts.viking ? '-viking' : ''}${isNorse(opts.fitting) ? '-norse' : opts.fitting ? '-fitted' : ''}${estoc ? '-estoc' : opts.bastard ? great ? '-great-stock' : '-bastard' : great ? '-great' : ''}`;
-  const base = shaderFor(key, { mapping: kind === 'blade' ? 'blade' : 'triplanar', kind, inlay, ...opts, estoc, great });
+  const falchion = opts.falchion || !!opts.fitting && isFalchionFitting(opts.fitting);
+  const key = `surf-${kind}${inlay ? `-inlay-${inlay}` : ''}${opts.pattern ? '-pattern' : ''}${opts.quiet ? '-quiet' : ''}${opts.wrap ? `-wrap-${opts.wrap}` : ''}${opts.hero ? '-hero' : ''}${opts.swiss ? '-swiss' : opts.arming ? '-arming' : opts.viking ? '-viking' : ''}${isNorse(opts.fitting) ? '-norse' : opts.fitting ? '-fitted' : ''}${estoc ? '-estoc' : opts.bastard ? great ? '-great-stock' : '-bastard' : great ? '-great' : falchion ? '-falchion' : ''}`;
+  const base = shaderFor(key, { mapping: kind === 'blade' ? 'blade' : 'triplanar', kind, inlay, ...opts, estoc, great, falchion });
   const onBeforeCompile = engrave || opts.fitting ? (shader: THREE.WebGLProgramParametersWithUniforms) => {
     base(shader);
     if (engrave) Object.assign(shader.uniforms, engrave);
@@ -2146,7 +2188,15 @@ export function surface(kind: Recipe['kind'], engrave?: EngraveUniforms, inlay?:
       const late = part.startsWith('long') || part === 'castillonTail' || part === 'milaneseTail' || part === 'castillonBar' || part === 'milaneseBar';
       if (opts.bastard) shader.uniforms.uHandStock = { value: great || isEstocFitting(part) || part === 'quatrefoilBar' || part === 'longSpiral'
         || part === 'nutCap' || part === 'threeCap' || part === 'fiveCap' || part === 'stopperCap' || part === 'ornateCap' ? engrave?.uCap.value ? 2 : 1 : 0 };
-      shader.uniforms.uTurned = { value: part === 'raisedCap' || part === 'ornateCap' || !!opts.bastard && part === 'estocDisc' };
+      if (falchion) {
+        // The round block and the four-leaf punch can appear together on the same casting.
+        const flower = opts.wearId?.endsWith('-quatrefoil');
+        const role = part === 'ash' ? opts.wearId === 'timber' ? 3 : 2 : part === 'scales' ? 0
+          : part === 'cylinder' ? 3 : part === 'nagel' ? 4 : opts.wearId?.startsWith('roundCross') ? flower ? 7 : 6 : flower ? 5 : 1;
+        shader.uniforms.uFalchion = { value: role };
+        shader.uniforms.uHandStock = { value: isFalchionFitting(part) ? 0 : engrave?.uCap.value ? 2 : 1 };
+      }
+      shader.uniforms.uTurned = { value: part === 'raisedCap' || part === 'ornateCap' || falchion && part === 'estocWheel' || (!!opts.bastard || falchion) && part === 'estocDisc' };
       shader.uniforms.uChased = { value: part === 'hookedCap' || part === 'hookedCross' || part === 'hookedGrip' };
       shader.uniforms.uRaised = { value: toolingIsPlain(part) };
       shader.uniforms.uBlued = { value: part === 'bluedCap' || part === 'bluedCross' || part === 'bluedGrip' };

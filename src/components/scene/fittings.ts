@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { armingBar, armingCap, fittedCap, longswordBar } from '../../lib/hilt';
 import { bastardParts } from '../../lib/bastardHilt';
 import { greatCaps, greatFiles, greatParts } from '../../lib/greatsword';
+import { falchionCaps, falchionFiles, falchionParts } from '../../lib/falchion';
 import { LOW_TIER } from '../../lib/tier';
 import type { SwordConfig } from '../../store/configStore';
 import { estocBraid, smoothCasting } from './estocForge';
@@ -26,6 +27,7 @@ const files = {
   ...estocFiles,
   ...customFiles,
   ...greatFiles,
+  ...falchionFiles,
   ...longBars,
   longWheel: 'longsword-wheel', longDisc: 'longsword-disc', longOrnate: 'longsword-ornate',
   longNut: 'longsword-nut', longSpiral: 'longsword-spiral',
@@ -40,7 +42,10 @@ const files = {
 export type Fitting = keyof typeof files;
 export const isEstocFitting = (part: Fitting) => files[part].startsWith('estoc-');
 export const isGreatFitting = (part: Fitting) => files[part].startsWith('great-');
+export const isFalchionFitting = (part: Fitting) => files[part].startsWith('falchion-');
 export const tooling = Object.fromEntries(Object.keys(files).map((part) => [part, { value: null }])) as Record<Fitting, { value: Texture | null }>;
+// The fine graver's lines of the Conyers and Thorpe fittings, drawn at their own scale.
+export const incisions: Partial<Record<Fitting, Texture>> = {};
 const listeners = new Set<() => void>();
 function subscribe(notify: () => void) {
   listeners.add(notify);
@@ -59,10 +64,12 @@ function load(part: Fitting) {
 
 async function readPart(part: Fitting) {
   const path = `${import.meta.env.BASE_URL}models/${files[part]}${LOW_TIER ? '-low' : ''}`;
-  const [{ scene }, relief] = await Promise.all([
+  const [{ scene }, relief, cuts] = await Promise.all([
     new GLTFLoader().loadAsync(`${path}.glb`),
     new TextureLoader().loadAsync(`${path}.webp`),
+    ['conyers', 'arms', 'beasts'].includes(part) ? new TextureLoader().loadAsync(`${path}-cuts.webp`) : null,
   ]);
+  if (cuts) { cuts.anisotropy = 4; incisions[part] = cuts; }
   relief.anisotropy = 4;
   const mesh = scene.children[0];
   if (!(mesh instanceof Mesh) || !['uv', 'normal', 'tangent', '_wire'].every(k => mesh.geometry.hasAttribute(k))) throw Error('Incomplete fitting');
@@ -71,7 +78,7 @@ async function readPart(part: Fitting) {
   if (LOW_TIER && (part === 'three' || part === 'five' || part === 'threeCap' || part === 'fiveCap' || part === 'tail' || part === 'ring')) smoothCasting(geo);
   if (part === 'estocOrnate') estocBraid(geo, LOW_TIER);
   geo.computeBoundingBox();
-  if (part.endsWith('Cross') || part.endsWith('Bar') || part in longBars || part === 'hooks' || part === 'square' || part === 'dragons' || part === 'cross' || part === 'bar' || part === 'quillons' || part === 'piercing') {
+  if (part === 'pierced' || part === 'messer' || part.endsWith('Cross') || part.endsWith('Bar') || part in longBars || part === 'hooks' || part === 'square' || part === 'dragons' || part === 'cross' || part === 'bar' || part === 'quillons' || part === 'piercing') {
     const pos = geo.getAttribute('position');
     const chart = new Float32BufferAttribute(new Float32Array(pos.count * 2), 2);
     for (let i = 0; i < pos.count; i++) chart.setXY(i, pos.getX(i), pos.getY(i));
@@ -136,9 +143,11 @@ const extraCaps = {
 const blued = assembly('bluedCross', 'bluedCap', 'bluedGrip');
 const raised = assembly('raisedCross', 'raisedCap');
 const hooked = assembly('hookedCross', 'hookedCap', 'hookedGrip');
-type Choice = EstocPart | keyof typeof customFiles | keyof typeof greatFiles;
-const choices = Object.fromEntries((Object.keys({ ...estocFiles, ...customFiles, ...greatFiles }) as Choice[]).map(id => [id, assembly(id)])) as Record<Choice, ReturnType<typeof assembly<Choice>>>;
+type Choice = EstocPart | keyof typeof customFiles | keyof typeof greatFiles | keyof typeof falchionFiles;
+const choices = Object.fromEntries((Object.keys({ ...estocFiles, ...customFiles, ...greatFiles, ...falchionFiles }) as Choice[]).map(id => [id, assembly(id)])) as Record<Choice, ReturnType<typeof assembly<Choice>>>;
 const foils = assembly('quatrefoilBar', 'piercing');
+const knife = assembly('scales', 'nagel');
+const knifeWood = assembly('tang', 'stud');
 function setOf(config: SwordConfig) {
   const type = config.archetype;
   if (type === 'armingSword') return arming;
@@ -146,7 +155,7 @@ function setOf(config: SwordConfig) {
 }
 
 function selection({ form, guard, pommel, grip, finish }: SwordConfig) {
-  return `${form}|${guard.style}|${guard.terminal}|${guard.ecusson}|${guard.rings}|${guard.cm}|${grip.cm}|${grip.length}|${pommel.style}|${grip.shape}|${finish.gripMaterial}|${finish.hardwareTone}`;
+  return `${form}|${guard.style}|${guard.terminal}|${guard.ecusson}|${guard.rings}|${guard.cm}|${grip.cm}|${grip.length}|${pommel.style}|${grip.shape}|${grip.hilt}|${grip.cap}|${finish.gripMaterial}|${finish.hardwareTone}`;
 }
 
 export function useFittings(config: SwordConfig) {
@@ -175,6 +184,15 @@ function earlySets(config: SwordConfig): (Assembly | undefined)[] {
     return [
       great.foil ? foils : choices[great.bar], choices[great.cap], great.hide && choices[great.hide],
       great.cover ? choices.cover : undefined, great.bow ? choices.bow : undefined,
+    ];
+  }
+  if (config.archetype === 'falchion') {
+    const { cross, disc, handle, knife: messer } = falchionParts(config), wrap = config.finish.gripMaterial;
+    const grip = messer ? (handle || wrap === 'wood' ? knife : choices.nagel) : handle && choices[handle];
+    return [
+      cross && choices[cross], disc && choices[disc], grip,
+      messer ? choices[config.grip.cap ?? 'beak'] : undefined,
+      messer && wrap === 'wood' ? knifeWood : undefined,
     ];
   }
   if (config.archetype === 'longsword') {
@@ -249,6 +267,11 @@ export function greatHilt(config: SwordConfig, early: Partial<Record<Fitting, Bu
   };
 }
 
+/** The Falchion's hilt, once every part of it is in. Until then the built-in hilt stands in as a whole. */
+export function falchionHilt(config: SwordConfig, early: Partial<Record<Fitting, BufferGeometry>>) {
+  if (config.archetype === 'falchion' && earlySets(config).every(set => !set || set.read())) return early;
+}
+
 /** Warm both pairs when the Form list or a station offering them opens. */
 export function prepareEarlyHilts(gl: WebGLRenderer, guard: boolean) {
   warmSets(gl, [norman, imperial, ...(guard ? Object.values(blanks) : [])]);
@@ -277,6 +300,16 @@ export function prepareGreatHilts(gl: WebGLRenderer, station?: string | null) {
   warmSets(gl, parts.map(part => choices[part]));
 }
 
+/** The hilts of the Falchion's Forms, once the first sword has appeared. */
+export function prepareFalchion(gl: WebGLRenderer, station?: string) {
+  if (station === 'guard') return warmSets(gl, [choices.plain, choices.knob, choices.finial, choices.flared, choices.hooked]);
+  if (station === 'pommel') return warmSets(gl, [...Object.values(falchionCaps).map(part => choices[part]), choices.beak, choices.cylinder]);
+  if (station === 'grip') return warmSets(gl, [knife, knifeWood, choices.beak, choices.estocDisc]);
+  if (station) return;
+  const parts = ['conyers', 'arms', 'ash', 'pierced', 'beasts', 'hide', 'messer', 'cylinder'] as const;
+  warmSets(gl, [...parts.map(part => choices[part]), knife]);
+}
+
 /** The parts a station offers on the hand-and-a-half sword, when it opens. */
 export function prepareHandFittings(gl: WebGLRenderer, station: string | null) {
   const set = station === 'guard' ? armFiles : station === 'pommel' ? capFiles : undefined;
@@ -300,8 +333,9 @@ function warmSets(gl: WebGLRenderer, sets: Assembly[]) {
     set.request().then(() => {
       if (gl.getContext().isContextLost()) return;
       for (const part of Object.keys(set.read() ?? {}) as Fitting[]) {
-        const map = tooling[part].value;
+        const map = tooling[part].value, cuts = incisions[part];
         if (map) gl.initTexture(map);
+        if (cuts) gl.initTexture(cuts);
       }
     });
   }

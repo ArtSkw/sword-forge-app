@@ -1,0 +1,149 @@
+import { BufferGeometry, Float32BufferAttribute, MathUtils, Vector3 } from 'three';
+import { halfWidths, type BladeSpec } from '../../lib/bladeSpec';
+
+const smooth = MathUtils.smoothstep;
+
+// Distance across the grind is measured from the cutting edge. Keep the
+// groove at a measured distance from the back as the belly widens.
+export function wedgeFace(s: BladeSpec, t: number, side: number) {
+  const { spine, edge, shift } = halfWidths(s, t);
+  const width = t === 1 ? 0 : spine + edge;
+  const thorpe = s.outline === 'narrow';
+  const messer = s.outline === 'messer';
+  // The Norwich cut holds its distance from the back. Its run-out
+  // before the clip is reconstructed. Only the depth dies away.
+  const runout = thorpe ? 1 - smooth(t, .47, .66) : 1 - smooth(t, s.fullerEnd - .102, s.fullerEnd);
+  const offset = s.backPoint ? spine * (1 - s.grooveAt!) : thorpe ? .0064 : .009;
+  const centre = width - Math.min(width * .55, offset);
+  const radius = Math.min(.058 * width, thorpe ? .00108 : .00083);
+  const channel = s.fuller === 'none' || (thorpe && side > 0) ? 0 : runout;
+  const clip = s.backPoint ? 0 : thorpe && !s.legacy ? smooth(t, .68, .84) : smooth(t, s.clipT - .028, s.clipT + .036);
+  const land = Math.min(.0019, .044 * width);
+  const corner = Math.min(.00032, .012 * width);
+  const grind = messer ? .0061 : .0034;
+  const bevel = grind * Math.tanh(.205 * width / grind);
+  const depth = s.halfThick * (1 - .63 * t) * Math.tanh(width / .019);
+  const face: { x: number; z: number; recess: number; edge: number; crease: boolean; lean: number }[] = [];
+  function add(d: number, h: number, crease = false, land = 0, lean = 0, recess = 0) {
+    face.push({ x: shift - edge + d, z: side * depth * h, recess, edge: land, crease, lean });
+  }
+  add(0, 0, true, 1);
+  // A nearly planar table on the Messer, a shallow hollow on the cleaver.
+  const shoulder = messer ? .82 : s.backPoint ? .236 : .31;
+  const hollow = s.backPoint ? -.36 : messer ? 0 : .089;
+  function table(d: number, cut = 0, crease = false) {
+    const u = (d - bevel) / (width - land - bevel || 1);
+    const h = shoulder + (1 - shoulder) * u + hollow * u * (1 - u);
+    const roll = (s.backPoint ? .117 : messer ? -.012 : -.062) * (1 - 2 * u);
+    add(d, h - (thorpe ? .19 : .127) * cut, crease, 0, roll * smooth(width, .002, .033), cut * .52);
+  }
+  table(bevel, 0, true);
+  for (let i = 1; i < 20; i++) table(bevel + i * (centre - radius - bevel) / 20);
+  for (const u of [-1, -.7, -.36, 0, .36, .7, 1]) {
+    table(centre + u * radius, channel ** 1.53 * (.5 + .5 * Math.cos(Math.PI * u)));
+  }
+  for (const u of [.25, .6, 1]) table(centre + radius + u * (width - centre - radius - land), 0, u === 1);
+  add(width - corner, .974 - .78 * clip, true, clip);
+  add(width, .855 * (1 - clip), true, clip);
+  return face;
+}
+
+export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number, spine: boolean) => number) {
+  const positions: number[] = [], uv: number[] = [], index: number[] = [], zone: number[] = [];
+  const edge: number[] = [], recess: number[] = [], lean: number[] = [];
+  if (s.backPoint) for (let i = 1; i < 9; i++) stations.push(1 - .02 * (i / 9) ** 2);
+  // Towards the point the edge sweeps across the columns and shears every cell. Halve the rows there, or the light
+  // breaks into teeth along the diagonals.
+  for (let i = stations.length - 1; i > 0; i--) if (stations[i] > .7 && stations[i - 1] < .985) stations.push((stations[i] + stations[i - 1]) / 2);
+  stations.sort((a, b) => a - b);
+  // Seat the root inside even the shallow outer shoulders of a bowed cross.
+  stations.unshift(-.0063 / s.length);
+  const grooves: [number, number, number][] = [], thorpe = s.outline === 'narrow';
+  for (const side of [1, -1]) {
+    let last: number[] = [];
+    const grooved = s.fuller !== 'none' && !(thorpe && side > 0), table = grooved ? -1 : 0;
+    function triangle(a: number, b: number, c: number) {
+      if (side > 0) index.push(a, b, c);
+      else index.push(a, c, b);
+    }
+    for (const t of stations) {
+      const row = wedgeFace(s, Math.max(0, t), side);
+      const points: number[] = [];
+      let root = 0, mid = 0, left = 0;
+      const width = row.at(-1)!.x - row[0].x;
+      const back = wear(t, true), nick = wear(t, false);
+      for (let i = 0; i < row.length; i++) {
+        const p = row[i], u = width ? (p.x - row[0].x) / width : i / (row.length - 1);
+        const x = p.x + nick * (1 - u) ** 4 - back * u ** 4;
+        const vertex = (land: number, slope: number, z = p.z) => {
+          positions.push(x, (t - .5) * s.length, z);
+          uv.push(u, t);
+          zone.push(2 * u - 1, t, table);
+          edge.push(land);
+          recess.push(p.recess);
+          lean.push(slope);
+          return edge.length - 1;
+        };
+        if (t < 0) {
+          // Close the blade inside the guard with its own flat normals.
+          const outer = vertex(0, 0), inner = vertex(0, 0, 0);
+          if (i) triangle(mid, inner, outer);
+          if (i > 1) triangle(mid, outer, root);
+          root = outer;
+          mid = inner;
+        }
+        const a = vertex(i === 1 ? 1 : p.edge, i === 1 ? 0 : p.lean);
+        if (grooved) {
+          if (p.recess && !row[i - 1].recess) left = a - 2;
+          if (!p.recess && left) {
+            grooves.push([left, a + 1, side]);
+            left = 0;
+          }
+        }
+        if (i) points.push(a);
+        if (i < row.length - 1) points.push(i && p.crease ? vertex(p.edge, i === 1 ? p.lean : 0) : a);
+        else {
+          const back = vertex(0, 0);
+          points.push(back, p.z ? vertex(0, 0, 0) : back);
+        }
+      }
+      if (last.length) for (let j = 0; j < last.length; j += 2) {
+        const a = last[j], b = last[j + 1], c = points[j], d = points[j + 1];
+        if (a !== b) triangle(a, b, c);
+        if (t < 1 && c !== d) triangle(b, d, c);
+      }
+      last = points;
+    }
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  geo.setAttribute('surfEdge', new Float32BufferAttribute(edge, 1));
+  geo.setAttribute('surfRecess', new Float32BufferAttribute(recess, 1));
+  geo.setAttribute('surfZone', new Float32BufferAttribute(zone, 3));
+  geo.setIndex(index);
+  geo.computeVertexNormals();
+  const normals = geo.getAttribute('normal'), n = new Vector3();
+  // Broaden the rolling highlight across the shallow hollow.
+  for (let i = 0; i < normals.count; i++) {
+    n.fromBufferAttribute(normals, i);
+    if (!n.lengthSq()) n.set(0, 1, 0);
+    n.x += lean[i];
+    n.normalize();
+    normals.setXYZ(i, n.x, n.y, n.z);
+  }
+  // Interpolate the uncut table between the two shoulders of each
+  // seven-point channel. Store its normal correction for distant views.
+  const zones = geo.getAttribute('surfZone'), other = new Vector3();
+  for (const [left, right, side] of grooves) {
+    for (let i = left + 1; i < right; i++) {
+      const t = (positions[3 * i] - positions[3 * left]) / (positions[3 * right] - positions[3 * left]);
+      const flat = MathUtils.lerp(normals.getX(left), normals.getX(right), t);
+      const wall = Math.asin(normals.getX(i)) - Math.asin(flat);
+      zones.setZ(i, zones.getZ(i) - side * Math.tan(wall));
+      n.fromBufferAttribute(normals, left).lerp(other.fromBufferAttribute(normals, right), t).normalize();
+      normals.setXYZ(i, n.x, n.y, n.z);
+    }
+  }
+  return geo;
+}
