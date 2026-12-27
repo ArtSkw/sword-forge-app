@@ -1,17 +1,15 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Mesh, RepeatWrapping, TextureLoader, MathUtils, type Texture, Float32BufferAttribute, type BufferGeometry, type WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { armingBar, armingCap, fittedCap, longswordBar } from '../../lib/hilt';
 import { bastardParts } from '../../lib/bastardHilt';
 import { greatFiles, greatParts } from '../../lib/greatsword';
 import { falchionFiles, falchionParts } from '../../lib/falchion';
-import { VIKING_HALF, vikingCap, vikingFiles, vikingGuard } from '../../lib/vikingHilt';
+import { VIKING_HALF, vikingBinding, vikingCap, vikingFiles, vikingGuard } from '../../lib/vikingHilt';
 import { LOW_TIER } from '../../lib/tier';
-import { inlayOffered } from '../../presets/forge';
 import type { SwordConfig } from '../../store/configStore';
 import { estocBraid, smoothCasting } from './estocForge';
 import { estocChoice, estocCounters, estocFiles, type EstocPart } from '../../lib/estoc';
-import { roundLobes } from './vikingFittings';
 
 const armFiles = { halfRing: 'half-ring', halfLeaf: 'half-leaf' };
 const capFiles = {
@@ -141,17 +139,6 @@ const castillon = assembly('castillonBar', 'castillonTail');
 const milanese = assembly('milaneseBar', 'milaneseTail');
 const norman = assembly('normanBar', 'normanCap');
 const imperial = assembly('imperialBar', 'imperialCap');
-const viking = assembly('bar', 'pyramid', 'binding');
-const kent = assembly('vikingKent', 'vikingThree');
-const gicelin = assembly('vikingGicelin', 'vikingDisc');
-const laterCaps = {
-  vikingWheel: assembly('vikingWheel'), vikingOrnate: assembly('vikingOrnate'), vikingPear: assembly('vikingPear'),
-  vikingStopper: assembly('vikingStopper'), vikingTail: assembly('vikingTail'),
-};
-const northern = {
-  ...laterCaps, vikingKent: kent, vikingThree: kent, vikingGicelin: gicelin, vikingDisc: gicelin,
-  vikingCurved: assembly('vikingCurved'), vikingLong: assembly('vikingLong'), vikingNut: assembly('vikingNut'),
-};
 const lobes = assembly('lobed5');
 const caps = {
   longWheel: assembly('longWheel'), longDisc: assembly('longDisc'), longOrnate: assembly('longOrnate'),
@@ -169,13 +156,22 @@ const raised = assembly('raisedCross', 'raisedCap');
 const hooked = assembly('hookedCross', 'hookedCap', 'hookedGrip');
 type Choice = EstocPart | keyof typeof customFiles | keyof typeof greatFiles | keyof typeof falchionFiles;
 const choices = Object.fromEntries((Object.keys({ ...estocFiles, ...customFiles, ...greatFiles, ...falchionFiles }) as Choice[]).map(id => [id, assembly(id)])) as Record<Choice, ReturnType<typeof assembly<Choice>>>;
+const laterCaps = {
+  vikingWheel: assembly('vikingWheel'), vikingOrnate: assembly('vikingOrnate'), vikingDisc: assembly('vikingDisc'),
+  threeCap: choices.threeCap, longSpiral: caps.longSpiral, nutCap: choices.nutCap,
+  stopperCap: choices.stopperCap, tail: choices.tail, estocPyramid: choices.estocPyramid, lobed5: lobes,
+};
+const northern = {
+  ...laterCaps, bar: assembly('bar'), binding: assembly('binding'), pyramid: caps.pyramid,
+  vikingKent: assembly('vikingKent'), vikingThree: assembly('vikingThree'), vikingFrankish: assembly('vikingFrankish'),
+  vikingGicelin: assembly('vikingGicelin'), vikingCurved: assembly('vikingCurved'), vikingLong: assembly('vikingLong'),
+};
 const foils = assembly('quatrefoilBar', 'piercing');
 const knife = assembly('scales', 'nagel');
 const knifeWood = assembly('tang', 'stud', 'ash');
 function setOf(config: SwordConfig) {
   const type = config.archetype;
   if (type === 'armingSword') return arming;
-  if (type === 'vikingSword') return viking;
 }
 
 function selection({ form, guard, pommel, grip, finish }: SwordConfig) {
@@ -190,8 +186,8 @@ export function useFittings(config: SwordConfig) {
 
 function earlySets(config: SwordConfig): (Assembly | undefined)[] {
   if (config.archetype === 'vikingSword') {
-    const bar = vikingGuard(config), cap = vikingCap(config);
-    return [bar && northern[bar], cap && northern[cap]];
+    const bar = vikingGuard(config), cap = vikingCap(config), wrap = vikingBinding(config);
+    return [bar && northern[bar], cap && northern[cap], wrap && northern[wrap]];
   }
   if (config.archetype === 'bastardSword') {
     const { whole, bar, stock, cap, wrap } = bastardParts(config);
@@ -356,32 +352,19 @@ function warmSets(gl: WebGLRenderer, sets: Assembly[]) {
   }
 }
 
-const vikingLobes = (c: SwordConfig) => c.archetype === 'vikingSword' && c.pommel.style === 'lobed5' ? lobes : undefined;
-
-/** The five-lobe cap comes on its own: few Viking swords are made with it. */
-export function useLobes(config: SwordConfig) {
-  const wanted = vikingLobes(config);
-  useSelection(wanted, selection(config));
-  const die = useSyncExternalStore(subscribe, () => lobes.read()?.lobed5);
-  // Only the plain Frankish hilt keeps the die's own outline.
-  const rounded = !!wanted && (config.form !== 'frankishFive' || (inlayOffered(config) && !!config.guard.wire));
-  const cap = useMemo(() => rounded && die ? roundLobes(die) : die, [rounded, die]);
-  useEffect(() => () => { if (cap !== die) cap?.dispose(); }, [cap, die]);
-  return cap;
-}
-
 /** The other hilts of the Viking Sword's Forms, once the first sword has appeared. */
 export function prepareNorthernHilts(gl: WebGLRenderer) {
-  warmSets(gl, [kent, gicelin, northern.vikingCurved, northern.vikingLong, northern.vikingNut, lobes]);
+  warmSets(gl, [northern.bar, northern.pyramid, northern.binding, northern.vikingFrankish, northern.vikingKent,
+    northern.vikingThree, northern.vikingGicelin, northern.vikingDisc, northern.vikingCurved, northern.vikingLong]);
 }
 
 /** Fetches the caps no Form wears and hands their maps to the GPU before one is chosen (the Pommel station is open). */
 export function prepareLobes(gl: WebGLRenderer) {
-  warmSets(gl, [lobes, ...Object.values(laterCaps)]);
+  warmSets(gl, Object.values(laterCaps));
 }
 
 function fittingSets(config: SwordConfig) {
-  return [setOf(config), vikingLobes(config), ...earlySets(config)].filter(set => set !== undefined);
+  return [setOf(config), ...earlySets(config)].filter(set => set !== undefined);
 }
 
 export function fittingsReady(config: SwordConfig) {

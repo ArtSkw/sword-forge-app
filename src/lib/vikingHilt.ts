@@ -6,21 +6,38 @@ export const VIKING_HALF = { vikingKent: .0092, vikingGicelin: .00505, vikingCur
 export const vikingFiles = {
   vikingKent: 'viking-kent', vikingGicelin: 'viking-gicelin', vikingCurved: 'viking-curved', vikingLong: 'viking-long',
   vikingThree: 'viking-three', vikingDisc: 'viking-disc', vikingWheel: 'viking-wheel', vikingOrnate: 'viking-ornate',
-  vikingPear: 'viking-pear', vikingStopper: 'viking-stopper', vikingTail: 'viking-tail', vikingNut: 'viking-nut',
+  vikingFrankish: 'viking-frankish',
 };
 
 export function vikingGuard({ archetype, form, guard }: SwordConfig) {
-  if (archetype !== 'vikingSword' || guard.mm || (guard.terminal && guard.terminal !== 'plain')) return;
+  if (archetype !== 'vikingSword' || guard.mm || guard.rings || guard.ecusson || (guard.terminal && guard.terminal !== 'plain')) return;
   const { style, cm } = guard;
-  if (style === 'vikingBar' && form === 'jarlThree' && (!cm || cm === 10.5)) return 'vikingKent';
+  if (style === 'vikingBar') {
+    if (form === 'jarlThree' && (!cm || cm === 10.5)) return 'vikingKent';
+    if (!cm || cm === 10.5 || cm === 10.6) return 'bar';
+  }
   if (style === 'vikingCurved' && (!cm || cm === 11.2)) return 'vikingCurved';
-  if (style === 'longBar') return cm === 16.5 || cm === 14.2 ? 'vikingGicelin' : !cm || cm === 19 ? 'vikingLong' : undefined;
+  if (style === 'longBar') {
+    if (form === 'gicelin' && (cm === 16.5 || cm === 14.2)) return 'vikingGicelin';
+    if (!cm || cm === 19) return 'vikingLong';
+  }
 }
 
-// The pyramid and the five lobes are shared with the other types.
+// The plain disc and the short straight bar are common stock. The Kent
+// leaves, the type H crown and the Frankish die belong to their own hilts.
 const caps = {
-  lobed3: 'vikingThree', disc: 'vikingDisc', wheel: 'vikingWheel', ornate: 'vikingOrnate', writhen: 'vikingPear',
-  scentStopper: 'vikingStopper', fishtail: 'vikingTail', brazilNut: 'vikingNut', pyramid: undefined, lobed5: undefined,
+  lobed3: 'threeCap', disc: 'vikingDisc', wheel: 'vikingWheel', ornate: 'vikingOrnate', writhen: 'longSpiral',
+  scentStopper: 'stopperCap', fishtail: 'tail', brazilNut: 'nutCap', pyramid: 'estocPyramid', lobed5: 'lobed5',
 } as const;
-export const vikingCap = ({ archetype, pommel }: Pick<SwordConfig, 'archetype' | 'pommel'>) =>
-  archetype === 'vikingSword' ? caps[pommel.style] : undefined;
+export function vikingCap({ archetype, form, pommel: { style } }: SwordConfig) {
+  if (archetype !== 'vikingSword') return;
+  if (form === 'hersirH' && style === 'pyramid') return 'pyramid';
+  if (form === 'jarlThree' && style === 'lobed3') return 'vikingThree';
+  if (form === 'frankishFive' && style === 'lobed5') return 'vikingFrankish';
+  return caps[style];
+}
+
+export function vikingBinding({ archetype, grip, finish }: SwordConfig) {
+  if (archetype === 'vikingSword' && finish.gripMaterial === 'leather' && grip.length === 'short'
+      && !grip.cm && (!grip.shape || grip.shape === 'straight')) return 'binding';
+}

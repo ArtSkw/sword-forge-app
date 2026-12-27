@@ -1,4 +1,4 @@
-import { vikingCap, vikingGuard } from '../../lib/vikingHilt';
+import { vikingGuard } from '../../lib/vikingHilt';
 import type { SwordConfig } from '../../store/configStore';
 import { guardDef, guardHalfHeight } from '../../presets/guardShapes';
 import { POMMEL_HALF_HEIGHTS, POMMEL_SCALE } from '../../presets/pommelProfiles';
@@ -28,10 +28,10 @@ export function getSwordLayout(config: SwordConfig, fitted = true) {
   const lateCap = hand.cap === 'writhen' ? undefined : hand.cap;
   const estoc = estocParts(config);
   const great = fitted ? greatParts(config) : undefined;
-  const guardHalf = great ? greatSeat(great.bar, config.guard.style) : lateBar ? barHeight(lateBar, config.guard.style === 'flatBroad') : estoc.bar ? estocSeats[estoc.bar].height : bar ? BAR_HALF[bar] : guardHalfHeight(guardDef(config.guard.style, config.archetype, config.guard.cm, config.guard.mm));
+  const guardHalf = great ? greatSeat(great.bar, config.guard.style) : lateBar ? barHeight(lateBar, config.guard.style === 'flatBroad') : estoc.bar ? estocSeats[estoc.bar].height : bar && bar !== 'bar' ? BAR_HALF[bar] : guardHalfHeight(guardDef(config.guard.style, config.archetype, config.guard.cm, config.guard.mm));
   // A Messer ends in a short cap over the grip instead of a pommel.
   const cap = fittedCap(config);
-  const pommelHalfH = great && great.cap in GREAT_CAP ? GREAT_CAP[great.cap as keyof typeof GREAT_CAP] : lateCap ? BASTARD_CAP[lateCap].height / 2 : estoc.cap ? estocCaps[estoc.cap] : cap ? CAP_HALF[cap] : vikingCap(config) === 'vikingNut' ? .01625 : falchionCap(config) ?? POMMEL_HALF_HEIGHTS[config.pommel.style] * (POMMEL_SCALE[config.archetype] ?? 1);
+  const pommelHalfH = great && great.cap in GREAT_CAP ? GREAT_CAP[great.cap as keyof typeof GREAT_CAP] : lateCap ? BASTARD_CAP[lateCap].height / 2 : estoc.cap ? estocCaps[estoc.cap] : cap ? CAP_HALF[cap] : falchionCap(config) ?? POMMEL_HALF_HEIGHTS[config.pommel.style] * (POMMEL_SCALE[config.archetype] ?? 1);
   const total       = bladeLen + guardHalf * 2 + gripLen + pommelHalfH * 2 - JOIN * 3;
   const tipY        = total / 2;
   const guardY      = tipY - bladeLen + JOIN - guardHalf;

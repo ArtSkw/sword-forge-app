@@ -16,7 +16,7 @@ export const BLADE_PROFILES: Record<ArchetypeKey, BladeProfile[]> = {
     { id: 'hedeby', name: 'Broad', era: c('750–1000'), length: 'short', width: 'wide', cm: 76, widthCm: 5.6, fuller: 'single',
       note: 'Broad and near-parallel, with a wide fuller and a rounded point. Made for cutting.',
       story: 'The classic Viking blade (Geibig types 2 and 3): edges running almost parallel and a wide, shallow fuller down most of its length. Such blades were often pattern-welded, or carried an inlaid maker’s name.' },
-    { id: 'ulfberht', name: 'Ulfberht', era: '9th–11th c.', length: 'medium', width: 'wide', cm: 78, widthCm: 5.5, fuller: 'single', shape: { bodyTaperMidWidth: 0.7, tipShoulderRound: 0.04 },
+    { id: 'ulfberht', name: 'Ulfberht', era: '9th–11th c.', length: 'medium', width: 'wide', cm: 78, widthCm: 5.5, fuller: 'single', fullerSpan: [0, .978], shape: { bodyTaperMidWidth: 0.7, tipShoulderRound: 0.04 },
       note: 'The name +VLFBERH+T is inlaid down the fuller, and the blade narrows to a keener point.',
       story: 'About 170 blades carry the name +VLFBERH+T, inlaid near the hilt in letters of twisted steel rod, with a woven lattice on the reverse. Other smiths copied the name, sometimes garbled, as on a Finnish find that reads +VLEHRAHLDH+.' },
     { id: 'late', name: 'Late Viking', era: c('950–1100'), length: 'medium', width: 'standard', cm: 84, widthCm: 5.0, fuller: 'single', shape: { bodyTaperEnd: 0.86, bodyTaperMidWidth: 0.55, tipShoulderRound: 0 },

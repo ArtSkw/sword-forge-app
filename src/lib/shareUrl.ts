@@ -8,6 +8,7 @@ import { offersPatternWelded } from '../presets/finishCharacter';
 import { HILT_OPTIONS, silverWire } from './hilt';
 import { applyForm, formsOf } from './forms';
 import { estocParts } from './estoc';
+import { vikingBinding, vikingCap, vikingGuard } from './vikingHilt';
 import { bastardParts } from './bastardHilt';
 import type { ArchetypeKey, SwordConfig } from '../store/configStore';
 
@@ -309,6 +310,23 @@ if (import.meta.env.DEV) {
   for (const a of Object.keys(SWORD_TYPES) as ArchetypeKey[]) {
     for (const form of FORMS[a] ?? []) {
       const c = applyForm({ archetype: a, ...SWORD_TYPES[a].defaults }, form);
+      if (a === 'vikingSword') {
+        const parts = (s: SwordConfig) => [vikingGuard(s), vikingCap(s), vikingBinding(s)];
+        const original = parts(c);
+        const edits: [Partial<SwordConfig>, number][] = [
+          [{ finish: { ...c.finish, age: 1, gripColor: '#6b1e19', steelFinish: 'polished', hardwareTone: 'gilt' } }, -1],
+          [{ guard: { ...c.guard, wire: 'stripes', engraved: true }, pommel: { ...c.pommel, engraved: true } }, -1],
+          [{ blade: { ...c.blade, profile: 'late' } }, -1],
+          [{ guard: { ...c.guard, style: 'vikingCurved', cm: undefined } }, 0],
+          [{ pommel: { style: 'wheel' } }, 1],
+          [{ finish: { ...c.finish, gripMaterial: 'wire' } }, 2],
+        ];
+        for (const [edit, changed] of edits) {
+          const back = decodeSwordHash(encodeSwordHash({ ...c, ...edit }))?.config;
+          if (!back || parts(back).some((part, i) => (part !== original[i]) !== (i === changed)))
+            console.error('[shareUrl] the Viking sword lost a fitting', form.id, edit);
+        }
+      }
       if (a === 'bastardSword') {
         const original = bastardParts(c);
         const edits: [Partial<SwordConfig>, 'bar' | 'cap' | 'wrap' | undefined][] = [

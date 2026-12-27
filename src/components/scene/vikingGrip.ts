@@ -9,13 +9,13 @@ const smooth = (a: number, b: number, x: number) => { const k = Math.max(0, Math
  * The Viking Sword's wound or wooden grip: a slim oval with its ends under the bearing faces of the bar and the cap.
  * The cord has a round silhouette of its own. The close metal winding is resolved per pixel.
  */
-export function vikingGrip(len: number, rBot: number, rTop: number, material: GripMaterial, shape: GripShape, narrowSeat: boolean, roundSeat: boolean, flat: number): THREE.BufferGeometry {
+export function vikingGrip(len: number, rBot: number, rTop: number, material: GripMaterial, shape: GripShape, narrowSeat: boolean, roundSeat: boolean, flat: number, foot: number, capInset: number): THREE.BufferGeometry {
   const w = WRAPS[material], cord = material === 'cord', wire = material === 'wire';
   const around = LOW_TIER ? 36 : 48;
   const rows = cord ? Math.min(256, Math.ceil(len / w.pitch * (LOW_TIER ? 4 : 8))) : LOW_TIER ? 58 : 104;
   const cols = around + 1, count = (rows + 1) * cols;
   const positions = new Float32Array(count * 3), uvs = new Float32Array(count * 2), crown = new Float32Array(count);
-  const recess = cord || wire ? new Float32Array(count) : null;
+  const recess = cord || wire || material === 'wood' ? new Float32Array(count) : null;
   const index = new Uint16Array((rows * around + around - 2) * 6);
   const cosA = new Float64Array(cols), sinA = new Float64Array(cols), seamAng = new Float64Array(cols), woodSeam = new Float64Array(cols);
   for (let j = 0; j <= around; j++) {
@@ -43,13 +43,14 @@ export function vikingGrip(len: number, rBot: number, rTop: number, material: Gr
     let binding = 0;
     // Keep the ends under the bearing faces, even on a narrow fishtail.
     base *= .784 + .084 * t + .141 * Math.sin(Math.PI * t);
+    base *= foot + (1 - foot) * smooth(.015, .30, t);
     if (roundSeat) base *= .89 + .11 * Math.sin(.5 * Math.PI * t);
     if (wire || cord) {
       // The last two close turns pin the free end against the core.
-      const near = Math.min(t * len - (roundSeat ? .005 : .001), (1 - t) * len - .0006);
-      binding = 1 - smooth(.002, .0031, near);
+      const near = Math.min(t * len - Math.max(0, capInset - (roundSeat ? .0015 : .0006)), (1 - t) * len - .0006);
+      binding = 1 - smooth(.00265, .00365, near);
       wrapOn *= 1 - binding;
-      base += binding * .00029 * smooth(0, .0013, end);
+      base += binding * (cord ? .00051 : .00024) * smooth(0, .0013, end);
     }
     if (wire) wrapOn = 0;
     // The short upper bar of a five-lobe has a shallower bearing face.
@@ -74,7 +75,11 @@ export function vikingGrip(len: number, rBot: number, rTop: number, material: Gr
       if (material === 'wood') r -= 0.00018 * woodSeam[j];
       positions[p * 3] = cosA[j] * r; positions[p * 3 + 1] = y; positions[p * 3 + 2] = sinA[j] * r * flatten;
       uvs[p * 2] = u; uvs[p * 2 + 1] = cord ? y : t * len;
-      if (recess) recess[p] = binding;
+      if (material === 'wood') {
+        uvs[p * 2] += (.017 * Math.sin(39 * y + 6.283185 * u) + .006 * Math.sin(96 * y)) * Math.sin(Math.PI * u);
+        uvs[p * 2 + 1] = .087 * t;
+      }
+      if (recess) recess[p] = material === 'wood' ? -2 : binding;
       crown[p] = rowCrown;
     }
   }

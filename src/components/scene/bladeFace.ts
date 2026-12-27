@@ -1,5 +1,5 @@
 import { sectionAtHilt, sectionPerimeter, takesFuller } from '../../presets/bladeSections';
-import { VIKING_LENTICULAR_SINGLE, buildFullProfile, type ProfilePoint } from '../../presets/bladeProfiles';
+import { buildFullProfile, type ProfilePoint } from '../../presets/bladeProfiles';
 import { wedgeFace } from './falchionBlade';
 import { halfWidths, type BladeSpec } from '../../lib/bladeSpec';
 
@@ -11,7 +11,7 @@ export const TIP_THICK_T = 0.02;
 // An acute point loses the remaining thickness gradually, with a finite slope.
 export function bladeHalfThickness(s: BladeSpec, t: number) {
   // Follow the narrowing spine of a late Viking blade through the run-out and down to the point.
-  if (s.archetype === 'vikingSword' && !s.earlyViking) return s.halfThick * (1 - .35 * t) * (halfWidths(s, t).spine / s.halfWidth) ** .82;
+  if (s.archetype === 'vikingSword') return s.halfThick * (1 - .35 * t) * (halfWidths(s, t).spine / s.halfWidth) ** .82;
   // Carry enough stock along the spine to keep the dihedral angle
   // readable even at the last third of a broad blade.
   if (s.acutePoint) return s.halfThick * (.54 * (1 - t) + .46 * halfWidths(s, t).spine / s.halfWidth);
@@ -115,23 +115,17 @@ export function bladeSection(s: BladeSpec, grooved: boolean) {
     return buildFullProfile(lensX.map((x, i) => [x, z[Math.min(i, 14 - i)]]));
   }
   if (s.archetype === 'vikingSword' && s.section === 'lenticular' && s.fuller === 'single') {
-    if (!s.earlyViking) {
-      // The broad cutting blade carries a wider hollow than the long late point.
-      // Narrow both the floor and its shoulders as the stone lifts free.
-      const lip = s.shoulder === 0 ? .364 : s.shoulder < .06 ? .445 : .523;
-      const x = grooved ? [1, .966, .791, lip + .083, lip, lip - .066, lip * .48, 0]
-                         : [1, .966, .791, .428, .227, .133, .064, 0];
-      const z = grooved ? [0, .119, .406, .758, .822, .719, .485, .416]
-                         : [0, .119, .406, .786, .925, .97, .993, 1];
-      return buildFullProfile(lensX.map((u, i) => {
-        const j = Math.min(i, 14 - i);
-        return [Math.sign(u) * x[j], z[j]];
-      }));
-    }
-    if (grooved) return buildFullProfile(VIKING_LENTICULAR_SINGLE);
-    // At the point fill the channel without disturbing the flats or the bevel.
-    const tip = [.756, .745, .721, .688];
-    return buildFullProfile(VIKING_LENTICULAR_SINGLE.map(([x, z], i) => [x, tip[Math.abs(7 - i)] ?? z]));
+    // The broad cutting blade carries a wider hollow than the long late point.
+    // Narrow both the floor and its shoulders as the stone lifts free.
+    const lip = s.shoulder === 0 ? .364 : s.shoulder < .06 ? .445 : .523;
+    const x = grooved ? [1, .966, .791, lip + .083, lip, lip - .066, lip * .48, 0]
+                       : [1, .966, .791, .428, .227, .133, .064, 0];
+    const z = grooved ? [0, .119, .406, .758, .822, .719, .485, .416]
+                       : [0, .119, .406, .786, .925, .97, .993, 1];
+    return buildFullProfile(lensX.map((u, i) => {
+      const j = Math.min(i, 14 - i);
+      return [Math.sign(u) * x[j], z[j]];
+    }));
   }
   const perimeter = sectionPerimeter(s.section, grooved ? s.fuller : 'none', s.archetype, s.grooveAt);
   if (s.archetype !== 'bastardSword' || s.swiss || s.section !== 'diamond') return perimeter;
@@ -168,7 +162,7 @@ export function fullerBlend(t: number, s: BladeSpec, x = 0): number {
     return u * u * (2 - u * u);
   }
   if ((s.archetype === 'armingSword' || s.archetype === 'bastardSword' || s.archetype === 'vikingSword') && s.section === 'lenticular' && s.fuller === 'single' && !s.ricasso) {
-    if (s.archetype === 'armingSword' || (s.archetype === 'vikingSword' && s.shoulder === 0)) {
+    if (s.archetype === 'armingSword' || (s.archetype === 'vikingSword' && s.shoulder < .06)) {
       // The stone lifts progressively. Ease the curvature to zero at both ends.
       const u = Math.max(0, Math.min(1, (s.fullerEnd - t) / .16));
       return u ** 3 * (10 + u * (6 * u - 15));

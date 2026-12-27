@@ -181,6 +181,7 @@ const FIN_BLADE = {
 const ESTOC_SHAPED_BAR = { value: false };
 const FIN_HILT = {
   uLongsword: LONG,
+  uNorthernGilt: { value: false },
   uLongGrip: { value: false },
   uSilver: { value: false },
   uArmingGrip: { value: false },
@@ -190,7 +191,7 @@ const FIN_HILT = {
   uHiltB: { value: new THREE.Vector4() },     // hammer-facet depth (0 filed … 1 hammered), edge rub, undyed leather, 0
 };
 // The Viking Sword's own switches: bright fittings (the Kent hilt then wears its silver sheet), the worn hide of the two late Forms.
-const NORTHERN = { uSheet: { value: false }, uLateHide: { value: false } };
+const NORTHERN = { uTypeH: { value: false }, uSheet: { value: false }, uLateHide: { value: false } };
 // Viking wire inlay: silver bars and twisted cords drawn in the shader, on the modelled fittings and the built ones alike.
 const INLAY = {
   uInlayGuard: { value: new THREE.Vector2() },   // the guard's straight half-length and its half height (m)
@@ -225,6 +226,8 @@ export function setSurfaceFinish(config: SwordConfig, bladeLength: number, longR
   FIN_HILT.uLongGrip.value = config.archetype === 'longsword';
   FIN_HILT.uSilver.value = silverWire(config);
   FIN_HILT.uArmingGrip.value = config.archetype === 'armingSword';
+  FIN_HILT.uNorthernGilt.value = config.archetype === 'vikingSword' && config.finish.hardwareTone === 'gilt';
+  NORTHERN.uTypeH.value = config.form === 'hersirH' && config.guard.style === 'vikingBar' && config.guard.cm === 10.6;
   NORTHERN.uSheet.value = config.finish.hardwareTone === 'steel';
   NORTHERN.uLateHide.value = config.archetype === 'vikingSword' && (config.form === 'jarlThree' || config.form === 'gicelin');
   FIN_HILT.uHiltA.value.set(h.tile, h.amp, h.roughAmp, h.gilt);
@@ -336,7 +339,7 @@ uniform float uFalchion;   // the grip: 1 leather or cord, 2 ash, 3 wire
 #endif
 #ifdef SURF_NORTH
 uniform int uNorse;        // the Viking part (northernMark), 0 for the earlier iron finish
-uniform bool uSheet, uLateHide;
+uniform bool uSheet, uLateHide, uTypeH;
 #endif
 varying vec4 vBarTangent;
 varying vec4 vWire;
@@ -388,7 +391,7 @@ uniform bool uArmingX, uLilyOn, uLongGrind, uFineGrind, uTypeXX;
 #ifdef SURF_HILT
 uniform sampler2D uHiltMap;
 uniform float uHiltReady;
-uniform bool uSilver;
+uniform bool uSilver, uNorthernGilt;
 #if defined(SURF_ESTOC) || defined(SURF_GREAT) || defined(SURF_FALCHION) || defined(SURF_NORTH)
 const bool uLongGrip = false;
 #elif defined(SURF_BASTARD)
@@ -900,7 +903,7 @@ const FINISH_HILT = /* glsl */ `
                          * (1.0 - .52 * cavity - .47 * pits);
       // Brown-black oxide stays between the silver bars and across bare iron.
       diffuseColor.rgb *= mix(vec3(1.), vec3(.72, .591, .481), hBlackK * (1. - .47 * hEdge) * (1. - aRust));
-      if ((uLongsword || uBastardType) && uHiltA.w > .5) {
+      if (uNorthernGilt || ((uLongsword || uBastardType) && uHiltA.w > .5)) {
         diffuseColor.rgb = longGilt(.2 + .62 * hEdge * (1. - cavity), cavity, hWorn) * (.96 + .16 * filing - .2 * pits);
         hRough -= .1 * hFrost;
       }
@@ -1120,8 +1123,14 @@ ${falchionMetal}
       ${LONG_FILE}
     #endif
     // Gold barely tarnishes and never rusts: only where it has worn through does the base metal age.
+    #if !defined(SURF_BAKED) && !defined(SURF_WIRE) && !defined(SURF_HERO)
+      if (uNorthernGilt) {
+        diffuseColor.rgb = longGilt(.2 + .62 * hEdge, 0., hWorn);
+        hRough -= .12 * hFrost;
+      }
+    #endif
     #ifdef SURF_WIRE
-      if (uBastardType && uHiltA.w > .5) {
+      if (uNorthernGilt || (uBastardType && uHiltA.w > .5)) {
         diffuseColor.rgb = longGilt(.44 + .1 * hFiled, .035, hWorn);
         hRough -= .1 * hFrost;
       }
@@ -1258,8 +1267,8 @@ const CORD_RIM = `
 /** The swords whose main fittings are modelled: their other metal parts take the same worked steel. */
 export const finerMetal = (type: ArchetypeKey) => type === 'longsword' || type === 'armingSword' || type === 'bastardSword';
 
-function isNorse(part?: Fitting) {
-  return northernMark(part) > 0 || part === 'lobed5' || part === 'bar' || part === 'pyramid' || part === 'binding';
+function isNorse(part?: Fitting, north = false) {
+  return (north && !!part) || part === 'lobed5' || part === 'bar' || part === 'pyramid' || part === 'binding';
 }
 
 function toolingIsPlain(part: Fitting) {
@@ -1275,7 +1284,7 @@ function compile(recipe: Recipe) {
   if (recipe.mapping === 'blade') defines.SURF_BLADE = '';
   const baked = recipe.fitting;
   if (baked) defines.SURF_BAKED = '';
-  const norse = isNorse(baked);
+  const norse = isNorse(baked, recipe.north);
   if (baked && (!norse || baked === 'binding')) defines.SURF_FITTED = '';
   if (norse && baked !== 'binding') defines.SURF_NORSE = '';
   if (baked === 'binding') defines.SURF_HIDE = '';
@@ -1315,7 +1324,7 @@ function compile(recipe: Recipe) {
     float iRopeM = 0., iMetal = 0., iSkin = 0., barSlope = 0., iRough = 0., iSilR = .274;
     #ifdef SURF_NORSE
     vec2 wireSlope = vec2(0.);
-    bool fittedWire = uNorse > 0 || (SURF_INLAY == 1 ? uSheet || uLateHide || uInlayLook > .5 : uInlayCrown.w > .5);
+    bool fittedWire = uNorse > 0 || (SURF_INLAY == 1 ? !uTypeH || uSheet || uInlayLook > .5 : uInlayCrown.w > .5);
     if (fittedWire) {
       ${northernInlay}
     } else {
@@ -1822,7 +1831,7 @@ function compile(recipe: Recipe) {
     diffuseColor.rgb *= mix(1.0, 0.8, aPatina) * (1.0 - 0.25 * sTarnish);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.011, 0.008, 0.006), aRust * (0.65 + 0.3 * patches));` : ''}
     ${k === 'wood' ? `
-    if (uBastardType && vSurfRecess < -1.5) {
+    if (vSurfRecess < -1.5) {
       // Dark waxed ash. Let the early wood and late wood read through the wax.
       float grain = dot(diffuseColor.rgb, vec3(.3, .59, .11));
       diffuseColor.rgb *= vec3(.138, .109, .073) * (.61 + 2.8 * grain);
@@ -1841,12 +1850,6 @@ function compile(recipe: Recipe) {
     }
     // Oiled wood is a quieter brown than the grain map's orange: a third of its saturation off.
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(wLum), 0.33);
-    #ifdef SURF_NORTH
-      // Oil pools in the pores, polishing through where the palm bears.
-      float pore = surfNoise(vSurfPos * vec3(3620., 155., 3620.));
-      float openPore = smoothstep(.57, .81, pore) * (1. - smoothstep(.00017, .00051, length(fwidth(vSurfPos))));
-      diffuseColor.rgb *= .41 + .22 * vSurfEdge - .21 * openPore;
-    #endif
     diffuseColor.rgb *= mix(1.0, 0.8, aWear) * mix(1.0, 0.75, aPatina);
     diffuseColor.rgb = mix(diffuseColor.rgb, wLum * vec3(0.82, 0.78, 0.72), aPatina * 0.45);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.018, 0.013, 0.009), aRust * (0.55 + 0.35 * patches) + sPit * aRust * 0.3);` : ''}
@@ -1869,7 +1872,6 @@ function compile(recipe: Recipe) {
     float hone = 0.379 + 0.048 * fCloud - 0.041 * fGrind + 0.075 * vSurfZone.y;
     roughnessFactor = mix(roughnessFactor, max(roughnessFactor, hone), vSurfEdge);` : ''}
     ${k === 'wood' ? recipe.great ? 'roughnessFactor = .554 - .046 * vSurfEdge - .031 * clamp(wLum * 12., 0., 1.);' : '// Oiled wood: glossier where the grain is pale, drier in the dark late wood.\n    roughnessFactor = (uEstocType ? .34 - .079 * vSurfEdge + .052 * vSurfRecess : .44) + 0.17 * (1.0 - clamp(wLum * 3.0, 0.0, 1.0));\n    if (uArmingGrip) roughnessFactor += .12 * vSurfRecess - .19 * rubbed;\n    if (vSurfRecess < -.5) roughnessFactor = .47 - .11 * rubbed + .083 * (1. - clamp(wLum * 3., 0., 1.));\n    if (horn) roughnessFactor = .315 + .125 * joint - .044 * polish + .147 * fibre + .087 * aPatina;' : ''}
-    ${k === 'wood' && recipe.north ? 'roughnessFactor -= .074 + .16 * vSurfEdge;' : ''}
     #if defined(SURF_WRAP) && SURF_WRAP == 1
       if (uLongGrip) roughnessFactor = .63 + .12 * crease - .17 * compressed + .094 * (sDetail - .5);
     #endif
@@ -1976,7 +1978,7 @@ function compile(recipe: Recipe) {
     vec3 axial = normalize(vSurfAxis - normal * dot(normal, vSurfAxis));
     vec3 around = cross(normal, axial);
     #ifdef SURF_NORTH
-      normal = normalize(normal + sin(gPly) * gCrown * gResolve * (.46 * around + .34 * axial));
+      normal = normalize(normal + tieSlope * axial + sin(gPly) * gCrown * gResolve * (.46 * around + .34 * axial));
     #else
     if (uEstocType) {
       normal = normalize(normal + sin(gPly) * gCrown * gResolve * (.46 * around + .34 * axial));
@@ -2050,7 +2052,7 @@ function compile(recipe: Recipe) {
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${organic ? 'reflectedLight.indirectSpecular *= mix(1.0, 0.3, max(aPatina, aRust) * (1.0 - 0.6 * vSurfEdge * (1.0 - aRust)));' : ''}${recipe.wrap === 'cord' ? CORD_RIM : ''}
       ${eg && recipe.falchion ? falchionGlass : ''}
       ${k === 'wood' ? HORN_GLOSS + `
-        if (uBastardType && vSurfRecess < -1.5) {
+        if (vSurfRecess < -1.5) {
           reflectedLight.indirectSpecular *= .34;
           reflectedLight.directSpecular *= .51;
         }` : ''}
@@ -2257,12 +2259,12 @@ const shaderFor = (key: string, recipe: Recipe) => {
 // share the plain fitting's program. `inlay`: Viking wire inlay on this part; the pattern itself is a uniform
 // (setSurfaceFinish), never part of the program.
 export function surface(kind: Recipe['kind'], engrave?: EngraveUniforms, inlay?: Recipe['inlay'], opts: Pick<Recipe, 'pattern' | 'quiet' | 'wrap' | 'hero' | 'fitting' | 'barSpan' | 'arming' | 'swiss' | 'viking' | 'estoc' | 'bastard' | 'great' | 'falchion' | 'north'> = {}) {
-  const estoc = opts.estoc || !opts.bastard && !!opts.fitting && isEstocFitting(opts.fitting);
+  const estoc = opts.estoc || !opts.bastard && !opts.north && !!opts.fitting && isEstocFitting(opts.fitting);
   const great = opts.great || !!opts.fitting && isGreatFitting(opts.fitting);
   const falchion = opts.falchion || !!opts.fitting && isFalchionFitting(opts.fitting);
   // The Viking Sword's built stand-ins and its plain leather strip take the common programs.
   const north = !!inlay || !!opts.north && (!!opts.fitting || kind === 'wood' || opts.wrap === 'cord' || opts.wrap === 'wire');
-  const key = `surf-${kind}${inlay ? `-inlay-${inlay}` : ''}${opts.pattern ? '-pattern' : ''}${opts.quiet ? '-quiet' : ''}${opts.wrap ? `-wrap-${opts.wrap}` : ''}${opts.hero ? '-hero' : ''}${opts.swiss ? '-swiss' : opts.arming ? '-arming' : opts.viking ? '-viking' : ''}${isNorse(opts.fitting) ? '-norse' : opts.fitting ? '-fitted' : ''}${estoc ? '-estoc' : opts.bastard ? '-bastard' : great ? '-great' : falchion ? '-falchion' : north ? '-north' : ''}`;
+  const key = `surf-${kind}${inlay ? `-inlay-${inlay}` : ''}${opts.pattern ? '-pattern' : ''}${opts.quiet ? '-quiet' : ''}${opts.wrap ? `-wrap-${opts.wrap}` : ''}${opts.hero ? '-hero' : ''}${opts.swiss ? '-swiss' : opts.arming ? '-arming' : opts.viking ? '-viking' : ''}${isNorse(opts.fitting, north) ? '-norse' : opts.fitting ? '-fitted' : ''}${estoc ? '-estoc' : opts.bastard ? '-bastard' : great ? '-great' : falchion ? '-falchion' : north ? '-north' : ''}`;
   const base = shaderFor(key, { mapping: kind === 'blade' ? 'blade' : 'triplanar', kind, inlay, ...opts, estoc, great, falchion, north });
   const onBeforeCompile = engrave || opts.fitting ? (shader: THREE.WebGLProgramParametersWithUniforms) => {
     base(shader);

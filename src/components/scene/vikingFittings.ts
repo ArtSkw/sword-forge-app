@@ -32,20 +32,22 @@ function finish(geo: THREE.BufferGeometry, crown = false) {
 
 // Pull the leather tight under a round rim. Raise only the rolled lip of
 // each overlap and leave the underlying strip in contact with the core.
-export function dressBinding(hide: THREE.BufferGeometry, round: boolean) {
+export function dressBinding(hide: THREE.BufferGeometry, round: boolean, foot = 1, rolled = true) {
+  if (!round && foot === 1 && !rolled) return hide;
   const geo = hide.clone();
   const pos = geo.getAttribute('position'), wire = geo.getAttribute('_wire');
   for (let i = 0; i < pos.count; i++) {
-    const s = wire.getY(i), roll = 1 + .021 * wire.getX(i) - .006 * wire.getZ(i);
+    const s = wire.getY(i), roll = rolled ? 1 + .021 * wire.getX(i) - .006 * wire.getZ(i) : 1;
+    const seat = roll * (foot + (1 - foot) * THREE.MathUtils.smoothstep(s, .015, .30));
     const socket = round ? 1 - THREE.MathUtils.smoothstep(s, 0, .36) : 0;
-    pos.setXYZ(i, pos.getX(i) * roll * (1 - .12 * socket), pos.getY(i), pos.getZ(i) * roll * (1 - .46 * socket));
+    pos.setXYZ(i, pos.getX(i) * seat * (1 - .12 * socket), pos.getY(i), pos.getZ(i) * seat * (1 - .46 * socket));
   }
   return finish(geo);
 }
 
 // Each column on the five-lobe die runs from the seat to the crest.
 // Draw the outer cheeks up to the same shallow arc as the inner pair.
-// Preserve the twin seam, the grip seat and the original Frankish die.
+// Preserve the twin seam, the grip seat and the bearing face.
 export function roundLobes(source: THREE.BufferGeometry) {
   const geo = source.clone();
   const pos = geo.getAttribute('position'), uv = geo.getAttribute('uv');

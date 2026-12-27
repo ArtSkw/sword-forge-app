@@ -18,7 +18,6 @@ const FLAME = { amp: 0.12, wavelength: 0.062, end: 0.86 };   // m per wave: the 
 export type BladeSpec = {
   archetype: ArchetypeKey;
   swiss?: boolean;
-  earlyViking?: boolean;
   montante?: boolean;
   roundPoint?: boolean;
   diamondCrown?: number;
@@ -95,11 +94,6 @@ export function bladeSpec(config: SwordConfig): BladeSpec {
   const profiles = BLADE_PROFILES[config.archetype] ?? [];
   const profile = profiles.find((p) => p.id === config.blade.profile) ?? profiles[0];
   const spec = build(config.archetype, profile, config.blade);
-  // Keep the original grinds of the two early hilts with their own blades.
-  if (config.archetype === 'vikingSword' && (
-    (config.form === 'hersirH' && profile?.id === 'ulfberht') ||
-    (config.form === 'frankishFive' && profile?.id === 'hedeby')
-  )) spec.earlyViking = true;
   if (config.archetype === 'greatsword') {
     if (profile?.id === 'montante') return { ...spec, montante: true, roundPoint: true, taperEnd: .958, midWidth: .56, shoulder: .023, halfThick: .0044 };
     if (profile?.id === 'gothic') return config.form === 'earlyTwoHander'

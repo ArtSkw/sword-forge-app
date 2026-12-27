@@ -113,7 +113,7 @@ function ringStations(s: BladeSpec, base: number, nicks: number): number[] {
   }
   // The final Viking rings converge in both width and depth. Sample the turn
   // by radius on rounded blades and keep the apex of a straight taper sharp.
-  if (s.archetype === 'vikingSword' && !s.earlyViking) {
+  if (s.archetype === 'vikingSword') {
     const n = s.shoulder > 0 ? 17 : 8;
     ts.splice(ts.findIndex(t => t >= .98));
     for (let i = n; i >= 0; i--) ts.push(1 - .02 * (i / n) ** 2);
@@ -171,7 +171,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   const plainR = refine(bladeSection(s, false), hard, steps), fullerR = refine(bladeSection(s, true), hard, steps);
   const acute = s.archetype === 'bastardSword';
   const pointed = s.acutePoint || s.typeXX || acute;
-  const drawnPoint = s.archetype === 'vikingSword' && !s.earlyViking;
+  const drawnPoint = s.archetype === 'vikingSword';
   const collapsedTip = pointed || s.longRunout || estoc || drawnPoint;
   const plain = plainR.pts, fullered = fullerR.pts, crease = plainR.crease;
   const hiltPer = sectionAtHilt(s.section), hilt = hiltPer ? refine(hiltPer, hard, steps).pts : null;
