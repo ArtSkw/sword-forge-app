@@ -170,21 +170,22 @@ export function useStationChoices(station: StationId | null): StationChoices | n
     }
   }
   if (arch === 'bastardSword') {
-    // These parts differ from the shared profiles on the other swords.
+    // These parts differ from the shared profiles on the other swords, and belong to the Forms that own them.
+    const own = form?.id === config.form ? form : undefined;
     for (const card of cards) {
       if (station === 'blade' && card.id === 'fullered' && form?.id === 'swiss') {
         card.note = 'Nearly parallel edges sweep into a rounded point. A narrow fuller fades just past the middle.';
       }
-      if (station === 'guard' && card.id === 'roundCross'
+      if (station === 'guard' && card.id === 'roundCross' && own?.id === 'swiss'
           && (config.guard.terminal ?? defaultTerminal(arch, 'roundCross')) === 'knob'
           && !config.guard.cm && !config.guard.mm && !config.guard.rings && !config.guard.ecusson) {
         card.name = 'Swiss cross';
         card.note = 'A flat-sided cross with diagonal cuts between the collars and a turned finial at each end.';
       }
-      if (station === 'pommel' && card.id === 'writhen') {
+      if (station === 'pommel' && card.id === 'writhen' && own?.id === 'swiss') {
         card.note = 'Six rounded ribs twist from a narrow neck to a small flat button.';
       }
-      if (station === 'grip' && card.id === 'leather' && (config.grip.shape ?? DEFAULT_GRIP_SHAPE[arch]) === 'waisted') {
+      if (station === 'grip' && card.id === 'leather' && own?.grip === 'leather' && (config.grip.shape ?? DEFAULT_GRIP_SHAPE[arch]) === 'waisted') {
         card.note = 'A single skin over wood, joined along the back and polished by the hand.';
       }
     }

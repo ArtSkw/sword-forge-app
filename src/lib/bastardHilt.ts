@@ -11,7 +11,7 @@ export const BASTARD_CAP = {
   tail: { height: .0434, centre: .0216 },
   threeCap: { height: .055, centre: .0275 },
   estocDisc: { height: .05636, centre: .02936 },
-  ornateCap: { height: .05849, centre: .02729 },
+  ornateCap: { height: .06129, centre: .03009 },
   estocPyramid: { height: .049, centre: .0245 },
   fiveCap: { height: .041, centre: .0205 },
   stopperCap: { height: .066, centre: .033 },

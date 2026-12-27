@@ -6,7 +6,8 @@ import {
 import { GUARDS_BY_TYPE } from '../presets/guardShapes';
 import { offersPatternWelded } from '../presets/finishCharacter';
 import { HILT_OPTIONS, silverWire } from './hilt';
-import { applyForm, formsOf } from './forms';
+import { applyForm, currentProfile, formsOf } from './forms';
+import { bladeSpec, profileSpec } from './bladeSpec';
 import { estocParts } from './estoc';
 import { bastardParts } from './bastardHilt';
 import type { ArchetypeKey, SwordConfig } from '../store/configStore';
@@ -314,6 +315,7 @@ if (import.meta.env.DEV) {
   for (const f of ['blued', 'raisedWheel', 'hookedCross']) {
     const saved = decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v: 3, a: 'bastardSword', f })))?.config;
     if (!saved || saved.grip.cm !== (f === 'blued' ? 30.5 : undefined) || saved.guard.cm !== (f === 'raisedWheel' ? 25.4 : undefined)
+      || bladeSpec(saved).length !== profileSpec('bastardSword', currentProfile(saved)!).length
       || canon(saved) !== canon(decodeSwordHash(encodeSwordHash(saved))?.config)) console.error('[shareUrl] the hand-and-a-half sword changed size', f);
   }
   const imperial = (v: number, style?: string) => decodeSwordHash('s=' + toBase64Url(JSON.stringify({

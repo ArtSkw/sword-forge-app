@@ -70,7 +70,7 @@ export function HistoricalScroll() {
     const acc = ACCOUNT[config.archetype], preset = SWORD_TYPES[config.archetype];
     const pattern = currentProfile(config), form = currentForm(config);
     const ph = swordPhysics(config);
-    const feel = ph.balanceCm < 11 ? 'lively in the hand, quick to recover after a blow' : ph.balanceCm < 15 ? 'well balanced, neither sluggish nor flighty' : 'blade-heavy, made for strong cuts';
+    const feel = ph.balanceCm < 11 ? 'lively in the hand, quick to recover after a blow' : ph.balanceCm < 15 ? 'well balanced, neither sluggish nor flighty' : pattern?.id === 'xva' ? 'blade-heavy, with its weight far forward' : 'blade-heavy, made for strong cuts';
     const dye = DYES.find((d) => d.color && d.color.toLowerCase() === config.finish.gripColor.toLowerCase());
     return { acc, preset, pattern, form, ph, feel, dye };
   }, [config]);

@@ -636,7 +636,7 @@ export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, bar: lon
   const ringC = (side: 1 | -1) => [0, 0.022 * Math.cos(tilt), side * ((seatZ || block.faceZ) - 0.0007 + 0.022 * Math.sin(tilt))] as [number, number, number];
   return (
     <group position={position}>
-      <mesh geometry={geo} scale-x={cross && lateBar && !billet ? def.width / BASTARD_SPAN[lateBar as keyof typeof BASTARD_SPAN] : 1}>
+      <mesh geometry={geo}>
         <meshStandardMaterial key={bar.key + (fitting ?? '') + (drawn ? def.width : '')} {...bar.props} color={color} metalness={1.0} roughness={roughness} emissive={emissive} emissiveIntensity={emissiveIntensity} />
       </mesh>
       {ends.map((side, i) => (
