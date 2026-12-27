@@ -2,25 +2,38 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Mesh, TextureLoader, MathUtils, type Texture, Float32BufferAttribute, type BufferGeometry, type WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { armingBar, armingCap, fittedCap, longswordBar } from '../../lib/hilt';
+import { bastardParts } from '../../lib/bastardHilt';
 import { LOW_TIER } from '../../lib/tier';
-import type { ArchetypeKey, SwordConfig } from '../../store/configStore';
+import type { SwordConfig } from '../../store/configStore';
 import { estocBraid, smoothCasting } from './estocForge';
 import { estocChoice, estocCounters, estocFiles, type EstocPart } from '../../lib/estoc';
 
+const armFiles = { halfRing: 'half-ring', halfLeaf: 'half-leaf' };
+const capFiles = {
+  nutCap: 'half-nut', threeCap: 'half-three', ornateCap: 'half-ornate',
+  fiveCap: 'half-five', stopperCap: 'half-stopper',
+};
+const handFiles = {
+  quillons: 'swiss-cross', writhen: 'swiss-writhen', waist: 'swiss-grip',
+  bluedCross: 'blued-cross', bluedCap: 'blued-cap', bluedGrip: 'blued-grip',
+  raisedCross: 'raised-cross', raisedCap: 'raised-cap',
+  hookedCross: 'hooked-cross', hookedCap: 'hooked-cap', hookedGrip: 'hooked-grip',
+};
+const customFiles = { ...armFiles, ...capFiles, ...handFiles };
 const longBars = { longBar: 'longsword-bar', longArc: 'longsword-arc', longReverse: 'longsword-reverse' };
 const files = {
   ...estocFiles,
+  ...customFiles,
   ...longBars,
   longWheel: 'longsword-wheel', longDisc: 'longsword-disc', longOrnate: 'longsword-ornate',
   longNut: 'longsword-nut', longSpiral: 'longsword-spiral',
   longTrefoil: 'longsword-trefoil',
   castillonBar: 'castillon-cross', castillonTail: 'castillon-tail', milaneseBar: 'milanese-cross', milaneseTail: 'milanese-tail',
-  quillons: 'swiss-cross', writhen: 'swiss-writhen', waist: 'swiss-grip',
   normanBar: 'norman-cross', normanCap: 'norman-cap', imperialBar: 'imperial-cross', imperialCap: 'imperial-cap',
   armingPyramid: 'arming-pyramid', disc: 'arming-disc', ornate: 'arming-ornate', scentStopper: 'arming-stopper', fishtail: 'arming-fish', lobed3: 'arming-trefoil',
   bowBlank: 'arming-bow', barBlank: 'arming-blank',
   cross: 'arming-cross', wheel: 'arming-wheel', grip: 'arming-grip',
-  bar: 'viking-bar', pyramid: 'viking-pyramid', lobed5: 'pommel-lobed5', binding: 'viking-binding',
+  bar: 'viking-bar', binding: 'viking-binding', pyramid: 'viking-pyramid', lobed5: 'pommel-lobed5',
 };
 export type Fitting = keyof typeof files;
 export const isEstocFitting = (part: Fitting) => files[part].startsWith('estoc-');
@@ -52,10 +65,10 @@ async function readPart(part: Fitting) {
   if (!(mesh instanceof Mesh) || !['uv', 'normal', 'tangent', '_wire'].every(k => mesh.geometry.hasAttribute(k))) throw Error('Incomplete fitting');
   tooling[part].value = relief;
   const geo: BufferGeometry = mesh.geometry;
-  if (LOW_TIER && (part === 'three' || part === 'five' || part === 'tail' || part === 'ring')) smoothCasting(geo);
+  if (LOW_TIER && (part === 'three' || part === 'five' || part === 'threeCap' || part === 'fiveCap' || part === 'tail' || part === 'ring')) smoothCasting(geo);
   if (part === 'estocOrnate') estocBraid(geo, LOW_TIER);
   geo.computeBoundingBox();
-  if (part in longBars || part === 'castillonBar' || part === 'milaneseBar' || part === 'hooks' || part === 'square' || part === 'dragons' || part === 'normanBar' || part === 'imperialBar' || part === 'cross' || part === 'bar' || part === 'quillons') {
+  if (part.endsWith('Cross') || part in longBars || part === 'castillonBar' || part === 'milaneseBar' || part === 'hooks' || part === 'square' || part === 'dragons' || part === 'normanBar' || part === 'imperialBar' || part === 'cross' || part === 'bar' || part === 'quillons') {
     const pos = geo.getAttribute('position');
     const chart = new Float32BufferAttribute(new Float32Array(pos.count * 2), 2);
     for (let i = 0; i < pos.count; i++) chart.setXY(i, pos.getX(i), pos.getY(i));
@@ -117,20 +130,38 @@ const extraCaps = {
   fishtail: assembly('fishtail'), lobed3: assembly('lobed3'), pyramid: assembly('armingPyramid'),
   lobed5: lobes, writhen: assembly('writhen'),
 };
-const choices = Object.fromEntries((Object.keys(estocFiles) as EstocPart[]).map(id => [id, assembly(id)])) as Record<EstocPart, ReturnType<typeof assembly<EstocPart>>>;
-const setOf = (type: ArchetypeKey) => type === 'armingSword' ? arming : type === 'vikingSword' ? viking : type === 'bastardSword' ? swiss : undefined;
+const blued = assembly('bluedCross', 'bluedCap', 'bluedGrip');
+const raised = assembly('raisedCross', 'raisedCap');
+const hooked = assembly('hookedCross', 'hookedCap', 'hookedGrip');
+type Choice = EstocPart | keyof typeof customFiles;
+const choices = Object.fromEntries((Object.keys({ ...estocFiles, ...customFiles }) as Choice[]).map(id => [id, assembly(id)])) as Record<Choice, ReturnType<typeof assembly<Choice>>>;
+function setOf(config: SwordConfig) {
+  const type = config.archetype;
+  if (type === 'armingSword') return arming;
+  if (type === 'vikingSword') return viking;
+}
 
 function selection({ form, guard, pommel, grip, finish }: SwordConfig) {
-  return `${form}|${guard.style}|${guard.terminal}|${guard.ecusson}|${guard.rings}|${pommel.style}|${grip.shape}|${finish.gripMaterial}|${finish.hardwareTone}`;
+  return `${form}|${guard.style}|${guard.terminal}|${guard.ecusson}|${guard.rings}|${guard.cm}|${grip.cm}|${grip.length}|${pommel.style}|${grip.shape}|${finish.gripMaterial}|${finish.hardwareTone}`;
 }
 
 export function useFittings(config: SwordConfig) {
-  const set = setOf(config.archetype);
+  const set = setOf(config);
   useSelection(set, selection(config));
   return useSyncExternalStore(subscribe, () => set?.read());
 }
 
 function earlySets(config: SwordConfig): (Assembly | undefined)[] {
+  if (config.archetype === 'bastardSword') {
+    const { whole, bar, stock, cap, wrap } = bastardParts(config);
+    if (whole) return [whole === 'swiss' ? swiss : whole === 'blued' ? blued : whole === 'raisedWheel' ? raised : hooked];
+    return [
+      stock ? choices[stock] : bar && bar !== 'longBar' ? choices[bar] : undefined,
+      cap === 'longSpiral' ? caps.longSpiral : cap && choices[cap],
+      wrap && wrap !== 'raisedCord' ? choices[wrap] : undefined,
+      config.guard.rings ? choices.halfRing : undefined, config.guard.ecusson ? choices.halfLeaf : undefined,
+    ];
+  }
   if (config.archetype === 'estoc') {
     const { bar, stock, cap, counter, wrap, ring, leaf } = estocChoice(config);
     return [bar ?? stock, cap ?? counter, wrap, ring, leaf].map(part => part && choices[part]);
@@ -204,6 +235,21 @@ export function prepareLongParts(gl: WebGLRenderer, station?: 'guard' | 'pommel'
   warmSets(gl, station === 'guard' ? Object.values(bars) : station === 'pommel' ? Object.values(caps) : [castillon, milanese]);
 }
 
+/** The other hand-and-a-half Forms, once the first sword has appeared. */
+export function prepareBastardHilts(gl: WebGLRenderer) {
+  warmSets(gl, [swiss, blued, raised, hooked]);
+}
+
+/** The parts a station offers on the hand-and-a-half sword, when it opens. */
+export function prepareHandFittings(gl: WebGLRenderer, station: string | null) {
+  const set = station === 'guard' ? armFiles : station === 'pommel' ? capFiles : undefined;
+  if (set) warmSets(gl, [
+    ...Object.keys(set).map(k => choices[k as Choice]),
+    ...(station === 'guard' ? [choices.plain, choices.knob, choices.finial, choices.flared, choices.hooked, choices.quatrefoil]
+      : [choices.estocDisc, choices.estocWheel, choices.estocPyramid, choices.tail, caps.longSpiral]),
+  ]);
+}
+
 /** The hilts of the estoc's Forms once the first sword has appeared, and the parts a station offers when it opens. */
 export function prepareEstoc(gl: WebGLRenderer, station?: 'guard' | 'pommel' | 'grip') {
   const parts: EstocPart[] = station === 'guard' ? ['plain', 'flared', 'hooked', 'knob', 'finial', 'quatrefoil', 'ring', 'leaf']
@@ -238,7 +284,7 @@ export function prepareLobes(gl: WebGLRenderer) {
 }
 
 function fittingSets(config: SwordConfig) {
-  return [setOf(config.archetype), vikingLobes(config), ...earlySets(config)].filter(set => set !== undefined);
+  return [setOf(config), vikingLobes(config), ...earlySets(config)].filter(set => set !== undefined);
 }
 
 export function fittingsReady(config: SwordConfig) {

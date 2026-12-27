@@ -17,7 +17,9 @@ export function bladeHalfThickness(s: BladeSpec, t: number) {
     const { edge } = halfWidths(s, t);
     return s.section === 'square' ? edge : s.halfThick * (.26 * (1 - t) + .74 * edge / s.halfWidth);
   }
-  const scale = 1 - t * (1 - TIP_THICK_T);
+  // A thrusting diamond carries its spine almost to the end of the point.
+  const scale = 1 - t * (1 - (s.diamondCrown !== undefined && s.section === 'diamond' ? .24 : TIP_THICK_T));
+  if (s.archetype === 'bastardSword') return s.halfThick * scale * (1 - Math.max(0, 1 - (1 - t) / .04) ** 2);
   if (s.typeX && t > .97) return s.halfThick * scale * Math.sqrt(Math.max(0, 1 - ((t - .97) / .03) ** 2));
   if (s.typeXI || s.typeXIV) return s.halfThick * (1 - t ** 1.85);
   if (s.typeXII && t > .915) {
@@ -114,7 +116,15 @@ export function bladeSection(s: BladeSpec, grooved: boolean) {
     const tip = [.756, .745, .721, .688];
     return buildFullProfile(VIKING_LENTICULAR_SINGLE.map(([x, z], i) => [x, tip[Math.abs(7 - i)] ?? z]));
   }
-  return sectionPerimeter(s.section, grooved ? s.fuller : 'none', s.archetype, s.grooveAt);
+  const perimeter = sectionPerimeter(s.section, grooved ? s.fuller : 'none', s.archetype, s.grooveAt);
+  if (s.archetype !== 'bastardSword' || s.swiss || s.section !== 'diamond') return perimeter;
+  // A shallow crown on either side of the arris. Leave enough stock at
+  // the last land for a distinct, continuous cutting bevel.
+  return perimeter.map(([x, z]): ProfilePoint => {
+    const u = Math.abs(x);
+    const lift = (s.diamondCrown ?? .46) * u * (1 - u) + .043 * u ** 7;
+    return [x, z + Math.sign(z) * lift];
+  });
 }
 
 export function fullerBlend(t: number, s: BladeSpec, x = 0): number {
@@ -147,6 +157,10 @@ export function fullerBlend(t: number, s: BladeSpec, x = 0): number {
       return u ** 3 * (10 + u * (6 * u - 15));
     }
     const u = Math.max(0, Math.min(1, (s.fullerEnd - t) / 0.085));
+    return u * u * (3 - 2 * u);
+  }
+  if (s.archetype === 'bastardSword' && !s.swiss) {
+    const u = Math.max(0, Math.min(1, t / .09, (s.fullerEnd - t) / .12));
     return u * u * (3 - 2 * u);
   }
   return Math.max(0, Math.min(1, (t - s.fullerStart) / FULLER_BLEND, (s.fullerEnd - t) / FULLER_BLEND));

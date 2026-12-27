@@ -3,7 +3,8 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { Sword } from './Sword';
-import { prepareEarlyHilts, prepareEstoc, prepareLobes, prepareLongParts } from './fittings';
+import { bastardParts } from '../../lib/bastardHilt';
+import { prepareBastardHilts, prepareEarlyHilts, prepareEstoc, prepareHandFittings, prepareLobes, prepareLongParts } from './fittings';
 import { warmPrograms } from './warmPrograms';
 import { setScreenshotSource } from '../../lib/screenshot';
 import { setKeepsakeScene } from '../../lib/keepsakeSource';
@@ -304,6 +305,9 @@ function SceneContents() {
 
   useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
 
+  const handForm = bastardParts(config).whole;
+  useEffect(() => { if (introRef.current.done && handForm) prepareBastardHilts(gl); }, [handForm, gl]);
+  useEffect(() => { if (config.archetype === 'bastardSword') prepareHandFittings(gl, station); }, [station, config.archetype, gl]);
   useEffect(() => { if (introRef.current.done && config.archetype === 'estoc') prepareEstoc(gl); }, [config.archetype, gl]);
   useEffect(() => {
     if (config.archetype === 'estoc' && (station === 'guard' || station === 'pommel' || station === 'grip')) prepareEstoc(gl, station);
@@ -477,6 +481,7 @@ function SceneContents() {
     });
     if (progress >= 1) {
       introRef.current.done = true;
+      if (handForm) prepareBastardHilts(gl);
       if (config.archetype === 'estoc') prepareEstoc(gl);
       if (config.archetype === 'longsword') prepareLongParts(gl);
       // The sword is in: build the programs of every other choice in the background (see warmPrograms).

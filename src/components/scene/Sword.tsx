@@ -1,4 +1,5 @@
 import { fittingsReady, useEarlyHilts, useFittings, useLobes } from './fittings';
+import { bastardParts, BASTARD_CAP } from '../../lib/bastardHilt';
 import { estocChoice } from '../../lib/estoc';
 import { useLayoutEffect } from 'react';
 import { useConfigStore } from '../../store/configStore';
@@ -38,42 +39,51 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const gripTopY = gripY + gripLen / 2;
   const gripBottomY = gripY - gripLen / 2;
   const fittings = useFittings(config);
+  const hand = bastardParts(config);
+  const lateBar = hand.bar === 'quillons' ? undefined : hand.bar;
+  const lateCap = hand.cap === 'writhen' ? undefined : hand.cap;
+  const binding = hand.wrap === 'waist' || hand.wrap === 'raisedCord' ? undefined : hand.wrap;
   const estoc = estocChoice(config), estocCross = estoc.bar ?? estoc.stock;
   const arming = fittings && 'wheel' in fittings ? fittings : undefined;
   const viking = fittings && 'bar' in fittings ? fittings : undefined;
-  const swiss = fittings && 'quillons' in fittings ? fittings : undefined;
   const lobed5 = useLobes(config);
-  const round = config.guard.style === 'roundCross' && hilt.terminal === 'knob' && !config.guard.cm && !config.guard.mm
-    && !hilt.rings && !hilt.ecusson ? swiss?.quillons : undefined;
   const armingCross = armingBar(config);
   const bar = armingCross ?? longswordBar(config);
   const capName = estoc.cap ?? estoc.counter ?? fittedCap(config);
-  const cross = estocCross ? early[estocCross] : viking && config.guard.style === 'vikingBar' && hilt.terminal === 'plain' ? viking?.bar
-    : bar === 'cross' ? arming?.cross : bar ? early[bar] : round;
+  const cross = hand.stock ? early[hand.stock] : lateBar ? early[lateBar] : estocCross ? early[estocCross] : viking && config.guard.style === 'vikingBar' && hilt.terminal === 'plain' ? viking?.bar
+    : bar === 'cross' ? arming?.cross : bar ? early[bar] : early.quillons;
   const style = config.pommel.style;
-  const cap = capName ? early[capName] : armingCross && style !== 'wheel' && style !== 'brazilNut' ? early[style === 'pyramid' ? 'armingPyramid' : style]
-    : style === 'writhen' ? swiss?.writhen : style === 'pyramid' ? viking?.pyramid : style === 'lobed5' && viking ? lobed5 : undefined;
+  const cap = lateCap ? early[lateCap] : capName ? early[capName] : armingCross && style !== 'wheel' && style !== 'brazilNut' ? early[style === 'pyramid' ? 'armingPyramid' : style]
+    : style === 'writhen' ? early.writhen : style === 'pyramid' ? viking?.pyramid : style === 'lobed5' && viking ? lobed5 : undefined;
   const wheel = style === 'wheel' ? arming?.wheel : undefined;
   const shape = config.grip.shape ?? DEFAULT_GRIP_SHAPE[config.archetype];
-  const hide = estoc.wrap ? early[estoc.wrap] : config.finish.gripMaterial !== 'leather' ? undefined
-    : shape === 'waisted' ? swiss?.waist : shape === 'straight' ? viking?.binding : shape === 'swell' ? arming?.grip : undefined;
+  const hide = binding ? early[binding] : estoc.wrap ? early[estoc.wrap] : config.finish.gripMaterial !== 'leather' ? undefined
+    : shape === 'waisted' ? early.waist : shape === 'straight' ? viking?.binding : shape === 'swell' ? arming?.grip : undefined;
   // The grip's ends sit inside the ferrules, clear of their chamfered outer faces (no edge lies flush with one).
   // A grip with no collar at the top runs on into the cross, halfway to its centre line, so it seats with no seam.
   const gripInset = only ? 0 : ferruleHalfHeight(config.archetype) * 0.5;
   const bareTop = !only && !messer && !!config.guard.mm?.holdsGrip;
   // …and the cross's centre covers that grip end as it covers the blade (fitToBlade): the most the grip reaches there.
   const gripEnd = bareTop ? { x: gripEndReach(config.archetype, 'top') * (getGripDetailRecipe(config.archetype).sectionX ?? 1), z: gripEndReach(config.archetype, 'top') * GRIP_FLATTEN } : undefined;
-  const tucked = estoc.stock && config.finish.gripMaterial === 'leather' && (config.guard.style === 'curvedDown' || config.guard.style === 'arched');
+  const tucked = (estoc.stock && config.finish.gripMaterial === 'leather' && (config.guard.style === 'curvedDown' || config.guard.style === 'arched'))
+    || (hand.stock && config.guard.style === 'roundCross' && binding === 'hookedGrip');
   const gripTop = cross ? gripTopY + (only ? 0 : tucked ? .003 : bar === 'bowBlank' ? .0014 : .00055) : bareTop ? (gripTopY + guardY) / 2 : gripTopY - gripInset;
   // The uncollared wheel curves away under the wider wooden and wire grips.
   const sink = hide ? 0.001 : .0028;
-  const wheelSeat = capName === 'longDisc' || capName === 'longOrnate' || capName === 'longWheel';
+  const wheelSeat = lateCap === 'ornateCap' || capName === 'longDisc' || capName === 'longOrnate' || capName === 'longWheel';
   // The saddle of the estoc's round pommels sits outside the rim.
   const saddled = estoc.counter && (style === 'wheel' || style === 'disc' || style === 'ornate');
-  const capInset = saddled ? -.00185 : style === 'writhen' ? .00025 : capName === 'longDisc' ? .0014
+  const capInset = lateCap === 'raisedCap' || lateCap === 'nutCap' ? .0034
+    : lateCap === 'estocDisc' || lateCap === 'estocWheel' ? .00065
+    : lateCap === 'ornateCap' ? .0002   // The foot is as wide as the leather only at its very top.
+    : lateCap === 'longSpiral' ? .0016
+    : saddled ? -.00185 : style === 'writhen' ? .00025 : capName === 'longDisc' ? .0014
     : capName === 'longOrnate' && config.finish.gripMaterial === 'wood' ? .0054 : wheelSeat ? .0022
     : armingCross && capName ? .0024 : armingCross && (style === 'disc' || style === 'ornate') ? .0038 : .0016;
   const gripBottom = cap && !only ? gripBottomY - capInset : wheel && !only ? gripBottomY - sink : gripBottomY + gripInset;
+
+  const capCentre = lateCap && cap ? BASTARD_CAP[lateCap].centre : POMMEL_HALF_HEIGHTS[style];
+  const capY = lateCap || (capName && !cap) ? pommelY + pommelHalfH - capCentre : pommelY;
 
   const { age, steelFinish } = config.finish;
   // Wood keeps its grain colour, unless a Form names one (black horn).
@@ -85,8 +95,8 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   // Viking wire inlay, on iron fittings only (the pattern itself reaches the shader as a uniform). An inlaid guard is
   // decorated by its inlay: an engraving chosen before rests until the inlay is taken off.
   const inlaid = inlayOffered(config) && !!config.guard.wire;
-  // The Longsword's gilt wire takes the warm tone of its gilt fittings.
-  const wireColor = config.archetype === 'longsword' && config.finish.hardwareTone === 'gilt' ? '#d9af68' : materials.hardware.color;
+  // The drawn wire takes the warm tone of the gilt fittings.
+  const wireColor = (config.archetype === 'longsword' || config.archetype === 'bastardSword') && config.finish.hardwareTone === 'gilt' ? '#d9af68' : materials.hardware.color;
   const gripMetal = { silver: silverWire(config), color: wireColor, roughness: materials.hardware.roughness, tone: (config.finish.hardwareTone === 'brass' || config.finish.hardwareTone === 'bronze' ? 'copper' : 'iron') as 'iron' | 'copper' };
 
   return (
@@ -101,8 +111,10 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
       <Crossguard
         cross={cross}
         bar={bar}
+        lateBar={lateBar}
         estocBar={estoc.bar}
-        leaf={early.leaf}
+        bow={cross && early.halfRing}
+        leaf={early.leaf ?? (cross && early.halfLeaf)}
         ring={early.ring}
         cm={config.guard.cm}
         mm={config.guard.mm}
@@ -153,17 +165,19 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
       <Beat scope={config.archetype} k={`${config.finish.gripMaterial}|${config.grip.shape ?? ''}`} soft={config.finish.gripMaterial !== 'wire'}>
       <Grip
         hide={hide}
+        binding={binding}
+        raisedCord={hand.wrap === 'raisedCord'}
         estocWrap={estoc.wrap}
         horn={horn}
-        wheelSeat={!!cap && wheelSeat}
+        wheelSeat={!!cap && (wheelSeat || lateCap === 'estocDisc' || lateCap === 'estocWheel')}
         tailSeat={!!cap && capName === 'castillonTail'}
-        slimNeck={!!cap && (capName === 'longDisc' || capName === 'longSpiral' || capName === 'lobed5')}
-        roundSeat={!!cross && config.archetype === 'longsword'}
+        slimNeck={!!cap && (lateCap === 'longSpiral' || lateCap === 'bluedCap' || capName === 'longDisc' || capName === 'longSpiral' || capName === 'lobed5')}
+        roundSeat={!!cross && (config.archetype === 'longsword' || lateBar === 'longBar')}
         slimBar={!!cross && !!armingCross && armingCross !== 'cross'}
         slender={silverWire(config) && !wheel}
         smallNeck={!!armingCross && !!cap && style === 'writhen'}
         footScale={wheel && !hide ? .76 : armingCross && cap && (style === 'disc' || style === 'fishtail' || style === 'ornate' || style === 'lobed5') ? .76 : 1}
-        narrowSeat={!!wheel || !!cap && (!!armingCross || !!capName || style === 'lobed5' || style === 'writhen')}
+        narrowSeat={!!wheel || !!cap && (!!lateCap || !!armingCross || !!capName || style === 'lobed5' || style === 'writhen')}
         archetype={config.archetype}
         length={gripTop - gripBottom}
         shape={shape}
@@ -179,7 +193,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
       <Beat scope={config.archetype} k={config.pommel.style}>
       <Pommel
         fitted={wheel ?? cap}
-        cap={capName}
+        cap={lateCap ?? capName}
         archetype={config.archetype}
         engraved={config.pommel.engraved}
         scale={POMMEL_SCALE[config.archetype] ?? 1}
@@ -191,7 +205,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
         emissive={materials.hardware.emissive}
         emissiveIntensity={materials.hardware.emissiveIntensity}
         roughness={materials.hardware.roughness}
-        position={[0, capName && !cap ? pommelY + pommelHalfH - POMMEL_HALF_HEIGHTS[style] : pommelY, 0]}
+        position={[0, capY, 0]}
       />
       </Beat>
       )}

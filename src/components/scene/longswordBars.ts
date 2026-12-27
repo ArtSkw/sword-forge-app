@@ -123,15 +123,17 @@ export function fitLongBar(bar: THREE.BufferGeometry, style: GuardStyle, d: Guar
   const centre = d.secY * 1000 - 6.4;
   const flat = end === 'plain' || end === 'flared';
   const height = broad ? 8.6 : arc ? 4.42 : reverse ? 6.41 : 5.23;
-  const depth = broad ? 3.84 : round ? 5.23 : 6.22;
+  const depth = round ? 5.23 : broad ? 3.84 : 6.22;
   const power = round ? 2 : arc ? 2.78 : reverse ? 4.65 : 6.7;
   const h0 = arc ? 4.42 : reverse ? 5.96 : 5.23, d0 = arc ? 6.17 : 6.24;
+  const neckStart = flat ? broad ? 26 : round ? 14 : 43 : broad ? 30 : 49;
   const seam = new Map<number, number>();
   const pairs: [number, number][] = [];
   // Past the neck the end piece is carried rigidly by the arm's tangent there.
   const place = (side: number, root: number, advance: number, y: number, z: number) => {
     const run = half - 12, u = Math.max(0, (root - 12) / run);
-    const rise = (arc ? .24 : reverse ? .113 : 0) * run, bend = reverse ? .226 * run : 0;
+    const rise = (arc ? .24 : reverse ? .113 : 0) * run;
+    const bend = reverse ? .226 * run : 0;
     const dy = 2 * u * rise / run, dz = 2 * u * bend / run, l = Math.hypot(1, dy, dz), q = Math.hypot(1, dz);
     return new THREE.Vector3(
       side * (root + advance / l - y * dy / (l * q) - z * side * dz / q),
@@ -151,9 +153,9 @@ export function fitLongBar(bar: THREE.BufferGeometry, style: GuardStyle, d: Guar
     const extra = centre * seat * (broad ? Math.sin(Math.PI * .5 * offset) : offset);
     // Keep the seat at its original size.
     let s = a + (half - 100 + 23 * (1 - station)) * THREE.MathUtils.clamp((a - 30) / 47, 0, 1);
+    const angle = Math.atan2(z / d0, y / h0);
+    const c = Math.cos(angle), b = Math.sin(angle);
     if (a > 12) {
-      const angle = Math.atan2(z / d0, y / h0);
-      const c = Math.cos(angle), b = Math.sin(angle);
       let along, radial, face;
       if (flat) {
         const [x, sy, sz] = endSection(end, t);
@@ -185,7 +187,7 @@ export function fitLongBar(bar: THREE.BufferGeometry, style: GuardStyle, d: Guar
         radial = (section.r + shoulder) * c;
         face = (section.z + shoulder) * b;
       }
-      const neck = smooth(a, flat ? broad ? 26 : round ? 14 : 43 : broad ? 30 : 49, 77);
+      const neck = smooth(a, neckStart, 77);
       if (t) s = half - (23 - along) * station;
       y = lerp(y, radial * station, neck);
       z = lerp(z, face * station, neck);

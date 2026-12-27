@@ -6,8 +6,10 @@ import {
 import { GUARDS_BY_TYPE } from '../presets/guardShapes';
 import { offersPatternWelded } from '../presets/finishCharacter';
 import { HILT_OPTIONS, silverWire } from './hilt';
-import { applyForm, formsOf } from './forms';
+import { applyForm, currentProfile, formsOf } from './forms';
+import { bladeSpec, profileSpec } from './bladeSpec';
 import { estocParts } from './estoc';
+import { bastardParts } from './bastardHilt';
 import type { ArchetypeKey, SwordConfig } from '../store/configStore';
 
 // Stateless sword sharing: the sword is 100% parametric, so its full diff against its archetype's
@@ -17,7 +19,7 @@ import type { ArchetypeKey, SwordConfig } from '../store/configStore';
 const HASH_PREFIX = 's=';
 const MAX_NAME_LEN = 40;
 // The version each type writes in its links, 3 where none is given. Bump it when a Form of the type changes.
-const LINK_VERSION: Partial<Record<ArchetypeKey, number>> = { longsword: 5, estoc: 4 };
+const LINK_VERSION: Partial<Record<ArchetypeKey, number>> = { longsword: 5, bastardSword: 4, estoc: 4 };
 
 type Group = 'blade' | 'guard' | 'grip' | 'pommel' | 'finish';
 
@@ -241,6 +243,12 @@ export function decodeSwordHash(hashIn: string): { config: SwordConfig; bladeNam
     if (version < 3 && arch === 'armingSword' && config.form === 'imperial' && !(isRecord(data.p) && 'style' in data.p)) {
       config.pommel = { ...config.pommel, style: 'disc' };
     }
+    // Older hand-and-a-half swords used the type's standard span and grip
+    // except for the long Cleveland grip and the measured Met cross.
+    if (version < 4 && arch === 'bastardSword' && config.form !== 'swiss') {
+      if (!(isRecord(data.r) && 'cm' in data.r)) config.grip = { ...config.grip, cm: config.form === 'blued' ? 30.5 : undefined };
+      if (config.form !== 'raisedWheel' && !(isRecord(data.g) && 'cm' in data.g)) config.guard = { ...config.guard, cm: undefined };
+    }
     // Earlier estocs measured the wood alone and carried different crosses.
     if (version < 4 && arch === 'estoc') {
       const saddle = config.form === 'saddle', gothic = config.form === 'gothicStiff';
@@ -280,6 +288,21 @@ if (import.meta.env.DEV) {
   for (const a of Object.keys(SWORD_TYPES) as ArchetypeKey[]) {
     for (const form of FORMS[a] ?? []) {
       const c = applyForm({ archetype: a, ...SWORD_TYPES[a].defaults }, form);
+      if (a === 'bastardSword') {
+        const original = bastardParts(c);
+        const edits: [Partial<SwordConfig>, 'bar' | 'cap' | 'wrap' | undefined][] = [
+          [{ finish: { ...c.finish, gripColor: '#6b1e19', age: 1, hardwareTone: 'brass' } }, undefined],
+          [{ guard: { ...c.guard, rings: 1 } }, 'bar'],
+          [{ pommel: { ...c.pommel, style: 'disc' } }, 'cap'],
+          [{ grip: { ...c.grip, shape: 'straight' } }, 'wrap'],
+        ];
+        for (const [edit, changed] of edits) {
+          const back = decodeSwordHash(encodeSwordHash({ ...c, ...edit }))?.config;
+          const parts = back && bastardParts(back);
+          if (original.whole !== form.id || !parts || (['bar', 'cap', 'wrap'] as const).some(k => (parts[k] !== original[k]) !== (k === changed)))
+            console.error('[shareUrl] the hand-and-a-half sword lost a fitting', form.id, edit);
+        }
+      }
       const alt: SwordConfig = { ...c, guard: { ...c.guard, style: GUARDS_BY_TYPE[a].at(-1)!, mm: undefined, engraved: true }, finish: { ...c.finish, age: 0.5, gripColor: '#6b1e19' } };
       for (const cfg of [c, alt]) {
         const back = decodeSwordHash(encodeSwordHash(cfg, 'Rùnstafr'));
@@ -289,6 +312,12 @@ if (import.meta.env.DEV) {
   }
   const old = (x = '') => decodeSwordHash(`s=${toBase64Url(`{"v":1,"a":"bastardSword"${x}}`)}`)?.config.finish.hardwareTone;
   if (old() !== 'darkIron' || old(',"x":{"hardwareTone":"brass"}') !== 'brass' || old(',"f":"blued"') !== baseFor('bastardSword', 'blued').finish.hardwareTone) console.error('[shareUrl] an earlier link changes its fittings');
+  for (const f of ['blued', 'raisedWheel', 'hookedCross']) {
+    const saved = decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v: 3, a: 'bastardSword', f })))?.config;
+    if (!saved || saved.grip.cm !== (f === 'blued' ? 30.5 : undefined) || saved.guard.cm !== (f === 'raisedWheel' ? 25.4 : undefined)
+      || bladeSpec(saved).length !== profileSpec('bastardSword', currentProfile(saved)!).length
+      || canon(saved) !== canon(decodeSwordHash(encodeSwordHash(saved))?.config)) console.error('[shareUrl] the hand-and-a-half sword changed size', f);
+  }
   const imperial = (v: number, style?: string) => decodeSwordHash('s=' + toBase64Url(JSON.stringify({
     v, a: 'armingSword', f: 'imperial', p: { style, engraved: true },
   })))?.config;

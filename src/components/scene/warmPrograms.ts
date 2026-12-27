@@ -50,14 +50,22 @@ function materials(first: ArchetypeKey): THREE.Material[] {
     standard(surface('wood', undefined, undefined, { estoc: true }), { map: MAP_STAND_IN }),
     standard(surface('iron', undefined, undefined, { wrap: 'wire', estoc: true })), standard(surface('copper', undefined, undefined, { wrap: 'wire', estoc: true })),
   ];
-  const own = first === 'longsword' ? long : first === 'vikingSword' ? viking : first === 'estoc' ? estoc : fitted;
+  const bastard = () => [
+    standard(surface('iron', undefined, undefined, { fitting: 'longBar', bastard: true })), standard(surface('copper', undefined, undefined, { fitting: 'longBar', bastard: true })),
+    standard(surface('leather', undefined, undefined, { fitting: 'waist', bastard: true })),
+    standard(surface('iron', undefined, undefined, { hero: true, bastard: true })), standard(surface('copper', undefined, undefined, { hero: true, bastard: true })),
+    standard(surface('leather', undefined, undefined, { wrap: 'cord', hero: true, bastard: true })), standard(surface('leather', undefined, undefined, { wrap: 'strip', bastard: true })),
+    standard(surface('wood', undefined, undefined, { bastard: true }), { map: MAP_STAND_IN }),
+    standard(surface('iron', undefined, undefined, { wrap: 'wire', bastard: true })), standard(surface('copper', undefined, undefined, { wrap: 'wire', bastard: true })),
+  ];
+  const own = first === 'longsword' ? long : first === 'vikingSword' ? viking : first === 'estoc' ? estoc : first === 'bastardSword' ? bastard : fitted;
   // The sword on screen first (its modelled fittings may still be on their way), then roughly in the order people
   // reach the rest: tones and finishes, then grips, then the rarer parts.
   return [
     ...own(), ...emberMaterials(),
     standard(surface('iron')), standard(surface('copper')),
     standard(surface('iron', undefined, undefined, { quiet: true })), standard(surface('copper', undefined, undefined, { quiet: true })),
-    ...unmadeSteels(first), ...[long, fitted, viking, estoc].filter((set) => set !== own).flatMap((set) => set()),
+    ...unmadeSteels(first), ...[long, fitted, viking, estoc, bastard].filter((set) => set !== own).flatMap((set) => set()),
     standard(surface('leather', undefined, undefined, { wrap: 'strip' })), standard(surface('leather', undefined, undefined, { wrap: 'cord' })),
     standard(surface('wood'), { map: MAP_STAND_IN }),
     standard(surface('iron', undefined, undefined, { wrap: 'wire' })), standard(surface('copper', undefined, undefined, { wrap: 'wire' })),

@@ -1,5 +1,6 @@
 import type { SwordConfig } from '../store/configStore';
 import { fittedCap, CAP_HALF } from './hilt';
+import { bastardParts, BASTARD_CAP } from './bastardHilt';
 import { gripLengthM } from './hiltSize';
 import { sectionArea, takesFuller } from '../presets/bladeSections';
 import { bladeSpec, halfWidths } from './bladeSpec';
@@ -39,6 +40,7 @@ export function swordPhysics(config: SwordConfig) {
   const guardG = GUARD_G[config.guard.style] * (big && config.guard.style !== 'longQuillons' && config.guard.style !== 'scottish' ? 1.8 : 1), pommelBig = pommelG * (big ? 1.6 : 1);
   mass += guardG + gripG + pommelBig;
   const cap = config.archetype === 'longsword' ? fittedCap(config) : undefined;
-  moment += -(grip / 2) * gripG - (grip + (cap ? CAP_HALF[cap] * 100 : 1.8)) * pommelBig;
+  const late = bastardParts(config).cap;
+  moment += -(grip / 2) * gripG - (grip + (late && late !== 'writhen' ? BASTARD_CAP[late].centre * 100 : cap ? CAP_HALF[cap] * 100 : 1.8)) * pommelBig;
   return { massKg: mass / 1000, bladeCm: Math.round(L), balanceCm: moment / mass };
 }
