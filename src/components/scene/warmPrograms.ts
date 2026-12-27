@@ -41,7 +41,7 @@ function materials(first: ArchetypeKey): THREE.Material[] {
   const viking = () => [
     standard(surface('iron', undefined, undefined, { fitting: 'bar', north: true })), standard(surface('copper', undefined, undefined, { fitting: 'bar', north: true })),
     standard(surface('leather', undefined, undefined, { fitting: 'binding', north: true })),
-    standard(surface('iron', undefined, 'guard', { fitting: 'bar', north: true })), standard(surface('iron', undefined, 'pommel', { fitting: 'lobed5', north: true })),
+    standard(surface('iron', undefined, 'guard', { fitting: 'bar', north: true })), standard(surface('iron', undefined, 'pommel', { fitting: 'pyramid', north: true })),
     standard(surface('leather', undefined, undefined, { wrap: 'cord', hero: true, north: true })),
     standard(surface('wood', undefined, undefined, { north: true }), { map: MAP_STAND_IN }),
     standard(surface('iron', undefined, undefined, { wrap: 'wire', north: true })), standard(surface('copper', undefined, undefined, { wrap: 'wire', north: true })),

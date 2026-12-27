@@ -23,23 +23,26 @@ export function vikingGuard({ archetype, form, guard }: SwordConfig) {
   }
 }
 
+export function vikingEnd({ archetype, guard: { terminal } }: SwordConfig) {
+  if (archetype === 'vikingSword' && terminal && terminal !== 'plain') return terminal === 'quatrefoil' ? 'knob' : terminal;
+}
+
 // The plain disc, the short straight bar and the type H cap are common stock.
-// The Kent leaves and the Frankish die belong to their own hilts.
+// Both five-lobed heads use the Wallace die. The Kent leaves belong to their own hilt.
 // The free three lobes hang from a level bar: its silver is laid square to it.
 const caps = {
   lobed3: 'vikingLobes', disc: 'vikingDisc', wheel: 'vikingWheel', ornate: 'vikingOrnate', writhen: 'longSpiral',
-  scentStopper: 'stopperCap', fishtail: 'tail', brazilNut: 'nutCap', pyramid: 'pyramid', lobed5: 'lobed5',
+  scentStopper: 'stopperCap', fishtail: 'tail', brazilNut: 'nutCap', pyramid: 'pyramid', lobed5: 'vikingFrankish',
 } as const;
 export function vikingCap({ archetype, form, pommel: { style } }: SwordConfig) {
   if (archetype !== 'vikingSword') return;
   if (form === 'jarlThree' && style === 'lobed3') return 'vikingThree';
-  if (form === 'frankishFive' && style === 'lobed5') return 'vikingFrankish';
   return caps[style];
 }
 
-/** The Frankish hilt is cast in one pale bronze. A cross or a pommel chosen later is cast in it too. */
-export const paleBronze = ({ archetype, form, finish }: SwordConfig) =>
-  archetype === 'vikingSword' && form === 'frankishFive' && finish.hardwareTone === 'bronze';
+/** The northern castings and drawn bronze wire share the pale alloy of A456. */
+export const paleBronze = ({ archetype, finish }: SwordConfig) =>
+  archetype === 'vikingSword' && finish.hardwareTone === 'bronze';
 
 export function vikingBinding({ archetype, grip, finish }: SwordConfig) {
   if (archetype === 'vikingSword' && finish.gripMaterial === 'leather' && grip.length === 'short'

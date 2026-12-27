@@ -4,7 +4,7 @@ import type { Fitting } from './fittings';
 const marks: Partial<Record<Fitting, number>> = {
   vikingKent: 1, vikingThree: 2, vikingDisc: 3, vikingGicelin: 4, vikingCurved: 5, vikingLong: 6, nutCap: 7,
   vikingWheel: 8, vikingOrnate: 9, longSpiral: 10, stopperCap: 11, tail: 12,
-  vikingFrankish: 13, estocPyramid: 14, vikingLobes: 15,
+  vikingFrankish: 13, knob: 14, finial: 14, flared: 14, hooked: 14, vikingLobes: 15,
 };
 export const northernMark = (part?: Fitting) => part ? marks[part] ?? 0 : 0;
 
@@ -13,31 +13,22 @@ const castBronze = `vec3 alloy = mix(vec3(.275,.148,.061), vec3(.568,.352,.163),
             diffuseColor.rgb = alloy * (1. - .64 * bed + .08 * hCast + .19 * strokes - .42 * pits);
             hRough = -.067 - .078 * rub + .128 * bed - .14 * strokes + .07 * pits;`;
 
-// One bronze to a sword. The fittings beside the Frankish pommel take its alloy. On the other hilts the short bar, the
-// five lobes and the type H pommel lose their blotched casting skin and get the finish of the later castings.
-// It goes under northernMetal, which adds each part's own cuts.
+// Shared by both early and late fittings. The bead of A456 has its own wear.
 export const northernBronze = /* glsl */ `
-      if (uHiltMix.z > .95 && uNorse != 13 && (uPaleBronze || uNorse == 0)) {
+      if (uPaleBronze && uNorse != 13) {
         vec2 face = vSurfPos.xy * 1000. + vec2(0., 630.) * vSurfPos.z;
         vec3 first = texture2D(uHeroMap, (face + .034 * vec2(face.y, -face.x)) / vec2(17., 25.)).rgb;
         float second = texture2D(uHeroMap, (face + vec2(-.1, -.017) * face.yx) / vec2(17., 31.)).r;
         float strokes = (mix(first.r, second, smoothstep(.31, .68, first.b)) - .5) * uHeroReady;
-        if (uPaleBronze) {
-          float rub = clamp(.13 + .75 * hEdge + .09 * hFiled, 0., 1.), bed = cavity;
-          ${castBronze}
-          diffuseColor.rgb *= 1. - .38 * bed;
-          // From mark 3 up the file passes that follow bring their own share of the gloss.
-          if (uNorse >= 3) hRough += .058 + .14 * strokes;
-        } else {
-          float skin = hTex * hKeep, plain = .68 + .23 * hEdge;
-          diffuseColor.rgb *= (1. + .29 * skin) / (1. + skin)
-                            * (plain + .021 * filing + .051 * bruise) / (plain + .32 * filing + .15 * bruise);
-          hRough += .71 * uHiltA.z * hMarks * hKeep + .093 * filing + .052 * bruise - .058 - .14 * strokes;
-        }
+        float rub = clamp(.13 + .75 * hEdge + .09 * hFiled, 0., 1.), bed = cavity;
+        ${castBronze}
+        diffuseColor.rgb *= 1. - .38 * bed;
+        if (uNorse >= 3) hRough += .058 + .14 * strokes;
       }`;
 
 export const northernMetal = /* glsl */ `
       vec3 mm = vSurfPos * 1000.;
+      if (uNorse == 0 && mm.y < -1.) relief.rg = mix(vec2(.5),relief.rg,.34);
       if (uNorthernGilt) {
         // A thin burnished skin. Keep the seams, lose the mottling of the casting.
         hRough = .028 + .08 * cavity - .036 * hEdge + .19 * hWorn - .012 * hFiled;
@@ -75,7 +66,7 @@ export const northernMetal = /* glsl */ `
           }
           if (uSheet) {
             // Oxide at the turned edge of the sheet and in the two wire beds.
-            float bed = cap ? (1. - smoothstep(.4, 2.3, abs(abs(mm.x) - 19.))) * (1. - smoothstep(4., 8., mm.y)) : 0.;
+            float bed = cap ? (1. - smoothstep(.4, 2.3, abs(abs(mm.x) - 17.2))) * (1. - smoothstep(4., 8., mm.y)) : 0.;
             float stain = max(max(bed, cavity), 1. - smoothstep(.25, 1.52, joint));
             float handle = (1. - smoothstep(13.8, 20.6, length(mm.xz * vec2(1., 1.34)))) * (cap ? step(24., mm.y) : step(mm.y, -7.));
             stain = max(stain, handle * (.82 + .14 * hCast));
@@ -93,14 +84,14 @@ export const northernMetal = /* glsl */ `
         if (!cap) {
           float x = abs(mm.x);
           float dz = abs(mm.z) + 2.25 * smoothstep(10., 44., x);
-          float seam = length(vec2(max(0., x - 41.8), dz)) - 9.32 + .012 * hCast;
+          float seam = length(vec2(max(0., x - 41.8), dz)) - 9.32;
           float aa = max(.064, .55 * fwidth(seam));
           float fold = (1. - smoothstep(0., .24 + aa, abs(seam))) * min(1., .18 / aa) * (1. - smoothstep(-9., -8.3, mm.y));
           sheetSlope -= vec2(dFdx(seam), dFdy(seam)) * (1.39 * fold * -sign(seam));
           cut = max(cut, fold * .81);
         }
-        float shadow = max(valley, smoothstep(.025, .69, cut));
-        diffuseColor.rgb *= 1. - shadow * vec3(.86, .88, .91);
+        float shadow = max(valley, smoothstep(.095, .88, cut));
+        diffuseColor.rgb *= 1. - shadow * vec3(.78, .81, .84);
         hRough += .084 * shadow;
         if (cap) {
           float thread = (vWire.y * 56. - 16.) * 1.14 + .42 * abs(vWire.x * 160. - 80.);
@@ -123,16 +114,16 @@ export const northernMetal = /* glsl */ `
         float radius = length(mm.xy);
         float faceMask = disc ? 1. - smoothstep(15.96, 16.65, radius) : hAn.z;
         float ridge = disc ? 1. - smoothstep(.13, .6, abs(radius - 16.27)) : hEdge;
-        float grip = wheel || uNorse >= 7 ? smoothstep(21., 25.4, mm.y) : 1. - smoothstep(-4.3, -3.2, mm.y);
+        float grip = wheel || (uNorse >= 7 && uNorse != 14) ? smoothstep(21., 25.4, mm.y) : 1. - smoothstep(-4.3, -3.2, mm.y);
         float trapped = grip * (1. - smoothstep(12.6, 19.3, length(mm.xz * vec2(1., 1.32))));
         float scale = max(cavity, trapped * (.88 + .12 * hCast));
-        float exposed = disc ? .52 + .42 * faceMask + .37 * smoothstep(25.1, 26.84, radius) : .93 + .21 * faceMask;
+        float exposed = disc ? .52 + .42 * faceMask + .37 * smoothstep(25.1, 26.84, radius) : .76 + .16 * faceMask;
         float edge = max(ridge, hEdge);
-        vec3 iron = vec3(.171, .164, .155) * (exposed + .55 * edge - .41 * pits + .36 * bruise + .044 * hCast);
+        vec3 iron = vec3(.108, .104, .098) * (exposed + .55 * edge - .41 * pits + .36 * bruise + .044 * hCast);
         iron *= mix(vec3(1.), vec3(.28,.225,.18), scale);
         diffuseColor.rgb = mix(diffuseColor.rgb, iron, hBlackK * (1. - .84 * aPatina));
         // Satin on the broad planes. Keep the coarse oxide at the bearing.
-        hRough = mix(hRough - .058, -.274 - .038 * faceMask - .051 * edge
+        hRough = mix(hRough - .058, -.183 - .024 * faceMask - .054 * edge
                    + .16 * scale + .11 * pits - .082 * bruise, hBlackK);
         hRough -= (disc ? .165 : .174) * strokes;
         if (uNorse == 13) {
@@ -182,9 +173,9 @@ export const northernMetal = /* glsl */ `
           sheetSlope = vec2(dFdx(edgeLine), dFdy(edgeLine)) * clamp(edgeLine / (.1 + aa), -1., 1.) * track * 1.29;
           hRough += .064 * track - .16 * hAn.y * strokes;
         }
-        if (wheel) {
+        if (wheel || uNorse == 7) {
           float tang = length((mm.xz - vec2(.06, 0.)) * vec2(1., 1.12)) - 3.45 + .072 * hCast;
-          float top = step(mm.y, -22.);
+          float top = step(mm.y, uNorse == 7 ? -10. : -22.);
           float filterWidth = max(.052, .55 * fwidth(tang));
           float peen = (1. - smoothstep(-filterWidth, filterWidth, tang)) * top;
           float seam = (1. - smoothstep(.017, .096 + filterWidth, abs(tang))) * top * min(1., .14 / filterWidth);
@@ -194,193 +185,231 @@ export const northernMetal = /* glsl */ `
         }
       }`;
 
-// A chart of whole wire courses with a margin on every side. The short
-// dimension follows the section, the long one follows the bend or the rim.
-// Measure the footprint before repeating a stamp, including across 2π.
+// Develop the face in millimetres. Measure pixel size on the continuous
+// chart, before staggering the courses or turning the seam at the back.
 export const northernInlay = /* glsl */ `
-      vec2 xy = mm.xy;
-      float ax = abs(xy.x);
-      vec2 laid = vWire.xy * vec2(160.,56.) - vec2(80.,16.);
-      vec2 extent = vec2(48.,6.7);
-      vec2 at = vec2(xy.x,laid.y);
-      float rows = 3., columns = 44.;
+      vec2 at = vSurfPos.xy * 1000., extent = vec2(48.,6.72);
+      float rows = 3., gate = 1.;
       bool around = false;
-      float circle = length(xy);
-      #if SURF_INLAY == 1
-        if (uNorse == 4 || uNorse == 6) {
-          bool bowed = uNorse == 4;
-          extent.x = bowed ? 77. : 90.;
-          at.x = laid.x * (bowed ? 171. : 196.) / 160.;
-          extent.y = (bowed ? 3.78 : 4.65) - (bowed ? 1.18 : .74) * pow(abs(at.x / extent.x), 2.);
-          rows = 2.;
-          columns = bowed ? 70. : 82.;
-        } else if (uNorse == 5) {
-          extent = vec2(47.,6.24 - 1.62 * pow(ax / 48., 2.));
-          at.x = laid.x;
-          columns = 42.;
-        }
-      #else
-        if (uNorse == 3 || uNorse == 8 || uNorse == 9) {
-          float inner = uNorse == 3 ? 17.45 : uNorse == 8 ? 13.91 : 20.25;
-          float outer = uNorse == 8 ? 19.96 : 24.91;
-          extent = vec2(1.57079633 * (outer + inner), .5 * (outer - inner));
-          at = vec2(atan(xy.x, -xy.y + .00001) * extent.x / 3.14159265, circle - .5 * (inner + outer));
-          columns = uNorse == 8 ? 48. : uNorse == 3 ? 60. : 64.;
-          rows = 1.;
-          around = true;
-        } else if (uNorse == 11) {
-          extent = vec2(50.,5.2);
-          at = vec2(atan(mm.z, mm.x + .00001) * extent.x / 3.14159265, xy.y + 9.8);
-          columns = 48.;
-          rows = 2.;
-          around = true;
-        } else if (uNorse == 12) {
-          extent = vec2(12.9 - .25 * xy.y, 15.6);
-          at = vec2(xy.x, xy.y - 1.3);
-          columns = 13.;
-          rows = 5.;
-        } else if (uNorse == 7) {
-          float bow = pow(ax / 25.7, 2.);
-          extent = vec2(25.7,max(.8,9.7 - 5.6 * bow));
-          at = vec2(xy.x,xy.y - 2.8 * bow);
-          columns = 22.;
-        } else if (uNorse == 14) {
-          extent = vec2(27.5, max(1., 16.8 - .55 * ax));
-          at = vec2(xy.x, xy.y - 15.8 + extent.y);
-          columns = 26.;
-          rows = 5.;
-          float braid = 1. - smoothstep(.18,.65,abs(xy.y - 18.));
-          iRopeM = braid * (1. - aRust);
-          diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.46,.157,.052),iRopeM);
-        } else if (uNorse == 15) {
-          if (xy.y > 15.) {
-            extent = vec2(35.,4.46);
-            at = vec2(xy.x,xy.y - 21.3);
-            columns = 32.;
+      float joint = 100., strand = 0., laidWidth = .73;
+      #ifdef SURF_NORSE
+        vec2 xy = mm.xy;
+        float ax = abs(xy.x);
+        vec2 laid = vWire.xy * vec2(160.,56.) - vec2(80.,16.);
+        #if SURF_INLAY == 1
+          at = laid;
+          if (uNorse == 14) {
+            // The blank has already been unrolled, including the hook.
+            at = vWire.xy;
+            extent = vWire.zw;
             rows = 2.;
-          } else if (ax < 13.) {
-            extent = vec2(10.3, max(2.,16.8 - .07 * ax * ax));
-            at = vec2(xy.x,xy.y - 9.6 + extent.y);
-            columns = 10.;
+          } else if (uNorse == 4 || uNorse == 6) {
+            bool bowed = uNorse == 4;
+            extent.x = bowed ? 77. : 90.;
+            at.x *= (bowed ? 171. : 196.) / 160.;
+            extent.y = (bowed ? 3.68 : 4.65) - (bowed ? 1.18 : .74) * pow(abs(at.x / extent.x), 2.);
+            rows = 2.;
+          } else if (uNorse == 5) {
+            extent = vec2(52.,6.24 - 1.62 * pow(ax / 48., 2.));
+          } else {
+            extent.x = uNorse == 1 ? 53. : 55.;
+          }
+        #else
+          if (uNorse == 3 || uNorse == 8 || uNorse == 9) {
+            float inner = uNorse == 3 ? 17.45 : uNorse == 8 ? 13.91 : 20.25;
+            float outer = uNorse == 8 ? 19.96 : 24.91;
+            extent = vec2(1.57079633 * (outer + inner), .5 * (outer - inner));
+            at = vec2(atan(xy.x, -xy.y + .00001) * extent.x / 3.14159265, length(xy) - .5 * (inner + outer));
+            rows = uNorse == 9 ? 1. : 2.;
+            around = true;
+          } else if (uNorse == 11) {
+            extent = vec2(50.,5.2);
+            at = vec2(atan(mm.z, mm.x + .00001) * extent.x / 3.14159265, xy.y + 9.8);
+            rows = 2.;
+            around = true;
+          } else if (uNorse == 12) {
+            extent = vec2(12.9 - .25 * xy.y, 15.6);
+            at.y -= 1.3;
             rows = 5.;
+          } else if (uNorse == 7) {
+            float bow = pow(ax / 25.7, 2.);
+            extent = vec2(25.7,max(.8,9.7 - 5.6 * bow));
+            at.y -= 2.8 * bow;
+          } else if (uNorse == 15) {
+            if (xy.y > 15.) {
+              extent = vec2(35.,4.46);
+              at.y -= 21.3;
+              rows = 2.;
+            } else if (ax < 13.) {
+              extent = vec2(10.3, max(2.,16.8 - .07 * ax * ax));
+              at.y += extent.y - 9.6;
+              rows = 5.;
+            } else {
+              extent = vec2(7.5, max(2.,10. - .06 * (ax - 24.) * (ax - 24.)));
+              at = vec2(ax - 24.2,xy.y - 9.6 + extent.y);
+            }
+          } else if (uNorse == 13) {
+            // Two opposed lays fill the existing double bead.
+            joint = 3.47 - xy.y;
+            strand = laid.x;
+            laidWidth = 1.04;
+            if (xy.y > 3.47) {
+              extent = vec2(27.5,5.67);
+              at.y += 1.33 * smoothstep(15.,32.,ax) - 12.22;
+              rows = 2.;
+            } else {
+              float lobe = clamp(floor(xy.x / 12. + .5),-2.,2.);
+              float u = xy.x - 12. * lobe;
+              float depth = 14.85 - .0076 * ax * ax - .054 * u * u;
+              extent = vec2(4.91, max(2.,.5 * depth));
+              at = vec2(u,xy.y + extent.y - .46);
+            }
+          } else if (uNorse == 2) {
+            float rail = xy.y + .00205 * min(900., ax * ax);
+            if (rail > 8.38) {
+              extent = vec2(35.,6.27);
+              at.y = rail - 17.9;
+            } else if (ax < 17.4) {
+              extent = vec2(14.55,max(3.,13.53 - .019 * ax * ax));
+              at.y = rail - 5.22 + extent.y;
+              rows = 5.;
+            } else {
+              extent = vec2(7.54,5.46 - .19 * (ax - 27.));
+              at = vec2(ax - 27.1, rail - 4.53 + extent.y);
+              rows = 2.;
+            }
           } else {
-            extent = vec2(7.5, max(2.,10. - .06 * (ax - 24.) * (ax - 24.)));
-            at = vec2(ax - 24.2,xy.y - 9.6 + extent.y);
-            columns = 7.;
+            // Type H. Two sloping cords bound the central field. The
+            // outboard courses shorten towards each end of the joint.
+            float rise = 6.05 - xy.y;
+            float split = ax - (14.91 - .41 * rise);
+            joint = xy.y - 7.24 - .00036 * ax * ax;
+            strand = xy.x;
+            laidWidth = .91;
+            if (xy.y > 8.58 + .00036 * ax * ax) {
+              extent = vec2(41.,5.46);
+              at = laid;
+            } else {
+              if (rise > -.38 && rise < 18.86 && abs(split) < abs(joint)) {
+                joint = split;
+                strand = rise;
+              }
+              if (split < 0.) {
+                extent = vec2(max(4.,13.73 - .41 * rise),9.19);
+                at.y = rise - 9.19;
+                rows = 4.;
+              } else {
+                // Measure from the sloping wire so the last course
+                // closes against it all the way up the shoulder.
+                float height = clamp(16.1 - .765 * (split - 1.18), 1.55, 16.1);
+                extent = vec2(9.43,.5 * height);
+                at = vec2(split - 10.61,rise - extent.y);
+              }
+            }
           }
-        } else if (uNorse == 0 || uNorse == 13) {
-          // Five complete fields under one upper guard. The two opposite
-          // lays in the dividing bead are silver and copper.
-          float phase = (laid.x - .83 * abs(3.47 - xy.y)) / 1.08;
-          float fine = 1. - smoothstep(.1,.42,fwidth(phase));
-          float turn = cos(6.2831853 * phase) * fine;
-          float copper = mix(.24,1. - smoothstep(.075,.176,abs(fract(phase) - .286)),fine);
-          iRopeM = smoothstep(.18,.97,vWire.w) * (1. - .82 * aRust);
-          vec3 bead = mix(vec3(.39,.374,.34),vec3(.46,.157,.052),copper) * (.8 + .29 * turn);
-          diffuseColor.rgb = mix(diffuseColor.rgb,bead,iRopeM);
-          barSlope = .17 * iRopeM * sin(6.2831853 * phase) * fine;
-          if (xy.y > 3.47) {
-            extent = vec2(27.5, 5.85);
-            at = vec2(xy.x,xy.y - 12.22 + 1.33 * smoothstep(15.,32.,ax));
-            columns = 26.;
-            rows = 2.;
+        #endif
+      #else
+        // Unbaked grips and guards share the same wire while the fitting loads.
+        #if SURF_INLAY == 1
+          at = 1000. * vEngraveUv;
+          extent = uInlayGuard * vec2(875.,690.);
+        #else
+          if (vSurfPos.y > uInlayCrown.x) {
+            extent = uInlayUpper.xy * vec2(870.,670.);
+            at.y -= uInlayUpper.z * 1000.;
           } else {
-            float lobe = clamp(floor(xy.x / 12. + .5),-2.,2.);
-            float u = xy.x - 12. * lobe;
-            float depth = uNorse == 13 ? 17.85 - .0058 * ax * ax - .27 * u * u
-                                      : 17.53 - .0032 * ax * ax - .178 * u * u;
-            extent = vec2(4.96, max(2.,.5 * depth));
-            at = vec2(u,xy.y + extent.y - .46);
-            columns = 4.;
+            float rise = 1000. * (uInlayCrown.x - vSurfPos.y);
+            extent = vec2(uInlayCrown.y > .5 ? 21. : max(1.,31. - 1.12 * rise),9.);
+            at.y = rise - 10.;
           }
-        } else if (uNorse == 2) {
-          float rail = xy.y + .00205 * min(900., ax * ax);
-          if (rail > 8.38) {
-            extent = vec2(35.,6.27);
-            at = vec2(xy.x,rail - 17.9);
-            columns = 32.;
-            rows = 2.;
-          } else if (ax < 19.) {
-            extent = vec2(15.85,max(3.,13.53 - .017 * ax * ax));
-            at = vec2(xy.x,rail - 5.22 + extent.y);
-            columns = 14.;
-            rows = 4.;
-          } else {
-            extent = vec2(6.76,5.63 - .11 * (ax - 28.));
-            at = vec2(ax - 28.3, rail - 4.53 + extent.y);
-            columns = 6.;
-            rows = 2.;
-          }
-        }
+        #endif
       #endif
       vec2 margin = extent - abs(at);
       if (around) margin.x = 100.;
       float rim = min(margin.x, margin.y);
       vec2 uv = .5 + .5 * at / extent;
       vec2 ddx = dFdx(uv), ddy = dFdy(uv);
-      if (around) {
-        vec2 plane = uNorse == 11 ? mm.xz : xy;
-        vec2 tangent = vec2(-plane.y,plane.x) / max(1.,6.2831853 * dot(plane,plane));
-        ddx.x = dot(tangent,dFdx(plane));
-        ddy.x = dot(tangent,dFdy(plane));
-      }
+      #ifdef SURF_NORSE
+        if (around) {
+          vec2 plane = uNorse == 11 ? mm.xz : xy;
+          vec2 tangent = vec2(-plane.y,plane.x) / max(1.,6.2831853 * dot(plane,plane));
+          ddx.x = dot(tangent,dFdx(plane));
+          ddy.x = dot(tangent,dFdy(plane));
+        }
+      #endif
+      bool lozenge = uInlayLook > .5;
+      float columns = max(2.,floor(2. * extent.x / (lozenge ? 4.55 : 1.14) + .5));
+      #if SURF_INLAY == 2
+        // Keep an integral number of strips through the taper.
+        #ifdef SURF_NORSE
+          if (uNorse == 0 && xy.y < 8.58 && extent.y == 9.19) columns = lozenge ? 5. : 19.;
+          if (uNorse == 12) columns = lozenge ? 6. : 23.;
+        #endif
+      #endif
+      vec2 count = vec2(columns,rows), pitch = 2. * extent / count;
+      vec2 cell = uv * count;
+      float row = floor(cell.y);
+      if (!lozenge) cell.x += .5 * mod(row,2.);
+      if (!around) gate = step(0.,floor(cell.x)) * step(floor(cell.x),columns-1.);
+      if (!around && !lozenge && mod(row,2.) > .5) gate *= step(1.,floor(cell.x));
+      vec2 local = (fract(cell) - .5) * pitch;
       vec2 pixel = max(vec2(.01), 2. * extent * sqrt(ddx * ddx + ddy * ddy));
+      float footprint = max(pixel.x / pitch.x, pixel.y / pitch.y);
+      float fine = 1. - smoothstep(.19,.51,footprint);
+      float fade = 1. - smoothstep(.091,.33,max(pixel.x,pixel.y));
       float aa = clamp(.58 * fwidth(rim), .034, .65);
       float wall = smoothstep(-aa,aa,rim);
-      float seam = (1. - smoothstep(.032,.174 + aa,abs(rim + .18))) * min(1.,.2/aa);
-      bool lozenge = uInlayLook > .5;
-      float row = clamp(floor(uv.y * rows),0.,rows-1.);
-      if (lozenge) columns *= .5;
-      else if (!around) columns -= mod(row,2.);
-      vec2 count = vec2(columns,rows);
-      vec2 cell = uv * count;
-      if (around && !lozenge) cell.x += .5 * mod(row,2.);
-      vec2 pitch = 2. * extent / count;
-      vec2 local = (fract(cell) - .5) * pitch;
-      float stamp = floor(cell.x) + 71. * row;
-      // Each piece is cut from drawn wire and upset at both ends. Keep the
-      // offsets inside a whole cell so a margin can never slice through a bar.
-      vec4 hand = sin(stamp * vec4(3.93,2.38,4.87,1.66) + vec4(.2,2.,5.,1.));
-      float variation = .073 * hand.x + .042 * hand.w;
-      vec2 halfBar = vec2(.233 * (1. + variation), .399 + .035 * hand.y) * pitch;
-      local -= vec2(.053 * hand.z, .034 * hand.w) * pitch;
-      local.x += .026 * local.y * hand.y;
-      float radius = min(halfBar.y,halfBar.x) * (.79 + .1 * hand.z);
-      vec2 dist = abs(local) - halfBar + radius;
-      vec2 end = max(dist,0.);
-      float cut = length(end) + min(max(dist.x,dist.y),0.) - radius;
-      vec2 slope = .28 * (sign(local) * end / max(.08,length(end)) + .29 * local / halfBar);
-      slope *= .86 + .14 * hand.w;
+      // A slight burnish on the lips of the cut. The silver itself lies
+      // level with the iron, reflecting across a narrow, dark joint.
+      float stamp = floor(cell.x) + 173. * row;
+      float hand = fract(52.982 * fract(.06711 * stamp + .00584 * row + .013 * mod(stamp,7.)));
+      local.x += .018 * hFiled * fine;
+      vec2 dist = abs(local) - pitch * vec2(.305 + .042 * (hand-.5),.463);
+      float cut = max(dist.x,dist.y);
+      vec2 slope = vec2(.051 * local.x / pitch.x + .057 * (hand-.5),.013 * local.y / pitch.y);
       if (lozenge) {
-        // Lay two sloping wires to meet the next diamond at a common tip.
         vec2 d = fract(cell) - .5;
-        float side = abs(d.x) + abs(d.y) - .412;
-        cut = abs(side) * min(pitch.x,pitch.y) - .344;
-        slope = .21 * sign(d) * clamp(side * 13.,-1.,1.);
+        float side = abs(d.x) + abs(d.y) - .408;
+        cut = abs(side) * min(pitch.x,pitch.y) - .294;
+        slope = .031 * sign(d) * clamp(side * 13.,-1.,1.);
       }
-      float footprint = max(pixel.x, .68 * pixel.y);
-      float fine = 1. - smoothstep(.28,.92,footprint);
-      float edge = max(.039,.6 * mix(pixel.y,pixel.x,lozenge ? .5 : smoothstep(-.14,.14,dist.x-dist.y)));
-      float fill = mix(lozenge ? .425 : .385,1. - smoothstep(-edge,edge,cut),fine);
-      float fade = 1. - smoothstep(.081,.39,footprint);
+      float edge = max(.031,.60 * mix(pixel.y,pixel.x,lozenge ? .5 : smoothstep(-.11,.11,dist.x-dist.y)));
+      float lost = step(.988,hand) * fine;
+      float fill = mix(lozenge ? .404 : .519, gate * (1. - smoothstep(-edge,edge,cut)),fine);
+      float seam = gate * (1. - smoothstep(.012,.053 + edge,abs(cut))) * fade;
       float age = smoothstep(.4,.95,aTarnish);
-      float wear = (.065 + .18 * aWear) * (.5 + .5 * hand.w) * fine;
-      float keep = (1. - .73 * age) * (1. - .91 * aRust) * (1. - wear);
-      float crest = 1. - smoothstep(.0,.41,abs(cut));
-      vec3 bed = vec3(.039,.035,.032) * (1. + .24 * hCast + .19 * hFiled);
-      diffuseColor.rgb = mix(diffuseColor.rgb,bed,wall * (1. - .81 * aRust));
-      diffuseColor.rgb *= 1. - .69 * seam;
-      vec3 silver = mix(vec3(.413,.407,.39),vec3(.22,.193,.15),age);
-      silver *= .87 + variation * fine + .094 * hFiled - .26 * crest * fade - .21 * (1. - sTarnMap);
-      iMetal = wall * fill * keep;
-      iSkin = max(iMetal,iRopeM);
-      iRough = .217 + .078 * (1. - fade) + .065 * crest * fade + .062 * aWear + .13 * wear + .25 * age - .036 * hFiled;
-      hRough += wall * (.132 + .071 * hFiled);
-      diffuseColor.rgb = mix(diffuseColor.rgb,silver,iMetal);
-      // The short sides stand proud of their iron bed. Project their slopes
-      // along the actual chart axes, including across a turned or fluted face.
+      float wear = (.17 + .32 * aWear) * hand * hand * fine;
+      float keep = (1. - .73 * age) * (1. - .91 * aRust);
+      vec3 silver = mix(vec3(.48,.464,.416),vec3(.22,.193,.15),age)
+                  * (1. + .22 * (hand-.5) * fine + .157 * hFiled - .21 * (1. - sTarnMap));
+      iMetal = wall * fill * keep * (1. - wear) * (1. - lost);
+      diffuseColor.rgb *= 1. - .43 * lost * wall * fill;
+      diffuseColor.rgb = mix(diffuseColor.rgb,silver,iMetal) * (1. - .47 * wall * seam);
+      iRough = .241 + .056 * (1. - fade) + .081 * seam + .062 * aWear + .13 * wear
+             + .25 * age - .036 * hFiled + .132 * (hand-.5) * fine;
       vec2 gradient = -slope * iMetal * fade * 2. * extent;
-      wireSlope = vec2(dot(gradient,ddx),dot(gradient,ddy));
+      vec2 wireSlope = vec2(dot(gradient,ddx),dot(gradient,ddy));
+
+      // Twist a copper and a silver strand together along each border.
+      float across = -rim - .42;
+      float along = margin.x < margin.y ? at.y : at.x;
+      float width = .34;
+      if (abs(joint) - laidWidth < abs(across) - width) {
+        across = joint;
+        along = strand;
+        width = laidWidth;
+      }
+      float roll = abs(across) / width;
+      float thread = (along - .92 * abs(across)) / 1.08;
+      float twist = cos(6.283185 * thread) * fade;
+      float copper = .44 + .44 * twist;
+      float cordEdge = abs(across) - width;
+      iRopeM = (1. - smoothstep(-aa,aa,cordEdge)) * keep * min(1.,width / aa);
+      vec3 rope = mix(silver,vec3(.321,.129,.054),copper) * (.83 + .18 * twist + .14 * hFiled - .28 * min(1.,roll*roll));
+      diffuseColor.rgb = mix(diffuseColor.rgb,rope,iRopeM);
+      iSkin = max(iMetal,iRopeM);
+      iSilR = .252 + .094 * twist + .19 * age;
+      barSlope = .134 * iRopeM * sin(6.283185 * thread) * fade;
 `;
 
 // A plane through three twisted billets. The middle rod has the opposite

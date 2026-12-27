@@ -12,7 +12,7 @@ const smooth = (a: number, b: number, x: number) => { const k = Math.max(0, Math
 export function vikingGrip(len: number, rBot: number, rTop: number, material: GripMaterial, shape: GripShape, narrowSeat: boolean, roundSeat: boolean, flat: number, foot: number, capInset: number): THREE.BufferGeometry {
   const w = WRAPS[material], cord = material === 'cord', wire = material === 'wire';
   const around = LOW_TIER ? 36 : 48;
-  const rows = cord ? Math.min(256, Math.ceil(len / w.pitch * (LOW_TIER ? 4 : 8))) : LOW_TIER ? 58 : 104;
+  const rows = cord ? Math.min(256, Math.ceil(len / w.pitch * (LOW_TIER ? 4 : 8))) : wire ? (LOW_TIER ? 112 : 192) : LOW_TIER ? 58 : 104;
   const cols = around + 1, count = (rows + 1) * cols;
   const positions = new Float32Array(count * 3), uvs = new Float32Array(count * 2), crown = new Float32Array(count);
   const recess = cord || wire || material === 'wood' ? new Float32Array(count) : null;
@@ -30,7 +30,10 @@ export function vikingGrip(len: number, rBot: number, rTop: number, material: Gr
   for (let i = 0; i <= 200; i++) { const v = prof(i / 200); pMin = Math.min(pMin, v); pMax = Math.max(pMax, v); }
   let p = 0;
   for (let i = 0; i <= rows; i++) {
-    const t = i / rows, y = -len / 2 + t * len;
+    // Concentrate rings at the two ends of the fine helix.
+    const uRow = i / rows;
+    const t = wire ? uRow - .113 * Math.sin(2 * Math.PI * uRow) : uRow;
+    const y = -len / 2 + t * len;
     let base = (rBot + (rTop - rBot) * t) * shapeAt(shape, t);
     // The wrap fades out over the last 3 mm at each end and at a two-stage moulding.
     let wrapOn = smooth(0, 0.003, t * len) * smooth(0, 0.003, (1 - t) * len);
@@ -40,19 +43,16 @@ export function vikingGrip(len: number, rBot: number, rTop: number, material: Gr
       wrapOn *= smooth(0.0035, 0.007, d);
     }
     const end = Math.min(t, 1 - t) * len;
-    let binding = 0;
     // Keep the ends under the bearing faces, even on a narrow fishtail.
     base *= .784 + .084 * t + .141 * Math.sin(Math.PI * t);
     base *= foot + (1 - foot) * smooth(.015, .30, t);
     if (roundSeat) base *= .89 + .11 * Math.sin(.5 * Math.PI * t);
     if (wire || cord) {
-      // The last two close turns pin the free end against the core.
-      const near = Math.min(t * len - Math.max(0, capInset - (roundSeat ? .0015 : .0006)), (1 - t) * len - .0006);
-      binding = 1 - smooth(.00265, .00365, near);
-      wrapOn *= 1 - binding;
-      base += binding * (cord ? .00051 : .00024) * smooth(0, .0013, end);
+      // Keep the helix right through the last visible turn. Bury only
+      // the cut end, inside the metal, including under the rim of a disc.
+      wrapOn = smooth(0, .00071, end);
+      base -= .00028 * (1 - smooth(0, capInset + .0005, t * len));
     }
-    if (wire) wrapOn = 0;
     // The short upper bar of a five-lobe has a shallower bearing face.
     const flatten = narrowSeat ? flat * (roundSeat ? .6 + .4 * Math.sin(.5 * Math.PI * t) : .77 + .23 * Math.sin(.5 * Math.PI * t)) : flat;
     const rowCrown = material === 'wood' ? smooth(.005, .044, end) : pMax - pMin > 0.01 ? ((prof(t) - pMin) / (pMax - pMin)) ** 1.5 : 0;
@@ -63,6 +63,12 @@ export function vikingGrip(len: number, rBot: number, rTop: number, material: Gr
       if (w.kind !== 'none' && wrapOn > 0) {
         // Phase along the helix: one full turn per pitch.
         const phase = y / w.pitch + u, f = phase - Math.floor(phase);
+        if (wire) {
+          const mm = t * len * 1000;
+          const turn = mm / 1.02 + u + .071 * Math.sin(mm * .43 + 2 * Math.PI * u) + .036 * Math.sin(mm * .88);
+          const roll = 1 - smooth(.003, .008, end);
+          r += wrapOn * (.00012 - .000087 * roll * Math.cos(2 * Math.PI * turn));
+        }
         if (w.kind === 'cord') r += w.height * wrapOn * Math.sqrt(Math.max(0, 1 - (2 * f - 1) ** 2));
         // Leather strip: thickest at its overlapping edge, then a rounded step down onto the next turn.
         if (w.kind === 'strip') r += w.height * wrapOn * (f < 0.92 ? 0.35 + 0.65 * (f / 0.92) : 1 - smooth(0.92, 1, f));
@@ -79,7 +85,7 @@ export function vikingGrip(len: number, rBot: number, rTop: number, material: Gr
         uvs[p * 2] += (.017 * Math.sin(39 * y + 6.283185 * u) + .006 * Math.sin(96 * y)) * Math.sin(Math.PI * u);
         uvs[p * 2 + 1] = .087 * t;
       }
-      if (recess) recess[p] = material === 'wood' ? -2 : binding;
+      if (recess && material === 'wood') recess[p] = -2;
       crown[p] = rowCrown;
     }
   }

@@ -13,16 +13,16 @@ const lengths = { plain: 1.32, knob: 21.9, finial: 27, hooked: 17.57, flared: 24
 // Use the same crowned die as the larger two-hander, scaled to this stock.
 const scale = .78, armRadius = 9.6 * scale;
 
-export function bendBar(stock: BufferGeometry, guard: SwordConfig['guard'], end: GuardTerminal) {
+export function bendBar(stock: BufferGeometry, guard: SwordConfig['guard'], end: GuardTerminal, north = false) {
   const { style, cm, mm } = guard;
-  const def = guardDef(style, 'falchion', cm, mm);
-  if (style === 'longBar' && end === 'hooked') return estocBar(stock, style, end, def, .00965, 'falchion');
+  const def = guardDef(style, north ? 'vikingSword' : 'falchion', cm, mm);
+  if (!north && style === 'longBar' && end === 'hooked') return estocBar(stock, style, end, def, .00965, 'falchion');
 
   const round = style === 'roundCross', arch = style === 'arched', straight = style === 'longBar';
   const flower = end === 'quatrefoil', flare = end === 'flared', flat = end === 'plain' || flare;
   const half = def.width * 500, height = def.secY * 1000;
   const size = Math.min(1, half / 76) * (end === 'finial' ? .92 : 1);
-  const bend = def.tipY * (arch ? 1190 : 740);
+  const bend = def.tipY * (north ? 1000 : arch ? 1190 : 740);
   // Continue the tangent through the rigid end. The deep arch tightens
   // towards its tips, the gentler bow has nearly constant curvature.
   const power = arch ? 2.58 : 2;
@@ -73,13 +73,16 @@ export function bendBar(stock: BufferGeometry, guard: SwordConfig['guard'], end:
       // File the corners continuously into the oval neck. Keep the
       // shoulder small and the centre thick enough to carry the grip.
       const taper = straight ? 1 - Math.exp(-((arm * 3.35) ** 2)) : smooth(arm, 0, 1);
-      const draw = flat ? 0 : smooth(arm, .32, 1);
+      // The broad northern blade enters a level bearing across its
+      // full 56 mm width. Draw down only past the shoulders.
+      const bearing = north && !bend ? (flare ? 27.4 : 29.8) / run : 0;
+      const draw = flat ? 0 : smooth(arm, north ? Math.max(.55, bearing) : .32, 1);
       const section = round ? 2 : 5.5;
       const k = (Math.abs(c) ** section + Math.abs(s) ** section) ** (-1 / section);
-      const h = straight ? 4.85 : arch ? 5.65 : 4.97;
+      const h = north ? (flare ? 5.55 : height * .84) : straight ? 4.85 : arch ? 5.65 : 4.97;
       const neck = size * (flower ? 2.64 : 5);
-      y = c * mix(k * (round ? armRadius : mix(height, h, taper)), neck, draw);
-      z = s * mix(k * (round ? armRadius : mix(9.48, 7.72, taper)), flower ? 2.1 * size : neck, draw);
+      y = c * mix(k * (round ? armRadius : mix(height, h, bearing ? smooth(arm, bearing, 1) : taper)), neck, draw);
+      z = s * mix(k * (round ? armRadius : north ? mix(12.81, 10.36, taper) : mix(9.48, 7.72, taper)), flower ? 2.1 * size : neck, draw);
       if (raw > 80.001) {
         advance = (raw - 80) * size;
         if (!flare) {
@@ -109,6 +112,21 @@ export function bendBar(stock: BufferGeometry, guard: SwordConfig['guard'], end:
     // Developed coordinates of the casting for the brush and central punch.
     if (petals) petals.setXYZ(i, advance / size - 16, y / size, 0);
     chart.setXY(i, side * along / 1000, grain / 1000);
+  }
+  if (north) {
+    // At every station, measure the dressed face perpendicular to its
+    // tangent. The same coordinates fan out on a flare and turn on a hook.
+    const wire = geo.attributes._wire;
+    const heights = new Map<number, number>();
+    const length = run + size * (flare ? 22.25 : end === 'hooked' ? 22.4 : -3.2);
+    for (let i = 0; i < p.count; i++) {
+      const row = uv.getY(i);
+      heights.set(row, Math.max(heights.get(row) ?? 0, Math.abs(chart.getY(i)) * 1000));
+    }
+    for (let i = 0; i < p.count; i++) {
+      const height = heights.get(uv.getY(i))!;
+      wire.setXYZW(i, chart.getX(i) * 1000, chart.getY(i) * 1000, length, Math.max(.9, .76 * height - .35));
+    }
   }
   if (petals) geo.setAttribute('surfZone', petals);
   geo.setAttribute('engraveUv', chart);

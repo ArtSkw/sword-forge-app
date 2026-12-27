@@ -5,7 +5,7 @@ import { armingBar, armingCap, fittedCap, longswordBar } from '../../lib/hilt';
 import { bastardParts } from '../../lib/bastardHilt';
 import { greatCaps, greatFiles, greatParts } from '../../lib/greatsword';
 import { falchionCaps, falchionFiles, falchionParts } from '../../lib/falchion';
-import { VIKING_HALF, vikingBinding, vikingCap, vikingFiles, vikingGuard } from '../../lib/vikingHilt';
+import { VIKING_HALF, vikingBinding, vikingCap, vikingEnd, vikingFiles, vikingGuard } from '../../lib/vikingHilt';
 import { LOW_TIER } from '../../lib/tier';
 import type { SwordConfig } from '../../store/configStore';
 import { estocBraid, smoothCasting } from './estocForge';
@@ -158,7 +158,7 @@ const choices = Object.fromEntries((Object.keys({ ...estocFiles, ...customFiles,
 const laterCaps = {
   vikingWheel: assembly('vikingWheel'), vikingOrnate: assembly('vikingOrnate'), vikingDisc: assembly('vikingDisc'),
   vikingLobes: assembly('vikingLobes'), longSpiral: caps.longSpiral, nutCap: choices.nutCap,
-  stopperCap: choices.stopperCap, tail: choices.tail, estocPyramid: choices.estocPyramid, lobed5: lobes,
+  stopperCap: choices.stopperCap, tail: choices.tail,
 };
 const northern = {
   ...laterCaps, bar: assembly('bar'), binding: assembly('binding'), pyramid: caps.pyramid,
@@ -185,8 +185,8 @@ export function useFittings(config: SwordConfig) {
 
 function earlySets(config: SwordConfig): (Assembly | undefined)[] {
   if (config.archetype === 'vikingSword') {
-    const bar = vikingGuard(config), cap = vikingCap(config), wrap = vikingBinding(config);
-    return [bar && northern[bar], cap && northern[cap], wrap && northern[wrap]];
+    const bar = vikingGuard(config), end = vikingEnd(config), cap = vikingCap(config), wrap = vikingBinding(config);
+    return [end ? choices[end] : bar && northern[bar], cap && northern[cap], wrap && northern[wrap]];
   }
   if (config.archetype === 'bastardSword') {
     const { whole, bar, stock, cap, wrap } = bastardParts(config);

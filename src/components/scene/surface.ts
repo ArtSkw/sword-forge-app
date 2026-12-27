@@ -192,14 +192,13 @@ const FIN_HILT = {
   uHiltB: { value: new THREE.Vector4() },     // hammer-facet depth (0 filed … 1 hammered), edge rub, undyed leather, 0
 };
 // The Viking Sword's own switches: bright fittings (the Kent hilt then wears its silver sheet), the worn hide of the two late Forms.
-const NORTHERN = { uTypeH: { value: false }, uSheet: { value: false }, uLateHide: { value: false }, uPaleBronze: { value: false } };
+const NORTHERN = { uSheet: { value: false }, uLateHide: { value: false }, uPaleBronze: { value: false } };
 // Viking wire inlay: silver bars and twisted cords drawn in the shader, on the modelled fittings and the built ones alike.
 const INLAY = {
   uInlayGuard: { value: new THREE.Vector2() },   // the guard's straight half-length and its half height (m)
   uInlayLook: { value: 0 },                      // 0 = bars in offset courses (stripes), 1 = lozenges in a silver skin
-  uInlayUpper: { value: new THREE.Vector4() },   // pommel: the upper guard's half width, half height, half depth, centre y
-  uInlayPow: { value: new THREE.Vector4() },     // its powers across x and z, and the inverse power in y
-  uInlayCrown: { value: new THREE.Vector4() },   // the cap's top, its point, the taper of its straight run, kind (0 pyramid, 1 lobed)
+  uInlayUpper: { value: new THREE.Vector3() },   // upper guard half width, half height and centre y
+  uInlayCrown: { value: new THREE.Vector2() },   // top and kind (0 pyramid, 1 lobed)
 };
 function setInlay(config: SwordConfig) {
   if (config.archetype !== 'vikingSword') return;
@@ -210,7 +209,6 @@ function setInlay(config: SwordConfig) {
   if (POMMEL_FORM[style].axis === 'viking') {
     const fr = vikingInlayFrame(style as 'pyramid' | 'lobed3' | 'lobed5');
     INLAY.uInlayUpper.value.set(...fr.upper);
-    INLAY.uInlayPow.value.set(...fr.pow, 0);
     INLAY.uInlayCrown.value.set(...fr.crown);
   }
 }
@@ -228,7 +226,6 @@ export function setSurfaceFinish(config: SwordConfig, bladeLength: number, longR
   FIN_HILT.uSilver.value = silverWire(config);
   FIN_HILT.uArmingGrip.value = config.archetype === 'armingSword';
   FIN_HILT.uNorthernGilt.value = config.archetype === 'vikingSword' && config.finish.hardwareTone === 'gilt';
-  NORTHERN.uTypeH.value = config.form === 'hersirH' && config.guard.style === 'vikingBar' && config.guard.cm === 10.6;
   NORTHERN.uSheet.value = config.finish.hardwareTone === 'steel';
   NORTHERN.uLateHide.value = config.archetype === 'vikingSword' && (config.form === 'jarlThree' || config.form === 'gicelin');
   NORTHERN.uPaleBronze.value = paleBronze(config);
@@ -349,7 +346,7 @@ uniform float uFalchion;   // the grip: 1 leather, 2 ash
 #endif
 #ifdef SURF_NORTH
 uniform int uNorse;        // the Viking part (northernMark), 0 for the earlier iron finish
-uniform bool uSheet, uLateHide, uTypeH;
+uniform bool uSheet, uLateHide;
 #endif
 varying vec4 vBarTangent;
 varying vec4 vWire;
@@ -431,7 +428,8 @@ uniform float uPatReady;
 #endif
 #ifdef SURF_INLAY
 uniform vec2 uInlayGuard;
-uniform vec4 uInlayUpper, uInlayPow, uInlayCrown;
+uniform vec3 uInlayUpper;
+uniform vec2 uInlayCrown;
 uniform float uInlayLook;
 #endif
 ${chaseTools}
@@ -458,11 +456,7 @@ vec4 surfSample(float tile) {
 float surfFade(float tile) {
   // Keep the same physical cutoff for scratches on the smaller metal maps.
   float footprint = length(fwidth(vSurfPos / tile)) * SURF_TEX;
-  #ifdef SURF_INLAY
-    if (uNorse > 0 || (SURF_INLAY == 2 && uInlayCrown.w > .5)) footprint *= 2.;
-  #else
-    if (uNorse > 0) footprint *= 2.;
-  #endif
+  footprint *= 2.;
   return 1.0 - smoothstep(0.6, 1.6, footprint);
 }
 #else
@@ -1375,229 +1369,10 @@ function compile(recipe: Recipe) {
   const eg = hiltMetal && !recipe.quiet && !recipe.wrap && (!recipe.inlay || (norse && recipe.inlay === 'pommel'));
   if (eg) defines.SURF_ENGRAVE = '';
   const inlay = hiltMetal ? recipe.inlay : undefined;
-  // The side wall ends at this latitude (rad); the pommel's seam wire is this wide (m).
-  if (inlay) Object.assign(defines, { SURF_INLAY: inlay === 'guard' ? '1' : '2', INLAY_LAT: '0.88', INLAY_SEAM: '0.0011' });
-  // Fitted iron carries its own chart. The built fittings find theirs from their shape and take the same
-  // bars, lozenges and dividing cords.
+  if (inlay) defines.SURF_INLAY = inlay === 'guard' ? '1' : '2';
   const inlayColor = inlay ? `
     float iRopeM = 0., iMetal = 0., iSkin = 0., barSlope = 0., iRough = 0., iSilR = .274;
-    #ifdef SURF_NORSE
-    vec2 wireSlope = vec2(0.);
-    bool fittedWire = uNorse > 0 || (SURF_INLAY == 1 ? !uTypeH || uSheet || uInlayLook > .5 : uInlayCrown.w > .5);
-    if (fittedWire) {
-      ${northernInlay}
-    } else {
-    vec4 iWire = vWire;
-    vec2 chart = vWire.xy * vec2(160., 56.) - vec2(80., 16.);
-    float rim = 12. * (vWire.z - .5);
-    #else
-    // The side wall only, by latitude, so the faces toward the blade and the grip stay plain iron.
-    vec4 iWire = vec4(1.);
-    vec3 iN = normalize(vSurfNormal);
-    float iLat = atan(iN.y, length(iN.xz));
-    float iSpine = uInlayGuard.x, iDown = vEngraveUv.y;
-    float rim = 6. * (INLAY_LAT - abs(iLat));
-    #if SURF_INLAY == 2
-      // The upper guard's underside above this point (the superellipsoid it is built as): the cap is what lies below it,
-      // and the seam between them is exact all round. (No pow of 0: fast GPU maths may return NaN. Only under the
-      // guard's lower half: near its equator the power series is too steep to trust at float precision.)
-      float iIn = 1.0 - pow(max(abs(vSurfPos.x) / uInlayUpper.x, 1e-5), uInlayPow.x) - pow(max(abs(vSurfPos.z) / uInlayUpper.z, 1e-5), uInlayPow.y);
-      float iDrop = uInlayUpper.w - uInlayUpper.y * pow(max(iIn, 1e-6), uInlayPow.z) - vSurfPos.y;
-      float iCap = step(0.0001, iDrop) * step(vSurfPos.y, uInlayUpper.w - 0.5 * uInlayUpper.y);
-      // A pyramid's flat faces shorten toward its point; a lobed cap's faces are flat and read straight across.
-      float iShare = clamp((vSurfPos.y - uInlayCrown.y) / (uInlayCrown.x - uInlayCrown.y), 0.0, 1.0);
-      iSpine = mix(uInlayUpper.x - uInlayUpper.z, uInlayCrown.w > 0.5 ? uInlayUpper.x : uInlayCrown.z * iShare, iCap);
-      iDown = mix(vSurfPos.y - uInlayUpper.w, uInlayCrown.w > 0.5 ? uInlayCrown.x - vSurfPos.y : iDrop - INLAY_SEAM, iCap);
-      // On the cap: every sloping face (a lobed cap: its two broad faces), below the seam's cord.
-      float iFace = uInlayCrown.w > 0.5 ? abs(iN.z) - 0.3 : 0.9 + iN.y;
-      rim = mix(rim, min(10. * iFace, 1000. * (iDrop - INLAY_SEAM)), iCap);
-    #endif
-    // Along the straight run, then unrolled round each end (mirrored on the end's centre line): no seam in the bars.
-    float iDx = max(abs(vSurfPos.x) - iSpine, 0.0);
-    vec2 chart = 1000. * vec2(sign(vSurfPos.x) * (min(abs(vSurfPos.x), iSpine) + length(vec2(iDx, vSurfPos.z)) * atan(iDx, abs(vSurfPos.z) + 1e-6)), iDown);
-    #endif
-    // Take the pixel footprint on the continuous chart, before staggering
-    // the courses or cutting bars.
-    vec2 du = dFdx(chart), dv = dFdy(chart);
-    vec2 pixel = max(vec2(.012), sqrt(du * du + dv * dv));
-    // The courses bend gently with the stroke of the chasing tool.
-    float u = chart.x, v = chart.y + .113 * sin(chart.x * .34) + .088 * sin(.56 * chart.x + .21 * chart.y);
-    float course = 5., start = -7.5, last = 2.;
-    #if !defined(SURF_NORSE) && SURF_INLAY == 1
-      // The wall between the rounded rims is about 0.8 of the height; courses near 5 mm, as on the modelled bar.
-      start = -800. * uInlayGuard.y;
-      last = max(1., floor(-.4 * start + .5) - 1.);
-      course = -2. * start / (last + 1.);
-    #endif
-    float cord = 0., copper = 0., cordTilt = 0.;
-    #if SURF_INLAY == 2
-      bool lobed = uInlayCrown.w > .5;
-      float y = vSurfPos.y * 1000.;
-      #ifdef SURF_NORSE
-      bool cap = y < (lobed ? 1.9 : 9.40), seam = lobed;   // The chart starts over at the seat.
-      #else
-      bool cap = iCap > .5, seam = uInlayCrown.w > .5;
-      #endif
-      course = lobed ? 6.85 : 6.15;
-      start = -course;
-      last = 1.;
-      if (cap) {
-        course = lobed ? 6.3 : 7.12;
-        start = lobed ? 0. : 1.24;
-        last = 3.;
-      }
-      #ifndef SURF_NORSE
-        course = cap ? 6.3 : 1000. * uInlayUpper.y;
-        start = cap ? 0. : -course;
-        if (cap) last = 5.;
-      #endif
-
-      // Opposite lays along two dividing cords and the foot of the cap.
-      // The lobed crown already has a pair of raised beads at its seat.
-      float divider = abs(u) - (15.42 - .239 * v + .073 * sin(.68 * v));
-      float foot = 7.04 + .00036 * u*u + .067 * sin(.92 * u) - y;
-      bool vertical = abs(foot) > 1.08 && abs(divider) < abs(foot);
-      float across = seam ? 3.47 - y : vertical ? divider : foot;
-      float along = vertical && !seam ? v : u;
-      float halfCord = seam ? 1.1 : vertical ? 1.31 : 1.05;
-      #ifndef SURF_NORSE
-        vertical = cap && !seam && v > 1.1 && abs(divider) < v;
-        across = vertical ? divider : 1000. * (iDrop - .5 * INLAY_SEAM);
-        along = vertical ? v : u;
-        halfCord = vertical ? 1.03 : 500. * INLAY_SEAM;
-      #endif
-      float ac = abs(across), edge = ac - halfCord;
-      float lineAA = clamp(.61 * (vertical && !seam ? pixel.x : pixel.y), .04, 1.);
-      // Each raised bead is only a millimetre high. On the curved seat
-      // average its strands sooner than the flatter cords on the pyramid.
-      float cordFine = 1. - smoothstep(.09, seam ? .247 : .415, max(pixel.x, pixel.y));
-      float roll = ac / halfCord - .5;
-      float phase = (along - .78 * ac + .27 * roll * roll + .069 * sin(.84 * along)) / 1.08;
-      float thread = fract(phase) - .5;
-      float twist = cos(6.283185 * thread);
-      float rib = 1. - smoothstep(.26, .48, abs(thread) + .37 * roll*roll);
-      float strand = mix(seam ? .255 : .48, (.19 + .81 * rib) * (1. - 2.64 * roll*roll) * (.76 + .24 * twist), cordFine);
-      copper = mix(.22, 1. - smoothstep(.076, .17, abs(thread + .216)), cordFine);
-      // Stop the crossing cord inside the line around the exposed ridge.
-      float stopCord = vertical ? .45 : -1.25;
-      float bed = seam ? smoothstep(.18, .97, iWire.w)
-        : (1. - smoothstep(-lineAA, lineAA, edge)) * step(0., 8.53 - y)
-          * smoothstep(-.15 - lineAA, .15 + lineAA, min(rim - stopCord, 39.3 - abs(u)));
-      #ifndef SURF_NORSE
-        bed = iCap * (1. - smoothstep(-lineAA, lineAA, edge)) * (vertical ? smoothstep(.1, .6, rim) : 1.);
-      #endif
-      cord = bed * max(0., strand);
-      cordTilt = cord * cordFine * (.34 * sin(6.283185 * thread) + .27 * roll * sign(across));
-      if (cap && !seam) rim = min(rim, mix(1., edge, smoothstep(.16, .69, rim)));
-    #endif
-
-    // Two lips of one chasing cut separate the silver from the arris.
-    float aa = clamp(.61 * fwidth(rim), .045, 1.2);
-    float wall = smoothstep(.53 - aa, .53 + aa, rim);
-    float trench = 1. - smoothstep(max(.0, .17 - aa), .17 + aa, abs(rim - .25));
-    float lip = 1. - smoothstep(max(.0, .1 - aa), .1 + aa, abs(rim + .056));
-    diffuseColor.rgb *= mix(vec3(1.), vec3(.132, .109, .084), wall * (1. - hBlackK) * (1. - aRust));
-    diffuseColor.rgb += vec3(.037, .022, .012) * (wall + .76 * lip) * (1. - aRust);
-    diffuseColor.rgb *= 1. - .67 * trench * (1. - smoothstep(.2, .8, aa));
-
-    // Separate punches on each face. Vary the cut, lean and length independently.
-    float row = clamp(floor((v - start) / course), 0., last);
-    float dy = v - start - (row + .5) * course;
-    float pitch = 2.16;
-    float column = floor(u / pitch + .5 - .5 * mod(row, 2.));
-    float stamp = column + 71. * row + 307. * sign(vSurfPos.z);
-    #if SURF_INLAY == 2
-      stamp += cap ? 2017. : 1201.;
-    #endif
-    vec3 die = fract(sin(stamp * vec3(1.71, .87, .31)) * 2671.57) * 2. - 1.;
-    float lean = die.x, gauge = die.y;
-    float dx = u - pitch * (column + .5 * mod(row, 2.)) + .14 * die.z + .049 * lean * dy;
-    dx += .023 * sin(2.07 * dy + column) + .064 * sin(.78 * v + .36 * u);
-    float width = .529 + .106 * gauge - .017 * die.z * dy + .022 * sin(2.71 * v - column);
-    float height = .5 * course - .32 + .162 * lean;
-    dy += .138 * die.z + .17 * gauge * dx;
-    // Some ends have lifted away, others have broken across at an angle.
-    float wear = smoothstep(.0, .28, aWear);
-    float damage = fract(16.34 * lean + 23.79 * gauge);
-    float loss = wear * smoothstep(.929, .993, damage);
-    height -= loss * (height + .52);
-    dy += loss * (1.85 * die.z + .82 * dx);
-    width -= .21 * loss * smoothstep(-1., 1.4, dy + dx);
-    vec2 dBar = abs(vec2(dx, dy)) - vec2(width, height) + .172;
-    float cutEdge = length(max(dBar, 0.)) + min(max(dBar.x, dBar.y), 0.) - .172;
-    // The projected width of a pixel varies around each corner.
-    float radius = 1.03 * mix(pixel.y, pixel.x, smoothstep(-.20, .20, dBar.x - dBar.y));
-    #if SURF_INLAY == 2
-      if (lobed && uInlayLook < .5) radius *= 1. + .59 * smoothstep(.085, .29, pixel.x);
-    #endif
-    float shape = smoothstep(-radius, radius, -cutEdge);
-    // Down to one pixel per bar retain the fundamental of the staggered
-    // pattern. Below that, integrate towards the silver area fraction.
-    // Seen along the guard, a pixel spans much more of a course than
-    // across it. Keep the low harmonic and suppress the narrow glints.
-    float oblique = smoothstep(1.48, 3.25, pixel.x / pixel.y) * smoothstep(.24, .58, pixel.x);
-    float fine = (1. - smoothstep(.25, .79, pixel.x)) * (1. - oblique);
-    float rowEdge = .5 * course - abs(v - start - (row + .5) * course);
-    shape *= smoothstep(0., .52 * pixel.y, rowEdge);
-    float wave = cos(6.283185 * (u / pitch - .5 * row)) * smoothstep(0., .62, rowEdge);
-    float mean = .426 + (.257 - .192 * oblique) * wave * (1. - smoothstep(1., 1.69, pixel.x));
-    float fill = mix(mean, shape, fine);
-    float border = 1. - smoothstep(.026, .112, abs(cutEdge));
-    float glint = dx * (.162 + .39 * border) + .024 * gauge;
-    // Two faint seams of laid wire survive the burnisher.
-    float lines = (1. - smoothstep(.046, .119, pixel.x))
-                * (1. - smoothstep(.011, .059, abs(abs(dx) - .18)));
-    if (uInlayLook > .5) {
-      // Interlocking lozenges cut out of a continuous silver skin.
-      vec2 cell = vec2(u + .061 * sin(.91 * v), v) / vec2(3.38, 4.64);
-      vec2 diamond = abs(fract(vec2(cell.x + cell.y, cell.x - cell.y) + .5) - .5);
-      vec2 corner = diamond - .206;
-      float side = (length(max(corner, 0.)) + min(max(corner.x, corner.y), 0.) - .066) * 2.73;
-      float r = .62 * max(pixel.x, pixel.y);
-      fine = 1. - smoothstep(.68, 1.62, max(pixel.x, pixel.y));
-      fill = mix(.708, smoothstep(-r, r, side), fine);
-      border = 1. - smoothstep(.04, .14, abs(side));
-      glint = .053 * border * sign(fract(cell.x + cell.y) - .5);
-      lines = 0.;
-    }
-    float iOld = smoothstep(.4, .95, aTarnish);
-    float keep = (1. - .68 * iOld) * (1. - .89 * aRust);
-    iRopeM = cord * keep;
-    iMetal = wall * fill * keep;
-    iSkin = max(iMetal, iRopeM);
-    float resolve = 1. - smoothstep(.095, .34, max(pixel.x, pixel.y));
-    barSlope = glint * resolve * iMetal + cordTilt * keep;
-    vec3 iSil = mix(vec3(.407, .387, .347), vec3(.23, .216, .186), iOld);
-    // A thin dark sulphide film survives at the foot of the burnished crest.
-    float dull = (.36 + .48 * fract(17.31 * die.z) + .26 * die.x + .42 * (.5 - sTarnMap)) * fine + .55 * (1. - fine);
-    float crest = resolve * (.5 - smoothstep(.06, .48, abs(dx)));
-    float stain = clamp(.315 + .51 * dull - .26 * crest, .05, .96) * (1. - uInlayLook);
-    iSil *= 1. - stain * vec3(.71, .77, .87);
-    iSilR = .274 + .106 * iWire.w + .064 * aWear + .21 * iOld + .22 * aRust;
-    iRough = iSilR + .125 * stain + .038 * (1. - resolve) - .025 * lean * fine * (1. - uInlayLook);
-    #if SURF_INLAY == 2
-      if (lobed && uInlayLook < .5) {
-        // Each hammered strip has a shallow convex face and its own cant.
-        // Retire the individual slopes as the projected gap closes.
-        float crown = (1. - smoothstep(.078, .36, max(pixel.x, .7 * pixel.y))) * fine;
-        barSlope = (.28 * dx + .04 * gauge + .023 * sin(v + column)) * crown * iMetal * fill + cordTilt * keep;
-        iRough = .176 + .084 * stain + .092 * (1. - crown) + .064 * aWear + .26 * iOld + .22 * aRust;
-        iSil *= 1. - (.365 + .12 * stain) * (1. - iOld) * (1. - iWire.w);
-      }
-    #endif
-    #ifdef SURF_NORSE
-      if (uSheet) {
-        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.044,.039,.034),wall * (1. - aRust));
-        iSil = vec3(.346,.339,.321) * (1. - .41 * stain - .45 * iOld);
-        iRough = .217 + .12 * stain + .26 * iOld;
-      }
-    #endif
-    diffuseColor.rgb *= 1. - .29 * border * wall * resolve * keep;
-    diffuseColor.rgb = mix(diffuseColor.rgb, iSil * (1. - .16 * lines - .25 * border * resolve), iMetal);
-    diffuseColor.rgb = mix(diffuseColor.rgb, mix(iSil, vec3(.46,.157,.052), copper), iRopeM);
-    #ifdef SURF_NORSE
-    }
-    #endif
+    ${northernInlay}
 ` : '';
   // Engraving, cut by hand into the faces that look at you, before any age: tarnish, patina, rust and pits take the
   // cuts with the metal round them. A cut is a groove: its wall catches the light on one side and shades the other,
@@ -1994,7 +1769,7 @@ function compile(recipe: Recipe) {
     ${d.ch ? `normal = surfBump(normal, sDetail, ${f(norse && organic ? 0.000094 : baked && organic ? 0.00018 : (recipe.hero || baked) && hiltMetal ? 0.00002 : d.bump)} * ${k === 'leather' ? '(1.0 + 1.5 * aPatina - 0.8 * aRust)' : '1.0'} * surfFade(${f(d.tile)})${inlay ? ' * (1.0 - iSkin)' : ''});` : ''}
     ${norse && inlay ? `
     normal = normalize(normal + fileAxis * vBarTangent.w * barSlope);
-    if (fittedWire) normal = surfSlope(normal, wireSlope, .001);` : ''}
+    normal = surfSlope(normal, wireSlope, .001);` : ''}
     ${lens ? `
     vec3 widthAxis = cross(vSurfAxis, normal);
     float rock = 0.009 * sin(67.0 * station + across * 4.0) + 0.004 * sin(161.0 * station - across);
@@ -2031,7 +1806,7 @@ function compile(recipe: Recipe) {
     vec3 axial = normalize(vSurfAxis - normal * dot(normal, vSurfAxis));
     vec3 around = cross(normal, axial);
     #ifdef SURF_NORTH
-      normal = normalize(normal + tieSlope * axial + sin(gPly) * gCrown * gResolve * (.46 * around + .34 * axial));
+      normal = normalize(normal + sin(gPly) * gCrown * gResolve * (.46 * around + .34 * axial));
     #else
     if (uEstocType) {
       normal = normalize(normal + sin(gPly) * gCrown * gResolve * (.46 * around + .34 * axial));
@@ -2059,7 +1834,7 @@ function compile(recipe: Recipe) {
     ${recipe.hero && hiltMetal && eg ? 'if (uLongsword) normal = normalize(normal + filing * (uCap ? cross(vSurfAxis, normal) : vSurfAxis));' : ''}
     ${recipe.hero && hiltMetal && !LOW_TIER ? 'normal = surfBump(normal, texture2D(uHeroMap, (vSurfPos.xy + vSurfPos.z * vec2(0.64, -0.75)) / 0.11).b, 0.00011 * uHeroReady * (1. - vSurfZone.y));' : ''}
     ${inlay && !norse ? `
-    normal = surfBump(normal, chart.x * 0.001, -barSlope);` : ''}
+    normal = surfSlope(normal, wireSlope, .001);` : ''}
     #ifdef SURF_WIRE
       #ifndef SURF_NORTH
       if (uArmingGrip || uEstocType || uGreat)

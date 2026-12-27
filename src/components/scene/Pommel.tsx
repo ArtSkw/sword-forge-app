@@ -1,4 +1,4 @@
-import { roundLobes } from './vikingFittings';
+import { dressCap } from './vikingFittings';
 import { wheelNeck } from './bastardFit';
 import type { BASTARD_CAP } from '../../lib/bastardHilt';
 import type { estocCaps, EstocCounter } from '../../lib/estoc';
@@ -54,12 +54,11 @@ export function Pommel({ fitted, cap, archetype, tone, engraved, enamel, inlaid,
   const body = surface(metal, wire && !face ? undefined : eng, wire, { hero: !fitting && !wire && finerMetal(archetype), fitting, bastard: archetype === 'bastardSword' || !!stock && metal === 'iron', great: archetype === 'greatsword' && !!fitting, north: archetype === 'vikingSword' });
 
   // Only the procedural geometries belong to this mount. The loaded mesh is shared.
-  const round = archetype === 'vikingSword' && cap === 'lobed5';
   const geo = useMemo(() => {
-    if (fitted && round) return roundLobes(fitted);
+    if (fitted && archetype === 'vikingSword') return dressCap(fitted, cap);
     if (fitted && archetype === 'bastardSword' && (cap === 'estocDisc' || cap === 'estocWheel')) return wheelNeck(fitted);
     return fitted ?? (hero ? figPommel() : pommelGeometry(style, archetype === 'bastardSword', archetype === 'greatsword' || archetype === 'falchion' || archetype === 'vikingSword'));
-  }, [fitted, hero, style, archetype, cap, round]);
+  }, [fitted, hero, style, archetype, cap]);
   useEffect(() => () => { if (geo !== fitted) geo.dispose(); }, [fitted, geo]);
 
   const metalProps = { color, metalness: 1, emissive, emissiveIntensity };
