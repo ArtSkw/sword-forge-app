@@ -16,7 +16,8 @@ export function wedgeFace(s: BladeSpec, t: number, side: number) {
   const offset = s.backPoint ? spine * (1 - s.grooveAt!) : thorpe ? .0064 : .009;
   const centre = width - Math.min(width * .55, offset);
   const radius = Math.min(.058 * width, thorpe ? .00108 : .00083);
-  const channel = s.fuller === 'none' || (thorpe && side > 0) ? 0 : runout;
+  const entry = thorpe ? smooth(t * s.length, 0, .013) : 1;
+  const channel = s.fuller === 'none' || (thorpe && side > 0) ? 0 : entry * runout;
   const clip = s.backPoint ? 0 : thorpe && !s.legacy ? smooth(t, .68, .84) : smooth(t, s.clipT - .028, s.clipT + .036);
   const land = Math.min(.0019, .044 * width);
   const corner = Math.min(.00032, .012 * width);
@@ -55,8 +56,16 @@ export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number
     for (let i = 1; i < 9; i++) stations.push(1 - .02 * (i / 9) ** 2);
     stations.sort((a, b) => a - b);
   }
+  if (s.outline === 'narrow') {
+    for (const mm of [3, 7, 11, 14]) {
+      const at = mm / (1000 * s.length);
+      if (!stations.some(t => Math.abs(t - at) < .0001)) stations.push(at);
+    }
+    stations.sort((a, b) => a - b);
+  }
   // Seat the root inside even the shallow outer shoulders of a bowed cross.
   stations.unshift(-.0063 / s.length);
+  const grooves: [number, number][] = [];
   for (const side of [1, -1]) {
     let last: number[] = [];
     function triangle(a: number, b: number, c: number) {
@@ -66,7 +75,7 @@ export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number
     for (const t of stations) {
       const row = wedgeFace(s, Math.max(0, t), side);
       const points: number[] = [];
-      let root = 0, mid = 0;
+      let root = 0, mid = 0, left = 0;
       const width = row.at(-1)!.x - row[0].x;
       const back = wear(t, true), nick = wear(t, false);
       for (let i = 0; i < row.length; i++) {
@@ -75,7 +84,7 @@ export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number
         const vertex = (land: number, slope: number, z = p.z) => {
           positions.push(x, (t - .5) * s.length, z);
           uv.push(u, t);
-          zone.push(2 * u - 1, t, 0);
+          zone.push(2 * u - 1, t, s.outline === 'narrow' && side < 0 ? -1 : 0);
           edge.push(land);
           recess.push(p.recess);
           lean.push(slope);
@@ -90,6 +99,13 @@ export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number
           mid = inner;
         }
         const a = vertex(i === 1 ? 1 : p.edge, i === 1 ? 0 : p.lean);
+        if (s.outline === 'narrow' && side < 0) {
+          if (p.recess && !row[i - 1].recess) left = a - 2;
+          if (!p.recess && left) {
+            grooves.push([left, a + 1]);
+            left = 0;
+          }
+        }
         if (i) points.push(a);
         if (i < row.length - 1) points.push(i && p.crease ? vertex(p.edge, i === 1 ? p.lean : 0) : a);
         else {
@@ -121,6 +137,19 @@ export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number
     n.x += lean[i];
     n.normalize();
     normals.setXYZ(i, n.x, n.y, n.z);
+  }
+  // Interpolate the uncut table between the two shoulders of each
+  // seven-point channel. Store its normal correction for distant views.
+  const zones = geo.getAttribute('surfZone'), other = new Vector3();
+  for (const [left, right] of grooves) {
+    for (let i = left + 1; i < right; i++) {
+      const t = (positions[3 * i] - positions[3 * left]) / (positions[3 * right] - positions[3 * left]);
+      const flat = MathUtils.lerp(normals.getX(left), normals.getX(right), t);
+      const wall = Math.asin(normals.getX(i)) - Math.asin(flat);
+      zones.setZ(i, -1 + Math.tan(wall));
+      n.fromBufferAttribute(normals, left).lerp(other.fromBufferAttribute(normals, right), t).normalize();
+      normals.setXYZ(i, n.x, n.y, n.z);
+    }
   }
   return geo;
 }
