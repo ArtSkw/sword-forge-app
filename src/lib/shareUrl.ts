@@ -7,6 +7,7 @@ import { GUARDS_BY_TYPE } from '../presets/guardShapes';
 import { offersPatternWelded } from '../presets/finishCharacter';
 import { HILT_OPTIONS, silverWire } from './hilt';
 import { applyForm, formsOf } from './forms';
+import { greatParts } from './greatsword';
 import { estocParts } from './estoc';
 import { bastardParts } from './bastardHilt';
 import type { ArchetypeKey, SwordConfig } from '../store/configStore';
@@ -302,6 +303,29 @@ if (import.meta.env.DEV) {
   for (const a of Object.keys(SWORD_TYPES) as ArchetypeKey[]) {
     for (const form of FORMS[a] ?? []) {
       const c = applyForm({ archetype: a, ...SWORD_TYPES[a].defaults }, form);
+      if (a === 'greatsword') {
+        const original = greatParts(c)!;
+        const edits: [Partial<SwordConfig>, 'bar' | 'cap' | 'hide' | undefined][] = [
+          [{ finish: { ...c.finish, gripColor: '#6b1e19', age: 1, hardwareTone: 'gilt', steelFinish: 'satin' } }, undefined],
+          [{ blade: { ...c.blade, flame: true }, guard: { ...c.guard, engraved: true }, pommel: { ...c.pommel, engraved: true } }, undefined],
+          [{ guard: { ...c.guard, terminal: 'hooked' } }, 'bar'],
+          [{ guard: { ...c.guard, cm: 34 } }, 'bar'],
+          [{ guard: { ...c.guard, rings: 1 } }, 'bar'],
+          [{ pommel: { ...c.pommel, style: 'disc' } }, 'cap'],
+          [{ grip: { ...c.grip, shape: 'waisted' } }, 'hide'],
+          [{ grip: { ...c.grip, cm: 30 } }, 'hide'],
+          [{ finish: { ...c.finish, gripMaterial: 'wood' } }, 'hide'],
+        ];
+        const keys = ['bar', 'cap', 'hide'] as const;
+        const free = greatParts({ ...c, form: undefined })!;
+        if (keys.some(k => !original[k] || original[k] === free[k])) console.error('[shareUrl] the two-hander needs its own fitting', form.id);
+        for (const [edit, changed] of edits) {
+          const back = decodeSwordHash(encodeSwordHash({ ...c, ...edit }))?.config;
+          const parts = back && greatParts(back);
+          if (!parts || keys.some(k => (parts[k] !== original[k]) !== (k === changed)))
+            console.error('[shareUrl] the two-hander lost a fitting', form.id, edit);
+        }
+      }
       if (a === 'bastardSword') {
         const original = bastardParts(c);
         const edits: [Partial<SwordConfig>, 'bar' | 'cap' | 'wrap' | undefined][] = [

@@ -859,7 +859,7 @@ const FINISH_HILT = /* glsl */ `
       float sheen = hEdge * (1.0 - cavity);
       float rub = hBlackK * (1.0 - 0.6 * aPatina);
       diffuseColor.rgb *= (0.51 + 0.115 * filing + 0.062 * pressure - 0.48 * pits + 0.093 * sheen + 0.5 * rub - 0.12 * stain) * (1.0 - 0.75 * seat);
-      if ((uLongsword || uBastardType) && uHiltA.w > .5) {
+      if ((uLongsword || uBastardType || uGreat) && uHiltA.w > .5) {
         diffuseColor.rgb = longGilt(.2 + .62 * sheen + .24 * pressure, max(seat, .6 * stain), hWorn) * (.96 + .16 * filing - .2 * pits);
         hRough -= .1 * hFrost;
       }
@@ -871,8 +871,10 @@ const FINISH_HILT = /* glsl */ `
         hRough = mix(hRough, .115 - .05 * filing, vSurfZone.y);
         hScale *= 1. - vSurfZone.y;
         #ifdef SURF_GREAT
-          diffuseColor.rgb = mix(.55 * stock, vec3(.052 + .116 * hEdge), hBlackK) * (1. - .68 * cavity);
-          hRough = -.1 * hBlackK - .07 * hEdge + .08 * cavity;
+          if (uHiltA.w < .5) {
+            diffuseColor.rgb = mix(.55 * stock, vec3(.052 + .116 * hEdge), hBlackK) * (1. - .68 * cavity);
+            hRough = -.1 * hBlackK - .07 * hEdge + .08 * cavity;
+          }
         #endif
       #endif
       #ifdef SURF_FITTED
@@ -893,7 +895,7 @@ const FINISH_HILT = /* glsl */ `
           hRough += .08 * floorMask - .105 * bevel;
         }
         #ifdef SURF_GREAT
-        {
+        if (uHiltA.w < .5) {
           // A dressed plane reflects a long strip of the room. Keep file passes
           // in the polish, and the remaining black scale in the hollows.
           float ridge = smoothstep(.049, .27, 1. - max(hAn.x, max(hAn.y, hAn.z)));
@@ -1045,7 +1047,7 @@ const FINISH_HILT = /* glsl */ `
     #endif
     // Gold barely tarnishes and never rusts: only where it has worn through does the base metal age.
     #ifdef SURF_WIRE
-      if (uBastardType && uHiltA.w > .5) {
+      if ((uBastardType || uGreat) && uHiltA.w > .5) {
         diffuseColor.rgb = longGilt(.44 + .1 * hFiled, .035, hWorn);
         hRough -= .1 * hFrost;
       }
@@ -1778,7 +1780,7 @@ function compile(recipe: Recipe) {
       #endif
       normal = normalize(normal + fileAxis * slopes.x + cross(normal, fileAxis) * vBarTangent.w * slopes.y);
     #endif
-    ${recipe.great && k === 'leather' && baked ? 'sDetail = .5 + .31 * (sDetail - .5);' : ''}
+    ${recipe.great && k === 'leather' && baked ? 'sDetail = .5 + (.31 + (vWire.w < .5 ? .52 * smoothstep(.87,.99,lift) : 0.)) * (sDetail - .5);' : ''}
     ${d.ch ? `normal = surfBump(normal, sDetail, ${f(norse && organic ? 0.000094 : baked && organic ? 0.00018 : (recipe.hero || baked) && hiltMetal ? 0.00002 : d.bump)} * ${k === 'leather' ? '(1.0 + 1.5 * aPatina - 0.8 * aRust)' : '1.0'} * surfFade(${f(d.tile)})${inlay ? ' * (1.0 - iSkin)' : ''});` : ''}
     ${norse && inlay ? `
     normal = normalize(normal + fileAxis * vBarTangent.w * barSlope);` : ''}
@@ -2085,8 +2087,8 @@ const shaderFor = (key: string, recipe: Recipe) => {
 // share the plain fitting's program. `inlay`: Viking wire inlay on this part; the pattern itself is a uniform
 // (setSurfaceFinish), never part of the program.
 export function surface(kind: Recipe['kind'], engrave?: EngraveUniforms, inlay?: Recipe['inlay'], opts: Pick<Recipe, 'pattern' | 'quiet' | 'wrap' | 'hero' | 'fitting' | 'barSpan' | 'arming' | 'swiss' | 'viking' | 'estoc' | 'bastard' | 'great'> = {}) {
-  const estoc = opts.estoc || !opts.bastard && !!opts.fitting && isEstocFitting(opts.fitting);
-  const great = opts.great || !!opts.fitting && isGreatFitting(opts.fitting);
+  const estoc = opts.estoc || !opts.bastard && !opts.great && !!opts.fitting && isEstocFitting(opts.fitting);
+  const great = opts.great || !opts.bastard && !!opts.fitting && isGreatFitting(opts.fitting);
   const key = `surf-${kind}${inlay ? `-inlay-${inlay}` : ''}${opts.pattern ? '-pattern' : ''}${opts.quiet ? '-quiet' : ''}${opts.wrap ? `-wrap-${opts.wrap}` : ''}${opts.hero ? '-hero' : ''}${opts.swiss ? '-swiss' : opts.arming ? '-arming' : opts.viking ? '-viking' : ''}${isNorse(opts.fitting) ? '-norse' : opts.fitting ? '-fitted' : ''}${estoc ? '-estoc' : opts.bastard ? '-bastard' : great ? '-great' : ''}`;
   const base = shaderFor(key, { mapping: kind === 'blade' ? 'blade' : 'triplanar', kind, inlay, ...opts, estoc, great });
   const onBeforeCompile = engrave || opts.fitting ? (shader: THREE.WebGLProgramParametersWithUniforms) => {
@@ -2096,7 +2098,7 @@ export function surface(kind: Recipe['kind'], engrave?: EngraveUniforms, inlay?:
       shader.uniforms.uRelief = tooling[opts.fitting];
       const part = opts.fitting;
       const late = part.startsWith('long') || part === 'castillonTail' || part === 'milaneseTail' || part === 'castillonBar' || part === 'milaneseBar';
-      if (opts.bastard) shader.uniforms.uHandStock = { value: isEstocFitting(part) || part === 'longSpiral'
+      if (opts.bastard) shader.uniforms.uHandStock = { value: isEstocFitting(part) || part === 'quatrefoilBar' || part === 'longSpiral'
         || part === 'nutCap' || part === 'threeCap' || part === 'fiveCap' || part === 'stopperCap' || part === 'ornateCap' ? engrave?.uCap.value ? 2 : 1 : 0 };
       shader.uniforms.uTurned = { value: part === 'raisedCap' || part === 'ornateCap' || !!opts.bastard && part === 'estocDisc' };
       shader.uniforms.uChased = { value: part === 'hookedCap' || part === 'hookedCross' || part === 'hookedGrip' };

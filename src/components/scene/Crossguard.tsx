@@ -569,8 +569,9 @@ export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, greatBar
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [style, archetype, hero, cm, mm, terminal, longBar, estocBar, lateBar, greatBar, cross, bladeKey, gripEnd?.x, gripEnd?.z]);
   const drawn = fitting === 'bowBlank' || fitting === 'barBlank';
+  const greatStock = greatBar && style !== 'scottish' && (greatBar === terminal || greatBar === 'quatrefoilBar');
   const bar = surface(metal, eng, inlaid ? 'guard' : undefined, {
-    hero: !fitting && !inlaid && finerMetal(archetype), fitting, bastard, barSpan: drawn ? def.width / 2 : undefined,
+    hero: !fitting && !inlaid && finerMetal(archetype), fitting, bastard: bastard || !!greatStock && metal === 'iron', great: !!greatStock && metal === 'copper', barSpan: drawn ? def.width / 2 : undefined,
   });
   const end = armEnd(def, terminal);
   const tipR = Math.max(end.sy, end.sz);
@@ -593,7 +594,8 @@ export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, greatBar
   const integral = drawnLong || fitting === 'castillonBar';
   // The hand-and-a-half sword's own bars: a drawn billet, or a Form's bar at its measured span.
   const billet = lateBar && !(lateBar in BASTARD_SPAN);
-  const geo = useMemo(() => cross && greatBar ? drawGreat(cross, greatBar, style, terminal, def.width / 2)
+  const geo = useMemo(() => cross && greatStock ? drawEstoc(cross, style, terminal, def, style === 'roundCross' ? .01075 : .01165, 'great')
+    : cross && greatBar ? drawGreat(cross, greatBar, style, terminal, def.width / 2)
     : cross && stock ? drawEstoc(cross, style, terminal, def, seatZ)
     : cross && estocBar ? estocSeat(cross, seatZ / depth)
     : cross && billet ? drawEstoc(cross, style, terminal, def, .01165, true)
@@ -601,7 +603,7 @@ export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, greatBar
     : cross && drawnLong ? fitLongBar(cross, style, def, terminal, withEcusson && ecFaces)
     : cross && round ? fitRoundBar(cross, def.width, integral ? withEcusson && ecFaces : undefined)
     : cross && (lateBar || fitting === 'quillons') ? cross
-    : cross ? fitMouth(cross, blade.halfWidth) : buildGuardGeometry(def, terminal, hero, bastard || great), [cross, greatBar, stock, estocBar, seatZ, depth, billet, lateBar, fitting, round, drawn, drawnLong, style, blade.halfWidth, def, terminal, hero, bastard, great, integral, withEcusson, ecFaces]);
+    : cross ? fitMouth(cross, blade.halfWidth) : buildGuardGeometry(def, terminal, hero, bastard || great), [cross, greatBar, greatStock, stock, estocBar, seatZ, depth, billet, lateBar, fitting, round, drawn, drawnLong, style, blade.halfWidth, def, terminal, hero, bastard, great, integral, withEcusson, ecFaces]);
   const motif = GUARD_ENGRAVINGS[archetype], clear = greatBar ? greatBow ? .066 : .031 : clearCentre(block, withEcusson, rings);
   const reach = drawn ? engravedReach(def, terminal, blade.halfWidth) : drawnLong ? broadEngravedReach(def, terminal) : undefined;
   const boxes = useMemo(() => {

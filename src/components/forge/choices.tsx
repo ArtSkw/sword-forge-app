@@ -3,11 +3,11 @@ import { useConfigStore } from '../../store/configStore';
 import { naturalGripColor } from '../../presets/materialRecipes';
 import { SWORD_TYPES } from '../../presets/swordTypes';
 import { ageLabel, DEFAULT_GRIP_SHAPE, ENAMEL_NOTE, INLAYS, inlayOffered, HILT_NOTE, MESSER_CAPS, dyesFor, dyeSwatch, GRIP_SHAPES, GRIP_SHAPE_OFFERED, ECUSSON_NOTE, ECUSSON_YEARS, RING_CHOICES, TERMINALS, EDGE_CHOICES, FITTINGS, GRIPS, GUARDS, POMMELS, RICASSO_CHOICES, SECTIONS, SECTION_CHOICES, STEELS, type StationId } from '../../presets/forge';
-import { currentForm, currentProfile, overlaps, periodNote, profileBlade, profilesOf, type PeriodNote } from '../../lib/forms';
+import { greatShape, currentForm, currentProfile, overlaps, periodNote, profileBlade, profilesOf, type PeriodNote } from '../../lib/forms';
 import { bladeSpec, profileSpec } from '../../lib/bladeSpec';
 import { POMMEL_FORM } from '../../presets/pommelProfiles';
 import { GUARDS_BY_TYPE } from '../../presets/guardShapes';
-import { greatShape } from '../../lib/greatsword';
+import { greatParts } from '../../lib/greatsword';
 import { HILT_OPTIONS, defaultTerminal, hiltSpec, wearsModelledLongBar } from '../../lib/hilt';
 import { estocParts } from '../../lib/estoc';
 import { PartArt } from './PartArt';
@@ -197,16 +197,16 @@ export function useStationChoices(station: StationId | null): StationChoices | n
   if (arch === 'greatsword') {
     const english = form?.id === 'earlyTwoHander';
     for (const card of cards) {
-      if (station === 'pommel' && card.id === 'scentStopper') {
+      if (station === 'pommel' && card.id === 'scentStopper' && config.form === 'montante') {
         card.name = 'Fluted pear';
         card.note = 'Eight shallow facets rise from the narrow neck to a domed crown.';
       }
-      if (station === 'pommel' && card.id === 'fishtail') {
+      if (station === 'pommel' && card.id === 'fishtail' && (config.form === 'gothic' || config.form === 'earlyTwoHander')) {
         card.name = english ? 'Faceted pear' : 'Gothic pear';
         card.note = english ? 'A broad flat face, sloping shoulders and a gently rounded crown.'
           : 'Two cheeks meet along a ridge that runs down the long neck.';
       }
-      if (station === 'guard' && card.id === 'longQuillons' && hiltSpec(config).terminal === 'knob')
+      if (station === 'guard' && card.id === 'longQuillons' && greatParts(config)?.bar === 'toledoBar')
         card.note = 'A long straight cross with small drop-shaped ends, after the Toledo montante.';
     }
   }

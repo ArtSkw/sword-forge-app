@@ -315,13 +315,15 @@ export function Grip({ hide, binding, raisedCord, estocWrap, greatGrip, roundSea
   const rTop = recipe.coreRadiusTop ?? GRIP_RADIUS_TOP, rBot = recipe.coreRadiusBottom ?? GRIP_RADIUS_BOT;
   const arming = archetype === 'armingSword';
   const bastard = archetype === 'bastardSword', great = archetype === 'greatsword';
+  const stock = great && narrowSeat && !hide && (material === 'leather' || material === 'wood');
   const core = estocWrap === 'core' && hide;
   const hero = (archetype === 'longsword' || bastard || arming || !!core) && material === 'cord';
   const { silver } = metal;
   const geo = useMemo(() => {
     if (horn) return hornGrip(len, shape, narrowSeat, roundSeat, slimNeck);
     if (core) return estocGrip(core, len, material, shape);
-    if (great) return greatGrip && hide ? shapeBinding(hide, shape, greatGrip) : greatCore(len, rBot, rTop, material, shape, narrowSeat);
+    if (stock) return gripGeometry(len, rBot, rTop, material, shape, 'bastardSword', true, false, false, false, true, false, wheelSeat);
+    if (great) return greatGrip && hide ? shapeBinding(hide, shape, greatGrip, !!wheelSeat) : greatCore(len, rBot, rTop, material, shape, narrowSeat, !!wheelSeat);
     if (hide && !slimBar && footScale === 1) return hide;
     const shaped = hide?.clone() ?? gripGeometry(len, rBot, rTop, material, shape, archetype, narrowSeat, silver, slender, smallNeck, roundSeat, slimNeck, wheelSeat, tailSeat, raisedCord);
     if (archetype === 'longsword' || archetype === 'bastardSword') return shaped;
@@ -370,17 +372,17 @@ export function Grip({ hide, binding, raisedCord, estocWrap, greatGrip, roundSea
       }
     }
     return shaped;
-  }, [core, horn, roundSeat, slimNeck, wheelSeat, tailSeat, hide, raisedCord, len, rBot, rTop, material, shape, archetype, narrowSeat, silver, slender, slimBar, footScale, smallNeck, arming, great, greatGrip]);
+  }, [stock, core, horn, roundSeat, slimNeck, wheelSeat, tailSeat, hide, raisedCord, len, rBot, rTop, material, shape, archetype, narrowSeat, silver, slender, slimBar, footScale, smallNeck, arming, great, greatGrip]);
   useEffect(() => () => { if (geo !== hide) geo.dispose(); }, [geo, hide]);
   // Each wrap reads its helix from the grip's uv (u around, v along in metres): strip, cord or wire.
   const fitting = core && material !== 'leather' ? undefined : hide && (greatGrip ?? binding ?? estocWrap ?? (archetype === 'vikingSword' ? 'binding' : bastard ? 'waist' : 'grip'));
-  const leather = surface('leather', undefined, undefined, { hero, fitting, estoc: !!core, bastard, wrap: fitting ? undefined : material === 'cord' ? 'cord' : 'strip' });
-  const wire = surface(metal.tone, undefined, undefined, fitting === 'sleeve' ? { fitting } : { wrap: 'wire', estoc: !!core, bastard, great }), wood = surface('wood', undefined, undefined, { estoc: !!core, bastard, great });
+  const leather = surface('leather', undefined, undefined, { hero, fitting, estoc: !!core, bastard: bastard || stock, wrap: fitting ? undefined : material === 'cord' ? 'cord' : 'strip' });
+  const wire = surface(metal.tone, undefined, undefined, fitting === 'sleeve' ? { fitting } : { wrap: 'wire', estoc: !!core, bastard, great }), wood = surface('wood', undefined, undefined, { estoc: !!core, bastard: bastard || stock, great: great && !stock });
   return (
     <group position={position}>
       <mesh geometry={geo} scale={horn ? 1 : hide && !core ? [1, len / (greatGrip ? GREAT_GRIP[greatGrip] : binding ? BASTARD_BINDING[binding] : estocWrap ? estocGrips[estocWrap] : fitting === 'binding' ? 0.095 : fitting === 'waist' ? 0.21 : 0.105), 1] : [recipe.sectionX ?? 1, 1, 1]}>
         {material === 'wire' && <meshStandardMaterial key={wire.key + (fitting ?? '')} {...wire.props} color={silver ? '#bbb9b6' : metal.color} metalness={1} roughness={silver ? .39 : metal.roughness} />}
-        {material === 'wood' && <meshStandardMaterial key={wood.key} {...wood.props} map={woodTexture()} color={core || great ? new THREE.Color(color).multiplyScalar(core ? .42 : .23) : color} metalness={0} roughness={Math.max(0.38, roughness - 0.3)} />}
+        {material === 'wood' && <meshStandardMaterial key={wood.key} {...wood.props} map={woodTexture()} color={core || great && !stock ? new THREE.Color(color).multiplyScalar(core ? .42 : .23) : color} metalness={0} roughness={Math.max(0.38, roughness - 0.3)} />}
         {(material === 'leather' || material === 'cord') && <meshStandardMaterial key={leather.key + (fitting ?? '')} {...leather.props} color={color} metalness={0} roughness={roughness} />}
       </mesh>
     </group>

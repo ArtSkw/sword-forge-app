@@ -1,6 +1,7 @@
 import { Float32BufferAttribute, MathUtils, Vector3, type BufferGeometry } from 'three';
 import type { GuardStyle, GuardTerminal } from '../../store/configStore';
 import type { GuardDef } from '../../presets/guardShapes';
+import { smoothCharts } from './greatBar';
 import { LOW_TIER } from '../../lib/tier';
 
 const smooth = MathUtils.smoothstep;
@@ -30,7 +31,7 @@ export function estocSeat(stock: BufferGeometry, ratio: number) {
 
 /** Bend the arm about its neutral axis. Stop at the last tangent and
  * turn the entire end in that frame. Dimensions here are millimetres. */
-export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: GuardTerminal, d: GuardDef, depth: number, hand = false) {
+export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: GuardTerminal, d: GuardDef, depth: number, hand: boolean | 'great' = false) {
   const geo = stock.clone(), p = geo.getAttribute('position'), n = geo.getAttribute('normal'), t = geo.getAttribute('tangent');
   const uv = geo.getAttribute('uv');
   const chart = new Float32BufferAttribute(new Float32Array(p.count * 2), 2);
@@ -44,17 +45,23 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
   const curved = style === 'curvedDown';
   const wideHook = broad && hook;
   const turned = broad && !flat;
-  const arm = hand ? (broad ? 11.6 : round ? 6.35 : curved || reverse ? 6.55 : 5.55)
+  const great = hand === 'great';
+  const open = great && flower;
+  const arm = great ? (broad ? y0 : round ? 8.6 : 5.85) : hand ? (broad ? 11.6 : round ? 6.35 : curved || reverse ? 6.55 : 5.55)
     : broad ? 10.65 : round ? 5.85 : y0 * .88;
   // Four equal leaves span 21 mm on the blank, the root spans 9.6 mm.
-  const slimFlower = flower && (hand || !broad);
-  const scale = hand ? flower ? (broad ? 1.3 : 1.7) * arm / 10.5
+  const slimFlower = flower && !open && (hand || !broad);
+  const scale = great ? (open ? 1 : hook ? 1.53 : broad ? 1.49 : terminal === 'knob' ? 1.38 : 1.27)
+    : hand ? flower ? (broad ? 1.3 : 1.7) * arm / 10.5
     : Math.min(1, half / 72) * (broad ? 1.25 : terminal === 'knob' ? 1.15 : 1.03)
     : flower ? (broad ? 1.3 : round ? 1.82 : 1.78) * arm / 10.5 : Math.min(1, half / 76) * (broad ? 1.09 : curved ? .92 : 1);
   const stem = hand && flower ? .78 : slimFlower ? .8 : 1;
   const bud = hand && terminal === 'finial' ? 1.15 : 1;
-  const end = ends[terminal] * scale * bud;
-  const run = half - end / Math.hypot(1, 2 * bend / half);
+  const end = open ? 17 : great && hook ? (wideHook ? 35.1 : 32.8) : ends[terminal] * scale * bud;
+  // A short measured span still needs the full blade seat. Compress
+  // only the stock beyond it, including the end, to keep the span.
+  const span = great ? Math.max(half, end + 50) : half;
+  const run = span - end / Math.hypot(1, 2 * bend / half);
   const mix = MathUtils.lerp;
   // A shallow crown at the seat, falling into a progressively tighter arc.
   // Continue the tangent through the rigid end to the specified tip height.
@@ -67,14 +74,15 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
   const riseAt = (u: number) => lift * u * u * (.44 + .56 * u);
   const turn = Math.atan(slopeAt(1));
   const bead = hand && (terminal === 'knob' || terminal === 'finial');
-  const y1 = bead ? .6 * arm : hand && flat ? (flare ? arm * .79 : arm)
+  const y1 = open ? 6 : bead ? .6 * arm : hand && flat ? (flare ? arm * .79 : arm)
     : flat ? (broad ? flare ? 8.13 : 12.62 : round ? 5.26 : 4.93) : (flower ? 4.8 * stem : wideHook ? 8.6 : 5) * scale;
-  const z1 = bead ? .6 * arm : hand && flat ? (broad ? 5.1 : round ? arm : 6.08)
+  const armDepth = round ? arm : great ? (broad ? 9.35 : 9.6) : broad ? 5.1 : 6.08;
+  const z1 = open ? 6 : bead ? .6 * arm : hand && flat ? armDepth
     : flat ? (broad ? 4.08 : round ? 5.26 : 5.56) : (flower ? 2.63 * stem : wideHook ? 3.65 : 5) * scale;
   const endPower = flat ? (flare ? Math.max(4, section) : section) : 2;
   const straight = style === 'longBar' && (terminal === 'plain' || hook);
   // Reserve the final quarter of the stations for the short draw.
-  const draw = hand ? terminal === 'plain' ? 0 : Math.min(13.5, run * .34)
+  const draw = hand ? terminal === 'plain' ? 0 : Math.min(great ? 15 : 13.5, run * .34)
     : slimFlower ? Math.min(22, run * .48) : Math.min(14, run * .34);
   function station(x: number) {
     return (hand ? !flat || flare : turned || flower) ? x < 60 ? x * (run - draw) / 60 : run + (x - 80) * draw / 20 : x * run / 80;
@@ -91,13 +99,15 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
     if (hand) {
       // The seat is flat under the grip. The four-sided bar is drawn
       // straight from that seat. A strap keeps its width up to the neck.
-      const shoulder = smooth(at, 21, Math.min(58, run - draw));
+      const bearing = great ? Math.min(34, run - draw - 1) : 21;
+      const shoulder = smooth(at, bearing, Math.min(great ? 74 : 58, run - draw));
       const neck = flat && !flare ? 0 : smooth(at, run - draw, run);
-      const taper = MathUtils.clamp((at - 23) / Math.max(1, run - draw - 23), 0, 1);
-      const width = broad ? arm : round ? mix(y0, arm, smooth(at, 21, 46)) : mix(y0, arm, taper);
+      const start = great ? bearing : 23;
+      const taper = MathUtils.clamp((at - start) / Math.max(1, run - draw - start), 0, 1);
+      const width = broad ? arm : round ? mix(y0, arm, smooth(at, bearing, great ? 57 : 46)) : mix(y0, arm, taper);
       sy = mix(width, y1, neck);
-      sz = mix(mix(z0, broad ? 5.1 : round ? arm : 6.08, shoulder), z1, neck);
-      power = mix(round ? mix(5.2, 2, smooth(at, 14, 33)) : section, endPower, neck);
+      sz = mix(mix(z0, armDepth, shoulder), z1, neck);
+      power = mix(round ? mix(5.2, 2, smooth(at, great ? 32 : 14, great ? 55 : 33)) : section, endPower, neck);
       a = bevel(a, power);
     } else if (straight || (broad && flat)) {
       const shoulder = smooth(at, 14, Math.min(run, 48));
@@ -131,10 +141,13 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
   const pos = new Vector3(), along = new Vector3(), around = new Vector3(), temp = new Vector3();
   const axis = new Vector3(0, 0, 1);
   for (let i = 0; i < p.count; i++) {
-    const side = Math.sign(p.getX(i)) || 1, x = Math.abs(p.getX(i)) * 1000;
+    const side = Math.sign(p.getX(i)) || 1, raw = Math.abs(p.getX(i)) * 1000;
+    // The pierced end has its own 110 mm blank and a turned stem. Draw
+    // the first 16 mm of the stem short, leaving the bead and eye intact.
+    const x = !open ? raw : raw <= 110 ? raw * 80 / 110 : 80 + (raw - 110) * .25 + .75 * Math.max(0, raw - 126);
     const y = p.getY(i) * 1000, z = p.getZ(i) * 1000;
     direction = reverse ? -side : 1;
-    const a = hand ? (uv.getX(i) - .25) * 2 * Math.PI : Math.atan2(z, y);
+    const a = open ? Math.atan2(z, y) : hand ? (uv.getX(i) - .25) * 2 * Math.PI : Math.atan2(z, y);
     let at = station(x), across = y;
     if (x <= 80.001) {
       point(x,a,pos);
@@ -195,6 +208,20 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
           w *= stem;
         }
         at = run + advance;
+      } else if (great && hook) {
+        // Draw the return out to a point. Open the bend and taper both
+        // axes continuously into the last rounded cut of the blank.
+        const radius = 14.6 * scale;
+        const theta = Math.min(1.73, Math.atan2(advance, radius - h));
+        const cut = Math.max(0, advance * Math.cos(theta) + (h - radius) * Math.sin(theta));
+        const radial = (h - radius) * Math.cos(theta) - advance * Math.sin(theta) + radius;
+        const taper = 1 - .63 * smooth(theta, 0, 1.73);
+        const angle = theta * .94, r = radius * 1.29;
+        const distance = r - radial * (wideHook ? 1.72 : 1) * taper;
+        advance = distance * Math.sin(angle) + cut * taper * Math.cos(angle);
+        h = r - distance * Math.cos(angle) + cut * taper * Math.sin(angle);
+        w *= (wideHook ? .73 : 1) * taper;
+        at = run + advance;
       } else if (wideHook) {
         // Flatten the returning tip in its own moving radial frame.
         const radius = 14.6 * scale, theta = Math.min(1.73, Math.atan2(advance, radius - h));
@@ -242,10 +269,14 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
         attr.setXYZ(i,temp.x,temp.y,temp.z);
       }
     }
+    if (span > half && pos.x > 34) {
+      at = pos.x = 34 + (pos.x - 34) * (half - 34) / (span - 34);
+    }
     p.setXYZ(i,side * pos.x / 1000,pos.y / 1000,pos.z / 1000);
     chart.setXY(i,side * at / 1000,across / 1000);
   }
   geo.setAttribute('engraveUv',chart);
+  if (great && (hook || open || span > half)) smoothCharts(geo);
   if (LOW_TIER && (hand || !straight)) smoothCasting(geo);
   geo.computeBoundingBox();
   geo.computeBoundingSphere();

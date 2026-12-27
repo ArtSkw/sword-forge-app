@@ -1,7 +1,7 @@
 import { fittingsReady, greatHilt, useEarlyHilts, useFittings, useLobes } from './fittings';
 import { bastardParts, BASTARD_CAP } from '../../lib/bastardHilt';
 import { estocChoice } from '../../lib/estoc';
-import { GREAT_CAP, greatShape } from '../../lib/greatsword';
+import { GREAT_CAP } from '../../lib/greatsword';
 import { useLayoutEffect } from 'react';
 import { useConfigStore } from '../../store/configStore';
 import { getSwordLayout } from './swordLayout';
@@ -9,7 +9,7 @@ import { getSwordMaterialRecipes } from '../../presets/materialRecipes';
 import { Blade } from './Blade';
 import { bladeSpec } from '../../lib/bladeSpec';
 import { armingBar, fittedCap, longswordBar, hiltSpec, silverWire } from '../../lib/hilt';
-import { currentForm } from '../../lib/forms';
+import { greatShape, currentForm } from '../../lib/forms';
 import { DEFAULT_GRIP_SHAPE, inlayOffered } from '../../presets/forge';
 import { POMMEL_HALF_HEIGHTS, POMMEL_SCALE } from '../../presets/pommelProfiles';
 import { fitToBlade, guardDef } from '../../presets/guardShapes';
@@ -76,7 +76,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   // The saddle of the estoc's round pommels sits outside the rim.
   const saddled = estoc.counter && (style === 'wheel' || style === 'disc' || style === 'ornate');
   const roundCap = great?.cap === 'greatWheel' || great?.cap === 'greatDisc' || great?.cap === 'greatOrnate';
-  const capInset = great ? roundCap ? .0038 : .00077
+  const capInset = great ? roundCap ? .00175 : great.cap === 'nutCap' ? .0033 : .00077
     : lateCap === 'raisedCap' || lateCap === 'nutCap' ? .0034
     : lateCap === 'estocDisc' || lateCap === 'estocWheel' ? .00065
     : lateCap === 'ornateCap' ? .0024
@@ -177,7 +177,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
         estocWrap={estoc.wrap}
         greatGrip={great?.hide}
         horn={horn}
-        wheelSeat={!!cap && (wheelSeat || lateCap === 'estocDisc' || lateCap === 'estocWheel')}
+        wheelSeat={!!cap && (roundCap || wheelSeat || lateCap === 'estocDisc' || lateCap === 'estocWheel')}
         tailSeat={!!cap && capName === 'castillonTail'}
         slimNeck={!!cap && (lateCap === 'longSpiral' || lateCap === 'bluedCap' || capName === 'longDisc' || capName === 'longSpiral' || capName === 'lobed5')}
         roundSeat={!!cross && (config.archetype === 'longsword' || lateBar === 'longBar')}

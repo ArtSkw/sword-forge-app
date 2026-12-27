@@ -3,6 +3,7 @@ import type { estocCaps, EstocCounter } from '../../lib/estoc';
 import type { GreatCap } from '../../lib/greatsword';
 import type { BufferGeometry } from 'three';
 import type { CAP_HALF } from '../../lib/hilt';
+import { isGreatFitting } from './fittings';
 import { figPommel } from './heroPommel';
 import type { ArchetypeKey, HardwareTone, PommelStyle } from '../../store/configStore';
 import { useEffect, useLayoutEffect, useMemo } from 'react';
@@ -44,7 +45,8 @@ export function Pommel({ fitted, cap, archetype, tone, engraved, enamel, inlaid,
   const hero = archetype === 'longsword' && style === 'scentStopper';
   const fitting = fitted && archetype === 'armingSword' && style === 'pyramid' ? 'armingPyramid' : fitted && cap ? cap : fitted && style !== 'brazilNut' ? style : undefined;
   const wire = viking && inlaid ? 'pommel' : undefined;
-  const body = surface(metal, wire ? undefined : eng, wire, { hero: !fitting && !wire && finerMetal(archetype), fitting, bastard: archetype === 'bastardSword' });
+  const stock = archetype === 'greatsword' && fitting && !isGreatFitting(fitting);
+  const body = surface(metal, wire ? undefined : eng, wire, { hero: !fitting && !wire && finerMetal(archetype), fitting, bastard: archetype === 'bastardSword' || !!stock && metal === 'iron', great: !!stock && metal === 'copper' });
 
   // Only the procedural geometries belong to this mount. The loaded mesh is shared.
   const geo = useMemo(() => fitted ?? (hero ? figPommel() : pommelGeometry(style, archetype === 'bastardSword', archetype === 'greatsword')), [fitted, hero, style, archetype]);
