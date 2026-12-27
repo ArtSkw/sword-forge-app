@@ -169,12 +169,11 @@ export const falchionGrip = /* glsl */ `
 // keeps its pitch through the belly and the return to the point.
 export const falchionSatin = /* glsl */ `      float across = vSurfZone.x;
       float station = vSurfPos.y + uFinLen * .5;
-      float resolveCut = vSurfZone.z < 0. ? 1. - smoothstep(.22, .58, fwidth(vSurfPos.x) * 1000.) : 1.;
-      float channelDepth = vSurfRecess * resolveCut;
-      // The Norwich cut runs in full from under the cross. Its wall towards the edge stands in shadow, and the lip on
-      // the back side takes the light.
-      float wall = vSurfZone.z < 0. ? (1. + vSurfZone.z) * resolveCut : 0.;
-      float shade = smoothstep(.03, .42, wall), lip = smoothstep(.05, .4, -wall);
+      // Below a pixel the walls and the floor of a groove become one even dark line, or it breaks into dots.
+      float resolveCut = vSurfZone.z < 0. ? 1. - smoothstep(.5, .9, fwidth(vSurfPos.x) * 1000.) : 1.;
+      float cutWall = vSurfZone.z < 0. ? vSurfZone.z + 1. : 0.;
+      float farCut = (1. - resolveCut) * smoothstep(0., .06, vSurfRecess);
+      float channelDepth = vSurfRecess * resolveCut + .3 * farCut;
       #define vSurfRecess channelDepth
       vec4 fT2 = texture2D(uFinMap, fp / vec2(.185, .071));
       vec3 tool = texture2D(uHeroMap, fp / vec2(.126, .023)).rgb;
@@ -186,11 +185,15 @@ export const falchionStone = /* glsl */ `      float figure = 0.;
       float pressure = .23 * (tool.b - .5);
       float scuff = texture2D(uBladeScratches, vec2(station / .508, .5 + fp.y / .064)).r;
       float fRough = (.014 - .046 * fGrind + .032 * floorMask - .05 * scuff + .04 * pressure) * finKeep + .1 * uFinD.w;
-      diffuseColor.rgb *= (.81 - .17 * vSurfEdge + .19 * scuff + .08 * pressure) * (1. - .27 * floorMask) * (1. - .46 * shade) * (1. + .5 * lip);`;
+      diffuseColor.rgb *= (.81 - .17 * vSurfEdge + .19 * scuff + .08 * pressure) * (1. - .27 * floorMask) * (1. - .42 * farCut);`;
 
 export const falchionPolish = /* glsl */ `
-    // Resolve the Norwich groove into the table normal below a pixel.
-    if (vSurfZone.z < 0.) normal = normalize(normal - widthAxis * resolveCut * (1. + vSurfZone.z));
+    // Resolve the groove into the table normal below a pixel.
+    #ifdef USE_ANISOTROPY
+      // The brushed reflection leans with the wall.
+      tbn[0] += normal * dot(tbn[0], widthAxis) * resolveCut * cutWall;
+    #endif
+    normal = normalize(normal - widthAxis * resolveCut * cutWall);
     rock = 0.;
     honing = .042 * honing + .012 * fGrind * (1. - .68 * vSurfEdge);`;
 
