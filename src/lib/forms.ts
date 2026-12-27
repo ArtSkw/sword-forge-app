@@ -2,7 +2,7 @@ import type { GripShape, SwordConfig } from '../store/configStore';
 import { SWORD_TYPES } from '../presets/swordTypes';
 import { hiltSpec } from './hilt';
 import { BLADE_PROFILES, FORMS } from '../presets/catalogue';
-import { DEFAULT_GRIP_SHAPE, GRIPS, GUARDS, POMMELS, STEELS, type BladeProfile, type Form } from '../presets/forge';
+import { colourDistance, DEFAULT_GRIP_SHAPE, DYES, dyesFor, GRIPS, GUARDS, POMMELS, STEELS, type BladeProfile, type Form } from '../presets/forge';
 
 // Forms are named starting points per sword type. A Form sets the blade profile and the hilt parts;
 // the user may then change any part. Period harmony compares a chosen part's years with the Form's.
@@ -59,9 +59,12 @@ export function greatShape(config: SwordConfig) {
   if (config.finish.gripMaterial === 'leather') return config.form === 'earlyTwoHander' ? 'swell' : 'twoStage';
 }
 
+/** True while the grip's material and colour are still as the Form left them. */
+export const gripAsMade = ({ archetype, finish }: SwordConfig, form: Form) => finish.gripMaterial === form.grip
+  && finish.gripColor.toLowerCase() === (form.gripColor ?? SWORD_TYPES[archetype].defaults.finish.gripColor).toLowerCase();
+
 /** True while every part the Form sets is still as the Form left it. */
 export function matchesForm(config: SwordConfig, form: Form): boolean {
-  const preset = SWORD_TYPES[config.archetype];
   const b = config.blade;
   return (b.profile ?? profilesOf(config)[0]?.id) === form.blade && b.section === undefined && b.ricasso === undefined && !b.flame && !b.legacySize
     && config.guard.style === form.guard
@@ -70,8 +73,7 @@ export function matchesForm(config: SwordConfig, form: Form): boolean {
     && sameHilt(config, form) && config.guard.wire === form.wire && config.pommel.enamel === form.enamel
     && config.grip.hilt === form.hilt && (config.grip.hilt !== 'messer' || (config.grip.cap ?? 'beak') === (form.cap ?? 'beak'))
     && (config.grip.hilt === 'messer' || config.pommel.style === form.pommel)
-    && config.finish.gripMaterial === form.grip && !(config.finish.legacyGoldWire && form.fittings === 'gilt')
-    && config.finish.gripColor.toLowerCase() === (form.gripColor ?? preset.defaults.finish.gripColor).toLowerCase()
+    && gripAsMade(config, form) && !(config.finish.legacyGoldWire && form.fittings === 'gilt')
     && config.finish.steelFinish === form.steel
     && config.finish.hardwareTone === form.fittings;
 }
@@ -114,7 +116,8 @@ export function periodNote(part: { id: string; years?: [number, number] }, form:
     : { title: 'Earlier than this form', body: `Out of use by about ${part.years[1]}. ${form.name} dates to ${era}` };
 }
 
-// Self-check (dev only): every Form's blade exists, and every Form's own parts sit in its period.
+// Self-check (dev only): every Form's blade exists, every Form's own parts sit in its period, and its own grip colour
+// has a swatch in a row where no two dyes look alike, whichever of them is on the grip.
 if (import.meta.env.DEV) {
   for (const [type, forms] of Object.entries(FORMS)) {
     // At most four Forms per type, so the list never overwhelms (author's rule).
@@ -126,6 +129,11 @@ if (import.meta.env.DEV) {
         ['grip', GRIPS.find((g) => g.id === form.grip)], ['steel', STEELS.find((x) => x.id === form.steel)],
       ];
       for (const [name, part] of parts) if (!overlaps(part?.years, form.years)) console.warn(`[forms] ${type}/${form.id}: ${name} is outside ${form.years.join('–')}`);
+      const own = form.gripColor;
+      if (own) for (const worn of [own, ...DYES.flatMap((d) => (d.color && !d.formOnly ? [d.color] : []))]) {
+        const row = dyesFor(SWORD_TYPES[type as keyof typeof SWORD_TYPES].defaults.finish.gripColor, own, worn).flatMap((d) => d.color ?? []);
+        if (!row.includes(worn) || row.some((a, i) => row.some((b, k) => k > i && colourDistance(a, b) < 15))) console.warn(`[forms] ${type}/${form.id}: the dye row with ${worn} on the grip`, row);
+      }
     }
   }
 }

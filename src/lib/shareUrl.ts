@@ -20,7 +20,12 @@ import type { ArchetypeKey, SwordConfig } from '../store/configStore';
 const HASH_PREFIX = 's=';
 const MAX_NAME_LEN = 40;
 // The version each type writes in its links, 3 where none is given. Bump it when a Form of the type changes.
-const LINK_VERSION: Partial<Record<ArchetypeKey, number>> = { longsword: 5, bastardSword: 4, estoc: 4, greatsword: 5 };
+const LINK_VERSION: Partial<Record<ArchetypeKey, number>> = { armingSword: 4, longsword: 6, bastardSword: 4, estoc: 5, greatsword: 5 };
+// Forms given a grip colour of their own, and the version that did it: an earlier link that names no colour keeps the
+// type's natural one, as it was shown then.
+const GRIP_COLOUR_SINCE: Partial<Record<ArchetypeKey, Record<string, number>>> = {
+  armingSword: { whittlesea: 4 }, longsword: { castillon: 5, italianGothic: 6 }, estoc: { gothicStiff: 5 },
+};
 
 type Group = 'blade' | 'guard' | 'grip' | 'pommel' | 'finish';
 
@@ -203,7 +208,9 @@ export function encodeSwordHash(config: SwordConfig, bladeName = ''): string {
   const g = diffGroup(config.guard, base.guard);
   const r = diffGroup(config.grip, base.grip);
   const p = diffGroup(config.pommel, base.pommel);
-  const x = diffGroup(config.finish, base.finish);
+  let x = diffGroup(config.finish, base.finish);
+  // Always written for these Forms: a page cached from before the change still has their earlier colour.
+  if (GRIP_COLOUR_SINCE[config.archetype]?.[base.form ?? '']) x = { ...x, gripColor: config.finish.gripColor };
   if (b) payload.b = b;
   if (g) payload.g = g;
   if (r) payload.r = r;
@@ -229,7 +236,9 @@ export function decodeSwordHash(hashIn: string): { config: SwordConfig; bladeNam
     const data: unknown = JSON.parse(raw);
     if (!isRecord(data) || typeof data.a !== 'string' || !Object.hasOwn(SWORD_TYPES, data.a)) return null;
     const arch = data.a as ArchetypeKey;
+    const version = typeof data.v === 'number' ? data.v : 1;
     const base = baseFor(arch, typeof data.f === 'string' ? data.f : undefined);
+    if (version < (GRIP_COLOUR_SINCE[arch]?.[base.form ?? ''] ?? 0)) base.finish = { ...base.finish, gripColor: SWORD_TYPES[arch].defaults.finish.gripColor };
     const config: SwordConfig = {
       ...base,
       blade: mergeGroup('blade', arch, base.blade, data.b),
@@ -239,7 +248,6 @@ export function decodeSwordHash(hashIn: string): { config: SwordConfig; bladeNam
       finish: mergeGroup('finish', arch, base.finish, data.x),
     };
     // Links made before v 2 left the Swiss writhen sword's fittings out: they were dark iron then.
-    const version = typeof data.v === 'number' ? data.v : 1;
     if (version < 2 && arch === 'bastardSword' && config.form === 'swiss' && !(isRecord(data.x) && 'hardwareTone' in data.x)) config.finish = { ...config.finish, hardwareTone: 'darkIron' };
     // The Imperial used a disc until v3. An explicit pommel always takes precedence.
     if (version < 3 && arch === 'armingSword' && config.form === 'imperial' && !(isRecord(data.p) && 'style' in data.p)) {
@@ -281,10 +289,6 @@ export function decodeSwordHash(hashIn: string): { config: SwordConfig; bladeNam
     if (version < 4 && arch === 'longsword' && (config.form === 'castillon' || config.form === 'milanese')) {
       if (!(isRecord(data.g) && 'cm' in data.g)) config.guard = { ...config.guard, cm: undefined };
       if (!(isRecord(data.r) && 'cm' in data.r)) config.grip = { ...config.grip, cm: undefined };
-    }
-    // Castillon's cord was red until v5.
-    if (version < 5 && arch === 'longsword' && config.form === 'castillon' && !(isRecord(data.x) && 'gripColor' in data.x)) {
-      config.finish = { ...config.finish, gripColor: SWORD_TYPES.longsword.defaults.finish.gripColor };
     }
     const bladeName = typeof data.n === 'string' ? sanitizeBladeName(data.n) : '';
     return { config, bladeName };
@@ -372,8 +376,16 @@ if (import.meta.env.DEV) {
   }
   for (const f of ['castillon', 'milanese']) {
     const earlier = decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v: 3, a: 'longsword', f })))?.config;
-    if (!earlier || earlier.grip.cm || earlier.guard.cm || earlier.pommel.style !== 'fishtail' || f === 'castillon' && earlier.finish.gripColor !== SWORD_TYPES.longsword.defaults.finish.gripColor
+    if (!earlier || earlier.grip.cm || earlier.guard.cm || earlier.pommel.style !== 'fishtail'
       || canon(decodeSwordHash(encodeSwordHash(earlier))?.config) !== canon(earlier)) console.error('[shareUrl] the fish-tail hilt changed length');
+  }
+  for (const [a, since] of Object.entries(GRIP_COLOUR_SINCE) as [ArchetypeKey, Record<string, number>][]) for (const [f, v] of Object.entries(since)) {
+    const natural = SWORD_TYPES[a].defaults.finish.gripColor, own = FORMS[a].find((x) => x.id === f)?.gripColor;
+    const link = (version: number, x?: object) => decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v: version, a, f: f === FORMS[a][0].id ? undefined : f, x })))!.config;
+    const shown = [link(v - 1), link(v), link(v - 1, { gripColor: '#6b1e19' }), link(v - 1, { gripColor: 'red' })];
+    if (shown.map((c) => c.finish.gripColor).join() !== [natural, own, '#6b1e19', natural].join() || shown.some((c) => c.form !== f || canon(decodeSwordHash(encodeSwordHash(c))?.config) !== canon(c)))
+      console.error('[shareUrl] an earlier link changes its grip colour', a, f, shown);
+    if (!fromBase64Url(encodeSwordHash(link(v)).slice(HASH_PREFIX.length))?.includes(`"gripColor":"${own}"`)) console.error('[shareUrl] a new link leaves its grip colour out', a, f);
   }
   const estoc = (f: string, g?: object) => decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v: 3, a: 'estoc', f, g })))!.config;
   if (estoc('saddle').grip.cm !== 30 || estoc('saddle').pommel.style !== 'disc' || !estoc('saddle').guard.ecusson || estoc('saddle', { ecusson: null }).guard.ecusson
@@ -397,6 +409,6 @@ if (import.meta.env.DEV) {
   }
   const hostile = toBase64Url('{"v":1,"a":"armingSword","g":{"cm":1e9,"style":"nope","mm":{},"__proto__":{"x":1}},"x":{"gripColor":1,"age":1e999},"b":{"length":"huge"}}');
   const got = decodeSwordHash(`s=${hostile}`)?.config, def = baseFor('armingSword');
-  if (!got || got.guard.cm !== GUARD_CM[1] || got.guard.style !== def.guard.style || got.guard.mm !== def.guard.mm || got.finish.gripColor !== def.finish.gripColor
+  if (!got || got.guard.cm !== GUARD_CM[1] || got.guard.style !== def.guard.style || got.guard.mm !== def.guard.mm || got.finish.gripColor !== SWORD_TYPES.armingSword.defaults.finish.gripColor
     || got.finish.age !== def.finish.age || got.blade.length !== def.blade.length || Object.hasOwn(got.guard, 'x')) console.error('[shareUrl] a hostile link was not contained', got);
 }

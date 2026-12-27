@@ -4,7 +4,7 @@ import { Cancel01Icon } from '@hugeicons/core-free-icons';
 import { useConfigStore } from '../../store/configStore';
 import { SWORD_TYPES } from '../../presets/swordTypes';
 import { ACCOUNT, ageLabel, DYES, FITTINGS, GRIPS, GUARDS, POMMELS, STEELS } from '../../presets/forge';
-import { currentForm, currentProfile } from '../../lib/forms';
+import { currentForm, currentProfile, gripAsMade } from '../../lib/forms';
 import { swordPhysics } from '../../lib/physics';
 import { playScroll } from '../../lib/audio';
 import { sanitizeBladeName } from '../../lib/shareUrl';
@@ -72,11 +72,14 @@ export function HistoricalScroll() {
     const pattern = currentProfile(config), form = currentForm(config);
     const ph = swordPhysics(config);
     const feel = ph.balanceCm < 11 ? 'lively in the hand, quick to recover after a blow' : ph.balanceCm < 15 ? 'well balanced, neither sluggish nor flighty' : pattern?.id === 'xva' ? 'blade-heavy, with its weight far forward' : 'blade-heavy, made for strong cuts';
-    const dye = DYES.find((d) => d.color && d.color.toLowerCase() === config.finish.gripColor.toLowerCase());
-    return { acc, preset, pattern, form, ph, feel, dye };
+    const asMade = !!form && gripAsMade(config, form), { gripMaterial, gripColor } = config.finish;
+    // Wire and bare wood show no dye, except the wood a Form colours itself.
+    const dye = gripMaterial === 'leather' || gripMaterial === 'cord' || asMade ? DYES.find((d) => d.color && d.color === gripColor.toLowerCase()) : undefined;
+    const gripNote = typeof form?.gripNote === 'string' ? form.gripNote : form?.gripNote?.[asMade ? 0 : 1];
+    return { acc, preset, pattern, form, ph, feel, dye, gripNote };
   }, [config]);
 
-  const { acc, pattern, form, ph, feel, dye } = content;
+  const { acc, pattern, form, ph, feel, dye, gripNote } = content;
   const name = (list: { id: string; name: string }[], id: string) => list.find((x) => x.id === id)?.name ?? id;
   const note = (list: { id: string; note: string }[], id: string) => list.find((x) => x.id === id)?.note ?? '';
   const guard = greatWords(config, 'guard', config.guard.style), pommel = greatWords(config, 'pommel', config.pommel.style);
@@ -93,7 +96,7 @@ export function HistoricalScroll() {
         <div className="era">{sanitizeBladeName(bladeName) ? `${acc.title} · ` : ''}{form ? `${form.name} · ${form.era}` : content.preset.description}</div>
         <div className="orn"><i /></div>
         <p className="lead">{acc.lead}</p>
-        {form && <><h3>This form</h3><p>{form.story}</p>
+        {form && <><h3>This form</h3><p>{form.story}{gripNote && ` ${gripNote}`}</p>
           <p className="after">{form.anchorUrl ? <a href={form.anchorUrl} target="_blank" rel="noreferrer">{form.anchor}</a> : form.anchor}</p></>}
         {pattern && <><h3>This blade · {pattern.name}</h3><p>{pattern.story}</p></>}
         <h3>In the hand</h3>
