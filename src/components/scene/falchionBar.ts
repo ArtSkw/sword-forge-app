@@ -131,6 +131,35 @@ export function seatGrip(geo: BufferGeometry, disc: FalchionDisc) {
   });
 }
 
+// A free cross is slimmer in the middle than the Durham one. Shave the end of the timber, most of it in the last
+// centimetre, so that it goes into the metal a millimetre inside its outline. `depth` is how far the grip's end sits
+// above the cross's underside.
+export function shaveTimber(geo: BufferGeometry, depth: number, coarse = false) {
+  if (coarse) {
+    // The Durham handle has few rings along it. Turn it onto the bars' axis and add some for the curve.
+    geo = geo.clone().rotateZ(-Math.PI / 2);
+    drawStations(geo, 3, .0545);
+    geo.rotateZ(Math.PI / 2);
+  }
+  geo.computeBoundingBox();
+  const mouth = geo.boundingBox!.max.y - depth, { position, _wire } = geo.attributes;
+  let half = 0;
+  for (let i = 0; i < position.count; i++) if (position.getY(i) > mouth - .001) half = Math.max(half, Math.abs(position.getX(i)));
+  const cut = (y: number) => MathUtils.clamp((y - mouth) / .016 + 1, 0, 1) ** 2;
+  const mesh = fitSkin(geo, p => {
+    const k = cut(p.y);
+    p.x *= mix(1, Math.min(1, .0124 / half), k);
+    p.z *= 1 - .1 * k;
+  });
+  // The shader reads the end from the wrap's length: carry it past 1 at the mouth.
+  const wrap = new Float32BufferAttribute(new Float32Array(position.count * 4), 4);
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i), at = (y - mouth) / .11;
+    wrap.setXYZW(i, _wire.getX(i), mix(_wire.getY(i), 1.012 + at, cut(y)), _wire.getZ(i), _wire.getW(i));
+  }
+  return mesh.setAttribute('_wire', wrap);
+}
+
 // Keep the grip bearing and the lower band at their original stations.
 export function lobedCap(geo: BufferGeometry, five: boolean) {
   const uv = geo.attributes.uv;

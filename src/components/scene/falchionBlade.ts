@@ -16,8 +16,7 @@ export function wedgeFace(s: BladeSpec, t: number, side: number) {
   const offset = s.backPoint ? spine * (1 - s.grooveAt!) : thorpe ? .0064 : .009;
   const centre = width - Math.min(width * .55, offset);
   const radius = Math.min(.058 * width, thorpe ? .00108 : .00083);
-  const entry = thorpe ? smooth(t * s.length, 0, .013) : 1;
-  const channel = s.fuller === 'none' || (thorpe && side > 0) ? 0 : entry * runout;
+  const channel = s.fuller === 'none' || (thorpe && side > 0) ? 0 : runout;
   const clip = s.backPoint ? 0 : thorpe && !s.legacy ? smooth(t, .68, .84) : smooth(t, s.clipT - .028, s.clipT + .036);
   const land = Math.min(.0019, .044 * width);
   const corner = Math.min(.00032, .012 * width);
@@ -36,7 +35,7 @@ export function wedgeFace(s: BladeSpec, t: number, side: number) {
     const u = (d - bevel) / (width - land - bevel || 1);
     const h = shoulder + (1 - shoulder) * u + hollow * u * (1 - u);
     const roll = (s.backPoint ? .117 : messer ? -.012 : -.062) * (1 - 2 * u);
-    add(d, h - .127 * cut, crease, 0, roll * smooth(width, .002, .033), cut * .52);
+    add(d, h - (thorpe ? .19 : .127) * cut, crease, 0, roll * smooth(width, .002, .033), cut * .52);
   }
   table(bevel, 0, true);
   for (let i = 1; i < 10; i++) table(bevel + i * (centre - radius - bevel) / 10);
@@ -54,13 +53,6 @@ export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number
   const edge: number[] = [], recess: number[] = [], lean: number[] = [];
   if (s.backPoint) {
     for (let i = 1; i < 9; i++) stations.push(1 - .02 * (i / 9) ** 2);
-    stations.sort((a, b) => a - b);
-  }
-  if (s.outline === 'narrow') {
-    for (const mm of [3, 7, 11, 14]) {
-      const at = mm / (1000 * s.length);
-      if (!stations.some(t => Math.abs(t - at) < .0001)) stations.push(at);
-    }
     stations.sort((a, b) => a - b);
   }
   // Seat the root inside even the shallow outer shoulders of a bowed cross.

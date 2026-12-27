@@ -2,7 +2,7 @@ import { falchionHilt, fittingsReady, greatHilt, useEarlyHilts, useFittings, use
 import { bastardParts, BASTARD_CAP } from '../../lib/bastardHilt';
 import { estocChoice } from '../../lib/estoc';
 import { GREAT_CAP } from '../../lib/greatsword';
-import { falchionParts } from '../../lib/falchion';
+import { falchionParts, isFormCross } from '../../lib/falchion';
 import { useLayoutEffect } from 'react';
 import { useConfigStore } from '../../store/configStore';
 import { getSwordLayout } from './swordLayout';
@@ -73,7 +73,9 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const gripEnd = bareTop ? { x: gripEndReach(config.archetype, 'top') * (getGripDetailRecipe(config.archetype).sectionX ?? 1), z: gripEndReach(config.archetype, 'top') * GRIP_FLATTEN } : undefined;
   const tucked = (estoc.stock && config.finish.gripMaterial === 'leather' && (config.guard.style === 'curvedDown' || config.guard.style === 'arched'))
     || (hand.stock && config.guard.style === 'roundCross' && binding === 'hookedGrip');
-  const gripTop = cross || forgedBar ? gripTopY + (only ? 0 : great ? .00137 : tucked ? .003 : bar === 'bowBlank' ? .0014 : .00055) : bareTop ? (gripTopY + guardY) / 2 : gripTopY - gripInset;
+  // Timber enters a free cross of the falchion: how deep its end sits above the metal's underside.
+  const shaved = !messer && forgedBar && !isFormCross(parts.cross) && config.finish.gripMaterial === 'wood' ? config.guard.style === 'roundCross' ? .0055 : .0011 : undefined;
+  const gripTop = cross || forgedBar ? gripTopY + (only ? 0 : shaved ? .0017 : great ? .00137 : tucked ? .003 : bar === 'bowBlank' ? .0014 : .00055) : bareTop ? (gripTopY + guardY) / 2 : gripTopY - gripInset;
   // The uncollared wheel curves away under the wider wooden and wire grips.
   const sink = hide ? 0.001 : .0028;
   const wheelSeat = lateCap === 'ornateCap' || capName === 'longDisc' || capName === 'longOrnate' || capName === 'longWheel';
@@ -182,9 +184,10 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
       ) : (
       <Beat scope={config.archetype} k={`${config.finish.gripMaterial}|${config.grip.shape ?? ''}`} soft={config.finish.gripMaterial !== 'wire'}>
       {handle && parts.handle && parts.handle !== 'scales' && parts.disc ? (
-        <FalchionGrip part={parts.handle} disc={parts.disc} geo={handle} materials={materials} lengthScale={(gripTop - gripBottom) / .11} y={(gripTop + gripBottom) / 2} />
+        <FalchionGrip part={parts.handle} disc={parts.disc} shaved={parts.handle === 'ash' ? shaved : undefined} geo={handle} materials={materials} lengthScale={(gripTop - gripBottom) / .11} y={(gripTop + gripBottom) / 2} />
       ) : <Grip
         ash={!!disc && materials.grip.material === 'wood'}
+        shaved={shaved}
         hide={hide}
         binding={binding}
         raisedCord={hand.wrap === 'raisedCord'}

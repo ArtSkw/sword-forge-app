@@ -9,7 +9,7 @@ import { fitSkin, wheelNeck } from './bastardFit';
 import { Grip } from './Grip';
 import { hiltSpec } from '../../lib/hilt';
 import { falchionParts, type falchionFiles, type FalchionDisc } from '../../lib/falchion';
-import { bendBar, lobedCap, seatGrip } from './falchionBar';
+import { bendBar, lobedCap, seatGrip, shaveTimber } from './falchionBar';
 
 type Parts = Partial<Record<keyof typeof falchionFiles, BufferGeometry>>;
 type Assembly = { config: SwordConfig; materials: SwordMaterialRecipes };
@@ -63,7 +63,7 @@ export function FalchionMetal({ part, geo, config, materials, x = 0, y, z = 0, l
   const finish = surface(copper ? 'copper' : 'iron', eng, undefined, { fitting: part, falchion: true, wearId });
   const { color, roughness } = materials.hardware;
   const metal = norwich ? '#92969a' : color;
-  const polish = norwich ? .054 : tone === 'steel' && part === 'cylinder' ? .245 : tone === 'steel' && isFalchionFitting(part) ? .139 : .06;
+  const polish = norwich ? .054 : tone === 'steel' && isFalchionFitting(part) ? .139 : .06;
   return (
     <mesh geometry={geometry} position={[x, y, z]} scale={[1, lengthScale, z < 0 ? -1 : 1]}>
       <meshStandardMaterial key={finish.key + part + (wearId ?? '')} {...finish.props} color={metal} metalness={1} roughness={roughness - polish} />
@@ -71,10 +71,13 @@ export function FalchionMetal({ part, geo, config, materials, x = 0, y, z = 0, l
   );
 }
 
-export function FalchionGrip({ part, geo, materials, disc, y, lengthScale }: Placement & { part: Cover; disc?: FalchionDisc; geo: BufferGeometry; materials: SwordMaterialRecipes }) {
+export function FalchionGrip({ part, geo, materials, disc, shaved, y, lengthScale }: Placement & { part: Cover; disc?: FalchionDisc; shaved?: number; geo: BufferGeometry; materials: SwordMaterialRecipes }) {
   const { color, roughness } = materials.grip;
   const finish = surface('leather', undefined, undefined, { fitting: part });
-  const geometry = useMemo(() => disc ? seatGrip(geo, disc) : geo, [geo, disc]);
+  const geometry = useMemo(() => {
+    const seated = disc ? seatGrip(geo, disc) : geo;
+    return shaved ? shaveTimber(seated, shaved, true) : seated;
+  }, [geo, disc, shaved]);
   useLayoutEffect(() => () => { if (geometry !== geo) geometry.dispose(); }, [geometry, geo]);
   const tint = part === 'ash' ? '#422815' : color;
   const gloss = part === 'ash' ? .495 : roughness - (part === 'scales' ? .148 : .045);
