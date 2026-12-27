@@ -206,7 +206,9 @@ export function encodeSwordHash(config: SwordConfig, bladeName = ''): string {
   const g = diffGroup(config.guard, base.guard);
   const r = diffGroup(config.grip, base.grip);
   const p = diffGroup(config.pommel, base.pommel);
-  const x = diffGroup(config.finish, base.finish);
+  let x = diffGroup(config.finish, base.finish);
+  // Always written for these Forms: a page cached from before the change still has their earlier colour.
+  if (GRIP_COLOUR_SINCE[config.archetype]?.[base.form ?? '']) x = { ...x, gripColor: config.finish.gripColor };
   if (b) payload.b = b;
   if (g) payload.g = g;
   if (r) payload.r = r;
@@ -342,6 +344,7 @@ if (import.meta.env.DEV) {
     const shown = [link(v - 1), link(v), link(v - 1, { gripColor: '#6b1e19' }), link(v - 1, { gripColor: 'red' })];
     if (shown.map((c) => c.finish.gripColor).join() !== [natural, own, '#6b1e19', natural].join() || shown.some((c) => c.form !== f || canon(decodeSwordHash(encodeSwordHash(c))?.config) !== canon(c)))
       console.error('[shareUrl] an earlier link changes its grip colour', a, f, shown);
+    if (!fromBase64Url(encodeSwordHash(link(v)).slice(HASH_PREFIX.length))?.includes(`"gripColor":"${own}"`)) console.error('[shareUrl] a new link leaves its grip colour out', a, f);
   }
   const estoc = (f: string, g?: object) => decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v: 3, a: 'estoc', f, g })))!.config;
   if (estoc('saddle').grip.cm !== 30 || estoc('saddle').pommel.style !== 'disc' || !estoc('saddle').guard.ecusson || estoc('saddle', { ecusson: null }).guard.ecusson
