@@ -31,9 +31,9 @@ export function estocSeat(stock: BufferGeometry, ratio: number) {
 
 /** Bend the arm about its neutral axis. Stop at the last tangent and
  * turn the entire end in that frame. Dimensions here are millimetres. */
-export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: GuardTerminal, d: GuardDef, depth: number, hand: boolean | 'great' = false) {
+export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: GuardTerminal, d: GuardDef, depth: number, hand: boolean | 'great' | 'falchion' = false) {
   const geo = stock.clone();
-  const great = hand === 'great', open = great && terminal === 'quatrefoil';
+  const falchion = hand === 'falchion', great = hand === 'great', open = great && terminal === 'quatrefoil';
   // A custom span can be shorter than the combined shoulders, necks
   // and ends. Draw those at full length, then shorten the finished bar.
   const lengthScale = hand && !great ? Math.min(1, d.width / .185) : 1;
@@ -48,20 +48,22 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
   const flat = terminal === 'plain' || flare;
   const reverse = hand && style === 'recurved';
   const section = round ? 2 : hand ? 32 : broad || style === 'longBar' ? 8 : 3.2;
-  const half = d.width * 500 / lengthScale, bend = reverse ? half * .32 : hand ? d.tipY * 1350 : d.tipY * 1000;
+  const half = d.width * 500 / lengthScale, bend = reverse ? half * .32 : falchion ? d.tipY * (style === 'arched' ? 1260 : 870) : hand ? d.tipY * 1350 : d.tipY * 1000;
   const flower = terminal === 'quatrefoil', hook = terminal === 'hooked';
   const y0 = d.secY * 1000, z0 = depth * 1000;
   const curved = style === 'curvedDown';
   const wideHook = broad && hook;
   const turned = broad && !flat;
-  const arm = great ? (broad ? y0 : round ? 8.6 : 5.85) : hand ? (broad ? 11.6 : round ? 7.12 : curved || reverse ? 6.55 : 5.55)
+  const arm = falchion ? (round ? 5.75 : curved ? 5.15 : style === 'arched' ? 6.15 : 4.65)
+    : great ? (broad ? y0 : round ? 8.6 : 5.85) : hand ? (broad ? 11.6 : round ? 7.12 : curved || reverse ? 6.55 : 5.55)
     : broad ? 10.65 : round ? 5.85 : y0 * .88;
   // Four equal leaves span 21 mm on the blank, the root spans 9.6 mm.
   const slimFlower = flower && !open && (hand || !broad);
-  const scale = great ? (open ? 1 : hook ? 1.53 : broad ? 1.49 : terminal === 'knob' ? 1.38 : 1.27)
+  const size = great ? (open ? 1 : hook ? 1.53 : broad ? 1.49 : terminal === 'knob' ? 1.38 : 1.27)
     : hand ? flower ? (broad ? 1.3 : 1.7) * arm / 10.5
-    : Math.min(1, half / 72) * (broad ? 1.25 : terminal === 'knob' ? 1.15 : 1.03)
+    : falchion ? (terminal === 'knob' ? 1 : .91) : Math.min(1, half / 72) * (broad ? 1.25 : terminal === 'knob' ? 1.15 : 1.03)
     : flower ? (broad ? 1.3 : round ? 1.82 : 1.78) * arm / 10.5 : Math.min(1, half / 76) * (broad ? 1.09 : curved ? .92 : 1);
+  const scale = falchion ? size * Math.min(1, d.width / .16) : size;
   const stem = hand && flower ? .78 : slimFlower ? .8 : 1;
   const bud = hand && terminal === 'finial' ? 1.15 : 1;
   const end = open ? 17 : great && hook ? (wideHook ? 35.1 : 32.8) : ends[terminal] * scale * bud;
@@ -73,16 +75,18 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
   // A shallow crown at the seat, falling into a progressively tighter arc.
   // Continue the tangent through the rigid end to the specified tip height.
   // Keep the full blade shoulder under the descending half of the S.
-  const seat = reverse ? Math.min(23, run * .6) : 0;
+  // The single-edged blade is broad at the shoulder. Keep the centre
+  // level across its full width, including on the shortest arch.
+  const seat = falchion ? 28 / lengthScale : reverse ? Math.min(23, run * .6) : 0;
   const arc = run - seat;
-  const fraction = (at: number) => reverse ? Math.max(0, at - seat) / arc : at / run;
+  const fraction = (at: number) => reverse || falchion ? Math.max(0, at - seat) / arc : at / run;
   const lift = bend * arc / (arc + 2.56 * (half - run));
   const slopeAt = (u: number) => lift / arc * u * (.88 + 1.68 * u);
   const riseAt = (u: number) => lift * u * u * (.44 + .56 * u);
   const turn = Math.atan(slopeAt(1));
   const bead = hand && (terminal === 'knob' || terminal === 'finial');
   const neckRadius = Math.min(.6 * arm, great ? 6.7 : 5.6);
-  const armDepth = round ? arm : great ? (broad ? 9.35 : 9.6) : broad ? 5.1 : 6.08;
+  const armDepth = round ? arm : falchion ? 7.75 : great ? (broad ? 9.35 : 9.6) : broad ? 5.1 : 6.08;
   const y1 = open ? 6 : bead ? neckRadius : hand && flat ? arm
     : flat ? (broad ? flare ? 8.13 : 12.62 : round ? 5.26 : 4.93) : (flower ? 4.8 * stem : wideHook ? 8.6 : 5) * scale;
   const z1 = open ? 6 : bead ? neckRadius : hand && flat ? armDepth
@@ -94,16 +98,20 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
     : slimFlower ? Math.min(22, run * .48) : Math.min(14, run * .34);
   // The full section under the blade. On the round bar a short block
   // ends there at a clean flat face.
-  const bearing = great ? Math.min(34, run - draw - 1) : 21, block = great ? bearing : 25.5;
+  const bearing = great ? Math.min(34, run - draw - 1) : 21, block = falchion ? seat : great ? bearing : 25.5;
+  const shoulderLength = falchion ? 5.2 : 2.4;
   function station(x: number) {
     if (hand) {
       // Spend the extra sections on the shoulders of the round bar and the neck.
       const last = draw ? 56 : 80;
       if (x > last) return run + (x - 80) * draw / 24;
+      // Spend the stations on the short taper, not on the flat blade seat.
+      if (falchion && !round && lengthScale < 1)
+        return x < 22 ? x * seat / 22 : seat + (x - 22) * (run - draw - seat) / (last - 22);
       if (!round) return x * (run - draw) / last;
       if (x < 8) return x * block / 8;
-      if (x < 44) return block + (x - 8) / 15;
-      return block + 2.4 + (x - 44) * (run - draw - block - 2.4) / (last - 44);
+      if (x < 44) return block + (falchion ? shoulderLength * (x - 8) / 36 : (x - 8) / 15);
+      return block + shoulderLength + (x - 44) * (run - draw - block - shoulderLength) / (last - 44);
     }
     return turned || flower ? x < 60 ? x * (run - draw) / 60 : run + (x - 80) * draw / 20 : x * run / 80;
   }
@@ -120,14 +128,16 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
       // Interpolate corresponding points of two finished sections. Varying
       // the exponent through the neck concentrates the whole turn at its tip.
       const shoulder = smooth(at, bearing, Math.min(great ? 74 : 58, run - draw));
-      const start = great ? bearing : 23;
-      const taper = MathUtils.clamp((at - start) / Math.max(1, run - draw - start), 0, 1);
+      const start = falchion ? seat : great ? bearing : 23;
+      const f = MathUtils.clamp((at - start) / Math.max(1, run - draw - start), 0, 1);
+      // Leave the middle of the taper straight, easing just the ends.
+      const taper = !falchion ? f : f < .2 ? 3.125 * f * f : f > .8 ? 1 - 3.125 * (1 - f) ** 2 : 1.25 * f - .125;
       const width = broad ? arm : round ? y0 : mix(y0, arm, taper);
-      const depth = round ? z0 : mix(z0, armDepth, shoulder);
+      const depth = round ? z0 : mix(z0, armDepth, falchion ? taper : shoulder);
       const edge = bevel(a, 32), c = Math.cos(edge), b = Math.sin(edge);
       const r = (c ** 32 + b ** 32) ** (-1 / 32);
       const neck = draw ? smooth(at, run - draw, run) : 0;
-      const turn = round ? smooth(at, block, block + 2.4) : neck;
+      const turn = round ? smooth(at, block, block + shoulderLength) : neck;
       const y = mix(width * c * r, (round ? mix(arm, y1, neck) : y1) * Math.cos(a), turn);
       const z = mix(depth * b * r, (round ? mix(arm, z1, neck) : z1) * Math.sin(a), turn);
       const theta = direction * Math.atan(slopeAt(u));

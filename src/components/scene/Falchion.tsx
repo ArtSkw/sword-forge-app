@@ -1,19 +1,21 @@
-import { useLayoutEffect, useMemo } from 'react';
-import { type BufferGeometry, type Texture } from 'three';
-import type { SwordConfig } from '../../store/configStore';
+import { type ComponentProps, useLayoutEffect, useMemo } from 'react';
+import { Float32BufferAttribute, MathUtils, type BufferGeometry, type Texture } from 'three';
+import type { GuardTerminal, SwordConfig } from '../../store/configStore';
 import type { SwordMaterialRecipes } from '../../presets/materialRecipes';
 import { ENGRAVE_ROWS, GUARD_ENGRAVINGS } from '../../presets/engravings';
 import { engraveUniforms, setFaceEngraving, setGuardEngraving, surface } from './surface';
-import { incisions } from './fittings';
-import { guardDef } from '../../presets/guardShapes';
-import type { falchionFiles } from '../../lib/falchion';
-import { windGrip } from './falchionBinding';
-import { bendBar } from './falchionBar';
+import { incisions, isFalchionFitting } from './fittings';
+import { fitSkin, wheelNeck } from './bastardFit';
+import { Grip } from './Grip';
+import { woodTexture } from './gripTextures';
+import { hiltSpec } from '../../lib/hilt';
+import type { falchionFiles, FalchionDisc } from '../../lib/falchion';
+import { bendBar, seatGrip } from './falchionBar';
 
 type Parts = Partial<Record<keyof typeof falchionFiles, BufferGeometry>>;
 type Assembly = { config: SwordConfig; materials: SwordMaterialRecipes };
-type Grip = 'ash' | 'hide' | 'scales' | 'cord' | 'wire';
-type Metal = Exclude<keyof Parts, Grip>;
+type Cover = 'ash' | 'hide' | 'scales';
+type Metal = Exclude<keyof Parts, Cover> | GuardTerminal | FalchionDisc;
 type Placement = { x?: number; y: number; z?: number; lengthScale?: number };
 
 function setCutMap(eng: ReturnType<typeof engraveUniforms>, cuts: Texture) {
@@ -22,21 +24,24 @@ function setCutMap(eng: ReturnType<typeof engraveUniforms>, cuts: Texture) {
 
 export function FalchionMetal({ part, geo, config, materials, x = 0, y, z = 0, lengthScale = 1 }: Assembly & Placement & { part: Metal; geo: BufferGeometry }) {
   const tone = config.finish.hardwareTone;
-  const copper = tone === 'bronze' || (tone === 'brass' && part !== 'pierced');
-  const wheel = part === 'raisedWheel' || part === 'ornateWheel';
+  const norwich = part === 'pierced' && tone === 'brass' && config.pommel.style === 'disc' && !config.grip.hilt;
+  const copper = tone === 'bronze' || (tone === 'brass' && !norwich);
+  const wheel = part === 'estocWheel' || part === 'ornateCap' || part === 'estocDisc';
   const face = wheel || part === 'arms' || part === 'beasts';
-  const stock = part.startsWith('bar');
-  const { style, cm, mm } = config.guard;
-  const geometry = useMemo(() => stock ? bendBar(geo, guardDef(style, 'falchion', cm, mm)) : geo, [stock, geo, style, cm, mm]);
-  useLayoutEffect(() => () => { if (stock) geometry.dispose(); }, [stock, geometry]);
+  const { style, terminal, cm, mm } = config.guard;
+  const stock = part === hiltSpec(config).terminal;
+  const geometry = useMemo(() => stock ? bendBar(geo, { style, terminal, cm, mm }, part)
+    : part === 'estocWheel' || part === 'estocDisc' ? wheelNeck(geo) : geo, [stock, geo, style, terminal, cm, mm, part]);
+  useLayoutEffect(() => () => { if (geometry !== geo) geometry.dispose(); }, [geometry, geo]);
   const guard = stock || part === 'conyers' || part === 'pierced' || part === 'messer';
-  const eng = useMemo(() => engraveUniforms(wheel ? 'face' : 'guard'), [wheel]);
+  const cap = wheel || !guard && !isFalchionFitting(part);
+  const eng = useMemo(() => engraveUniforms(cap ? 'face' : 'guard'), [cap]);
   const enamel = config.pommel.enamel;
   const engraved = face ? config.pommel.engraved : guard && config.guard.engraved;
   useLayoutEffect(() => {
     const cuts = incisions[part];
     if (wheel) {
-      const radius = part === 'raisedWheel' ? .0098 : .0092;
+      const radius = part === 'estocDisc' ? .014 : part === 'estocWheel' ? .0098 : .0092;
       setFaceEngraving(eng, engraved ? radius : null, enamel, tone === 'darkIron');
       if (engraved) eng.uEngOn.value.set(3, +(tone === 'darkIron'), 0, 3);
     } else if (engraved && cuts) {
@@ -47,50 +52,71 @@ export function FalchionMetal({ part, geo, config, materials, x = 0, y, z = 0, l
       else eng.uEngB.value.set(.137, .0023, .0011, 0);
     } else {
       const { row, aspect } = GUARD_ENGRAVINGS.falchion.left;
-      const height = stock ? .0086 : .0094;
-      const arm = { row, centre: stock ? .032 : part === 'messer' ? .062 : .045, length: height * aspect, height };
+      const height = stock ? .0077 : .0094;
+      const arm = { row, centre: stock ? style === 'roundCross' ? .048 : .039 : part === 'messer' ? .062 : .045, length: height * aspect, height };
       setGuardEngraving(eng, engraved && guard ? { left: arm, right: arm, text: false, relief: false, rows: ENGRAVE_ROWS } : null, tone === 'darkIron');
     }
-  }, [eng, engraved, guard, stock, face, wheel, enamel, part, tone]);
-  const finish = surface(copper ? 'copper' : 'iron', eng, undefined, { fitting: part });
+  }, [eng, engraved, guard, stock, face, wheel, enamel, part, tone, style]);
+  const finish = surface(copper ? 'copper' : 'iron', eng, undefined, { fitting: part, falchion: true });
   const { color, roughness } = materials.hardware;
   // The pierced bar is iron, even with the Norwich brass pommel.
-  const metal = tone === 'brass' ? (part === 'pierced' ? '#92969a' : '#d1b975') : tone === 'bronze' ? '#d48a62' : tone === 'darkIron' ? '#76736f' : color;
+  const metal = norwich ? '#92969a' : color;
+  const polish = norwich ? .054 : tone === 'steel' && isFalchionFitting(part) ? .139 : .06;
   return (
     <mesh geometry={geometry} position={[x, y, z]} scale={[1, lengthScale, z < 0 ? -1 : 1]}>
-      <meshStandardMaterial key={finish.key + part} {...finish.props} color={metal} metalness={1} roughness={roughness - (tone === 'steel' ? .139 : tone === 'bronze' ? .118 : .054)} />
+      <meshStandardMaterial key={finish.key + part} {...finish.props} color={metal} metalness={1} roughness={roughness - polish} />
     </mesh>
   );
 }
 
-export function FalchionGrip({ part, geo, materials, y, lengthScale }: Placement & { part: Grip; geo: BufferGeometry; materials: SwordMaterialRecipes }) {
-  const { material, color, roughness } = materials.grip;
-  const wood = material === 'wood', wire = material === 'wire';
-  const wrap = material === 'cord' || wire;
-  const fitting = wrap ? material : wood ? 'ash' : part;
-  const finish = surface('leather', undefined, undefined, { fitting });
-  const length = (lengthScale ?? 1) * (part === 'scales' ? .27 : .11);
-  const geometry = useMemo(() => wrap ? windGrip(geo, length, wire) : geo, [geo, length, wire, wrap]);
+export function FalchionGrip({ part, geo, materials, disc, y, lengthScale }: Placement & { part: Cover; disc?: FalchionDisc; geo: BufferGeometry; materials: SwordMaterialRecipes }) {
+  const { color, roughness } = materials.grip;
+  const finish = surface('leather', undefined, undefined, { fitting: part });
+  const geometry = useMemo(() => disc ? seatGrip(geo, disc) : geo, [geo, disc]);
   useLayoutEffect(() => () => { if (geometry !== geo) geometry.dispose(); }, [geometry, geo]);
-  const tint = wire ? materials.hardware.color : wood ? '#522d12' : color;
-  const gloss = wire ? materials.hardware.roughness + .118 : wood ? .495 : wrap ? roughness : roughness - (part === 'scales' ? .148 : .045);
+  const tint = part === 'ash' ? '#422815' : color;
+  const gloss = part === 'ash' ? .495 : roughness - (part === 'scales' ? .148 : .045);
   return (
     <mesh geometry={geometry} position={[0, y, 0]} scale={[1, lengthScale ?? 1, 1]}>
-      <meshStandardMaterial key={finish.key + fitting} {...finish.props} color={tint} metalness={wire ? .91 : 0} roughness={gloss} />
+      <meshStandardMaterial key={finish.key + part} {...finish.props} color={tint} metalness={0} roughness={gloss} />
     </mesh>
   );
 }
 
-export function KnifeHilt({ parts, top, bottom, guardY, ...assembly }: Assembly & { parts: Parts; top: number; bottom: number; guardY: number }) {
+// Plain timber shares the knife's section and stud holes. The feather
+// tooling belongs only to the tooled hide.
+function BareScales({ geo, y, lengthScale, materials }: Placement & { geo: BufferGeometry; materials: SwordMaterialRecipes }) {
+  const wood = surface('wood', undefined, undefined, { bastard: true });
+  const geometry = useMemo(() => {
+    const mesh = fitSkin(geo, p => {
+      p.z *= 1 - .2 * MathUtils.smoothstep(p.y, .1, .135);
+    });
+    const { position, uv } = mesh.attributes;
+    mesh.setAttribute('surfRecess', new Float32BufferAttribute(new Float32Array(position.count).fill(-2), 1));
+    for (let i = 0; i < uv.count; i++) uv.setY(i, .087 * (position.getY(i) / .27 + .5));
+    return mesh;
+  }, [geo]);
+  useLayoutEffect(() => () => geometry.dispose(), [geometry]);
+  return <mesh geometry={geometry} position={[0, y, 0]} scale={[1, lengthScale ?? 1, 1]}>
+    <meshStandardMaterial {...wood.props} map={woodTexture()} color={materials.grip.color} metalness={0} roughness={.38} />
+  </mesh>;
+}
+
+export function KnifeHilt({ parts, top, bottom, guardY, metal, tooled, ...assembly }: Assembly & { parts: Parts; metal: ComponentProps<typeof Grip>['metal']; tooled: boolean; top: number; bottom: number; guardY: number }) {
+  const { grip } = assembly.materials;
   const cap = assembly.config.grip.cap ?? 'beak';
   const length = top - bottom + .001;
   const placement = { y: (top + bottom) / 2, lengthScale: length / .27 };
   return <>
-    <FalchionGrip part="scales" geo={parts.scales!} materials={assembly.materials} {...placement} />
-    {assembly.materials.grip.material === 'wood' && <FalchionMetal part="tang" geo={parts.tang!} {...assembly} {...placement} />}
+    {tooled ? <FalchionGrip part="scales" geo={parts.scales!} materials={assembly.materials} {...placement} />
+      : grip.material === 'wood' ? <BareScales geo={parts.scales!} materials={assembly.materials} {...placement} />
+      : <Grip archetype="bastardSword" length={length + .0009} shape="straight" position={[0, placement.y + .00045, 0]}
+          slimBar={false} footScale={1} smallNeck={false} slender={false} horn={false} narrowSeat={false} roundSeat material={grip.material} color={grip.color} roughness={grip.roughness}
+          metal={metal} />}
+    {grip.material === 'wood' && <FalchionMetal part="tang" geo={parts.tang!} {...assembly} {...placement} />}
     <FalchionMetal part={cap} geo={parts[cap]!} {...assembly} y={bottom - .0131} />
     <FalchionMetal part="nagel" geo={parts.nagel!} {...assembly} y={guardY} />
-    {assembly.materials.grip.material === 'wood' && [.2, .5, .8].flatMap(t => [1, -1].map(side => (
+    {grip.material === 'wood' && [.2, .5, .8].flatMap(t => [1, -1].map(side => (
       <FalchionMetal key={t * side} part="stud" geo={parts.stud!} {...assembly} y={placement.y + (t - .5) * length} z={side * (.01135 - .00162 * t)} />
     )))}
   </>;

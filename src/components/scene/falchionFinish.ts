@@ -87,10 +87,7 @@ export const falchionGlass = /* glsl */ `
 export const falchionGrip = /* glsl */ `
       {
         float grain = relief.b - .5;
-        if (uFalchion > 2.5) {
-          hand = (.39 + .48 * palm) * (1. - aPatina);
-          diffuseColor.rgb *= max(.31, .82 + 1.49 * grain);
-        } else if (uFalchion > 1.5) {
+        if (uFalchion > 1.5) {
           float oil = .44 * palm + .46 * hem + .15 * hiltSample(.034).a;
           // Pores follow the long fibres continuously across the UV seam.
           float angle = 6.2831853 * vSurfUv.x;
@@ -100,7 +97,7 @@ export const falchionGrip = /* glsl */ `
           float ray = surfNoise(board * vec3(143., 143., 209.));
           float pore = (.21 + .89 * ray) * smoothstep(.45, .81, fibre)
                      * (1. - smoothstep(.011, .026, fwidth(arc)));
-          diffuseColor.rgb *= max(.23, 1.04 + 1.69 * grain - .58 * pore) * (1. - .43 * oil);
+          diffuseColor.rgb *= max(.23, 1.04 + .87 * grain - .43 * pore) * (1. - .43 * oil);
           diffuseColor.rgb *= mix(vec3(.74, .6, .39), vec3(1.21, 1.47, 1.02), relief.b);
           hand = (.63 + .83 * palm + .74 * grain - .39 * pore) * (1. - aPatina);
         } else {
@@ -120,23 +117,26 @@ export const falchionPolish = /* glsl */ `
 
 export const falchionDragon = /* glsl */ `
         {
-          // Keep the parent metal on the sidewalls. Oxide collects in the floor.
-          float floorInk = smoothstep(.33, .85, 1. - eBlur.r);
-          eKeep = .16 * floorInk;
-          sCut = eIn * smoothstep(.04, .98, eInk) * (1. - .31 * aRust);
-          eCol = diffuseColor.rgb * mix(.65, .115, floorInk) * (.54 + .64 * eN2);
-          eCol += uEngOn.y * vec3(.068, .059, .048) * (1. - .62 * floorInk);
-          diffuseColor.rgb *= 1. + .71 * eHalo;
-          // Read the two sides of the cut in atlas space so even the
-          // foreshortened wing tips carry a continuous lip.
-          cutSlope = true;
-          vec2 stepUV = vec2(.0014, .00124);
+          // A shallow flat floor and two polished walls. Sample the lips
+          // across the drawing, even when the arm turns away from us.
+          vec2 stepUV = vec2(.0028, .0224 / uEngOn.w);
           vec2 x = vec2(stepUV.x, 0.), y = vec2(0., stepUV.y);
-          vec2 grad = vec2(texture2D(uEngMap, eUv+x, .65).r - texture2D(uEngMap, eUv-x, .65).r,
-                           texture2D(uEngMap, eUv+y, .65).r - texture2D(uEngMap, eUv-y, .65).r);
+          vec4 lips = vec4(texture2D(uEngMap, eUv+x, 1.).r, texture2D(uEngMap, eUv-x, 1.).r,
+                           texture2D(uEngMap, eUv+y, 1.).r, texture2D(uEngMap, eUv-y, 1.).r);
+          vec2 grad = lips.xz - lips.yw;
           vec2 dx = dFdx(eUv) / stepUV, dy = dFdy(eUv) / stepUV;
-          eSlope = vec2(dot(dx, grad), dot(dy, grad)) * .64 * eDepth * eIn
-                 * (1. - smoothstep(1.7, 4., max(length(dx), length(dy))));
+          float resolve = 1. - smoothstep(1.2, 3.8, max(length(dx), length(dy)));
+          float depth = mix(1. - dot(lips, vec4(.25)), eInk, .39) * eIn;
+          float bed = smoothstep(.47, .93, depth) * (1. - .43 * aRust);
+          float bevel = smoothstep(.06, .36, depth) * (1. - bed);
+          eKeep = 0.;
+          sCut = .22 * bed;
+          eCol = diffuseColor.rgb * (.78 + .19 * eN2);
+          diffuseColor.rgb *= 1. + .17 * bevel - .64 * bed;
+          hRough += .08 * bed - .105 * bevel;
+          eHalo = 0.;
+          cutSlope = true;
+          eSlope = vec2(dot(dx, grad), dot(dy, grad)) * .65 * eIn * resolve * (1. - .42 * aRust);
         }`;
 
 // Broad bands of light that travel along the faces, broken by the grind.

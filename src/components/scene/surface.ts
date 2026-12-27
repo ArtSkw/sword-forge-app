@@ -324,12 +324,16 @@ const bool uEstocBurnish = false;
 #ifdef SURF_BASTARD
 uniform bool uBlued, uRaised, uChased, uTurned;
 uniform float uHandStock;
+#elif defined(SURF_FALCHION)
+uniform float uHandStock;
+uniform bool uTurned;
+const bool uBlued = false, uRaised = false, uChased = false;
 #else
 const float uHandStock = 0.;
 const bool uBlued = false, uRaised = false, uChased = false, uTurned = false;
 #endif
 #ifdef SURF_FALCHION
-uniform float uFalchion;   // the grip: 1 leather or cord, 2 ash, 3 wire
+uniform float uFalchion;   // the grip: 1 leather, 2 ash
 #endif
 varying vec4 vBarTangent;
 varying vec4 vWire;
@@ -820,6 +824,9 @@ const FINISH_HILT = /* glsl */ `
           float rim = smoothstep(uEstocFileStart, uEstocFileStart + .003, length(vSurfPos.xy));
           fileWeight -= rim * smoothstep(.34, .87, across);
         }
+        #ifdef SURF_FALCHION
+        if (uHandStock < .5)
+        #endif
         if (!uBastardType) {
           // On the wheel and long bar the last pass of the stone runs
           // uninterrupted across the older, overlapping file cuts.
@@ -908,7 +915,11 @@ const FINISH_HILT = /* glsl */ `
       float sheen = hEdge * (1.0 - cavity);
       float rub = hBlackK * (1.0 - 0.6 * aPatina);
       diffuseColor.rgb *= (0.51 + 0.115 * filing + 0.062 * pressure - 0.48 * pits + 0.093 * sheen + 0.5 * rub - 0.12 * stain) * (1.0 - 0.75 * seat);
+      #ifdef SURF_FALCHION
+      if (uHiltA.w > .5) {
+      #else
       if ((uLongsword || uBastardType || uGreat) && uHiltA.w > .5) {
+      #endif
         diffuseColor.rgb = longGilt(.2 + .62 * sheen + .24 * pressure, max(seat, .6 * stain), hWorn) * (.96 + .16 * filing - .2 * pits);
         hRough -= .1 * hFrost;
       }
@@ -967,6 +978,9 @@ const FINISH_HILT = /* glsl */ `
         }
         #endif
         // Filed wheel and bar. The blade mouth and tang seat hold darker oxide.
+        #ifdef SURF_FALCHION
+        if (uHandStock < .5 && uHiltA.w < .5)
+        #endif
         if (!uBastardType && !uGreat) {
           float corner = smoothstep(.34, .94, hEdge) * (1. - seat) * (1. - 2.8 * rivet);
           float shadow = max(seat, .62 * cavity);
@@ -1618,13 +1632,6 @@ function compile(recipe: Recipe) {
     ${k === 'leather' ? `
     #ifdef SURF_FITTED
       vec3 relief = texture2D(uRelief, vSurfUv).rgb;
-      #ifdef SURF_FALCHION
-      if (uFalchion > 2.5) {
-        // Fade the wire's grooves as the projected pitch approaches two pixels.
-        float pitch = 72. * length(vec2(dFdx(vSurfUv.y), dFdy(vSurfUv.y)));
-        relief = mix(relief, vec3(.5, .5, .454), smoothstep(.19, .45, pitch));
-      }
-      #endif
       float palm = 1.0 - smoothstep(0.13, 0.49, abs(vWire.y - 0.54));
       float hem = 1.0 - smoothstep(0.009, 0.042, min(vWire.y, 1.0 - vWire.y));
       #ifdef SURF_HIDE
@@ -1805,7 +1812,7 @@ function compile(recipe: Recipe) {
       vec2 slopes = (relief.rg * 2.0 - 1.0) / 3.25;
       #ifdef SURF_FITTED
         if (uChased) slopes *= 1. + 1.32 * smoothstep(.035, .164, .5 - relief.b);
-        slopes *= ${organic ? recipe.falchion ? '(uFalchion > 2.5 ? .58 : .84)' : '0.84' : '0.95'};
+        slopes *= ${organic ? '0.84' : '0.95'};
         ${recipe.great && organic ? 'slopes += winding;' : ''}
         #ifdef SURF_ENGRAVE
           if (uRaised && vWire.w > .5) slopes *= smoothstep(.004, .011, length(vSurfPos.xy));
@@ -1968,7 +1975,7 @@ function compile(recipe: Recipe) {
         float wax = mix(.36, .51, hand) + .21 * vWire.w;
         reflectedLight.indirectSpecular *= wax;
         reflectedLight.directSpecular *= wax;` : `
-        ${recipe.falchion ? 'if (uFalchion < 2.5) reflectedLight.indirectSpecular *= .46;' : ''}
+        ${recipe.falchion ? 'reflectedLight.indirectSpecular *= .46;' : ''}
         if (uBastardType || uEstoc > .5) {
           // Oiled hide takes a warm polish. Its fibres screen the window
           // reflection most strongly when looking along the grip.
@@ -2156,7 +2163,7 @@ const shaderFor = (key: string, recipe: Recipe) => {
 // share the plain fitting's program. `inlay`: Viking wire inlay on this part; the pattern itself is a uniform
 // (setSurfaceFinish), never part of the program.
 export function surface(kind: Recipe['kind'], engrave?: EngraveUniforms, inlay?: Recipe['inlay'], opts: Pick<Recipe, 'pattern' | 'quiet' | 'wrap' | 'hero' | 'fitting' | 'barSpan' | 'arming' | 'swiss' | 'viking' | 'estoc' | 'bastard' | 'great' | 'falchion'> = {}) {
-  const estoc = opts.estoc || !opts.bastard && !opts.great && !!opts.fitting && isEstocFitting(opts.fitting);
+  const estoc = opts.estoc || !opts.falchion && !opts.bastard && !opts.great && !!opts.fitting && isEstocFitting(opts.fitting);
   const great = opts.great || !opts.bastard && !!opts.fitting && isGreatFitting(opts.fitting);
   const falchion = opts.falchion || !!opts.fitting && isFalchionFitting(opts.fitting);
   const key = `surf-${kind}${inlay ? `-inlay-${inlay}` : ''}${opts.pattern ? '-pattern' : ''}${opts.quiet ? '-quiet' : ''}${opts.wrap ? `-wrap-${opts.wrap}` : ''}${opts.hero ? '-hero' : ''}${opts.swiss ? '-swiss' : opts.arming ? '-arming' : opts.viking ? '-viking' : ''}${isNorse(opts.fitting) ? '-norse' : opts.fitting ? '-fitted' : ''}${estoc ? '-estoc' : opts.bastard ? '-bastard' : great ? '-great' : falchion ? '-falchion' : ''}`;
@@ -2170,8 +2177,11 @@ export function surface(kind: Recipe['kind'], engrave?: EngraveUniforms, inlay?:
       const late = part.startsWith('long') || part === 'castillonTail' || part === 'milaneseTail' || part === 'castillonBar' || part === 'milaneseBar';
       if (opts.bastard) shader.uniforms.uHandStock = { value: isEstocFitting(part) || part === 'quatrefoilBar' || part === 'longSpiral'
         || part === 'nutCap' || part === 'threeCap' || part === 'fiveCap' || part === 'stopperCap' || part === 'ornateCap' ? engrave?.uCap.value ? 2 : 1 : 0 };
-      if (falchion) shader.uniforms.uFalchion = { value: part === 'wire' ? 3 : part === 'ash' ? 2 : 1 };
-      shader.uniforms.uTurned = { value: part === 'raisedCap' || part === 'ornateCap' || !!opts.bastard && part === 'estocDisc' };
+      if (falchion) {
+        shader.uniforms.uFalchion = { value: part === 'ash' ? 2 : 1 };
+        shader.uniforms.uHandStock = { value: isFalchionFitting(part) ? 0 : engrave?.uCap.value ? 2 : 1 };
+      }
+      shader.uniforms.uTurned = { value: part === 'raisedCap' || part === 'ornateCap' || (!!opts.bastard || falchion) && part === 'estocDisc' };
       shader.uniforms.uChased = { value: part === 'hookedCap' || part === 'hookedCross' || part === 'hookedGrip' };
       shader.uniforms.uRaised = { value: toolingIsPlain(part) };
       shader.uniforms.uBlued = { value: part === 'bluedCap' || part === 'bluedCross' || part === 'bluedGrip' };

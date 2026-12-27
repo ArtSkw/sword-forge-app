@@ -603,7 +603,7 @@ export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, greatBar
     : cross && drawnLong ? fitLongBar(cross, style, def, terminal, withEcusson && ecFaces)
     : cross && round ? fitRoundBar(cross, def.width, integral ? withEcusson && ecFaces : undefined)
     : cross && (lateBar || fitting === 'quillons') ? cross
-    : cross ? fitMouth(cross, blade.halfWidth) : buildGuardGeometry(def, terminal, hero, bastard || great), [cross, greatBar, greatStock, stock, estocBar, seatZ, depth, billet, lateBar, fitting, round, drawn, drawnLong, style, blade.halfWidth, def, terminal, hero, bastard, great, integral, withEcusson, ecFaces]);
+    : cross ? fitMouth(cross, blade.halfWidth) : buildGuardGeometry(def, terminal, hero, bastard || great || archetype === 'falchion'), [archetype, cross, greatBar, greatStock, stock, estocBar, seatZ, depth, billet, lateBar, fitting, round, drawn, drawnLong, style, blade.halfWidth, def, terminal, hero, bastard, great, integral, withEcusson, ecFaces]);
   const motif = GUARD_ENGRAVINGS[archetype], clear = greatBar ? greatBow ? .066 : .031 : clearCentre(block, withEcusson, rings);
   const reach = drawn ? engravedReach(def, terminal, blade.halfWidth) : drawnLong ? broadEngravedReach(def, terminal) : undefined;
   const boxes = useMemo(() => {

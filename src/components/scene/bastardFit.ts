@@ -2,7 +2,7 @@ import { MathUtils, Vector3, type BufferGeometry } from 'three';
 
 // Transform the differential frame with the skin. Reaveraging vertex normals
 // here would split the UV seams and flatten the stock's narrow arrises.
-function form(source: BufferGeometry, shape: (p: Vector3, index: number) => void) {
+export function fitSkin(source: BufferGeometry, shape: (p: Vector3, index: number) => void) {
   const mesh = source.clone();
   const { position, normal, tangent } = mesh.attributes;
   const p = new Vector3(), n = new Vector3(), t = new Vector3(), b = new Vector3();
@@ -27,7 +27,7 @@ function form(source: BufferGeometry, shape: (p: Vector3, index: number) => void
 // Let the leaf into the blade surface. Its rounded edges disappear into
 // the grind as it narrows, including over the shoulders of a fuller.
 export function seatLeaf(source: BufferGeometry, face: (y: number) => (x: number) => number) {
-  return form(source, p => {
+  return fitSkin(source, p => {
     p.z += face(p.y)(Math.abs(p.x)) - .00018;
   });
 }
@@ -36,7 +36,7 @@ export function seatLeaf(source: BufferGeometry, face: (y: number) => (x: number
 // centre line of the wheel's unwrap. Leave the circular rim itself intact.
 export function wheelNeck(source: BufferGeometry) {
   const uv = source.getAttribute('uv');
-  return form(source, (p, i) => {
+  return fitSkin(source, (p, i) => {
     const v = Math.abs(uv.getY(i) - .5);
     if (v < .001 || v > .04) return;
     const top = MathUtils.smoothstep(p.y, .026, .02936);

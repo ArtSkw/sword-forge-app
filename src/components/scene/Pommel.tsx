@@ -52,7 +52,7 @@ export function Pommel({ fitted, cap, archetype, tone, engraved, enamel, inlaid,
   // Only the procedural geometries belong to this mount. The loaded mesh is shared.
   const geo = useMemo(() => {
     if (fitted && archetype === 'bastardSword' && (cap === 'estocDisc' || cap === 'estocWheel')) return wheelNeck(fitted);
-    return fitted ?? (hero ? figPommel() : pommelGeometry(style, archetype === 'bastardSword', archetype === 'greatsword'));
+    return fitted ?? (hero ? figPommel() : pommelGeometry(style, archetype === 'bastardSword', archetype === 'greatsword' || archetype === 'falchion'));
   }, [fitted, hero, style, archetype, cap]);
   useEffect(() => () => { if (geo !== fitted) geo.dispose(); }, [fitted, geo]);
 

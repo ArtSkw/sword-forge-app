@@ -66,7 +66,7 @@ export function matchesForm(config: SwordConfig, form: Form): boolean {
   return (b.profile ?? profilesOf(config)[0]?.id) === form.blade && b.section === undefined && b.ricasso === undefined && !b.flame
     && config.guard.style === form.guard
     && (config.archetype !== 'falchion' || (!!config.guard.engraved === !!form.engravedGuard && (form.hilt || !!config.pommel.engraved === !!(form.enamel || form.engravedPommel))))
-    && (config.archetype !== 'bastardSword' && config.archetype !== 'greatsword'
+    && (config.archetype !== 'bastardSword' && config.archetype !== 'greatsword' && config.archetype !== 'falchion'
       || keepsGuard(config, form) && keepsGrip(config, form, greatShape(config) ?? DEFAULT_GRIP_SHAPE[config.archetype]))
     && sameHilt(config, form) && config.guard.wire === form.wire && config.pommel.enamel === form.enamel
     && config.grip.hilt === form.hilt && (config.grip.hilt !== 'messer' || (config.grip.cap ?? 'beak') === (form.cap ?? 'beak'))
@@ -86,7 +86,11 @@ export function sameHilt(config: SwordConfig, form: Form) {
 // A change of finish leaves each fitting in its own seat.
 export function keepsGuard(config: SwordConfig, form: Form) {
   const { guard } = config;
-  return !guard.mm && guard.cm === form.guardCm && guard.style === form.guard && sameHilt(config, form);
+  const a = guard.mm, b = form.guardMm;
+  const section = config.archetype !== 'falchion' ? !a : a === b || !!a && !!b
+    && a.high[0] === b.high[0] && a.high[1] === b.high[1] && a.deep[0] === b.deep[0] && a.deep[1] === b.deep[1]
+    && a.point === b.point && a.holdsGrip === b.holdsGrip;
+  return section && guard.cm === form.guardCm && guard.style === form.guard && sameHilt(config, form);
 }
 
 export function keepsGrip(config: SwordConfig, form: Form, shape: GripShape) {

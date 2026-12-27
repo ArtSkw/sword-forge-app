@@ -8,6 +8,7 @@ import { offersPatternWelded } from '../presets/finishCharacter';
 import { HILT_OPTIONS, silverWire } from './hilt';
 import { applyForm, currentProfile, formsOf } from './forms';
 import { bladeSpec, profileSpec } from './bladeSpec';
+import { falchionParts } from './falchion';
 import { greatParts } from './greatsword';
 import { estocParts } from './estoc';
 import { bastardParts } from './bastardHilt';
@@ -199,6 +200,9 @@ export function encodeSwordHash(config: SwordConfig, bladeName = ''): string {
   const base = baseFor(config.archetype, config.form);
   const payload: SharedPayload = { v: LINK_VERSION[config.archetype] ?? 3, a: config.archetype };
   if (config.form && config.form !== formsOf(base)[0]?.id) payload.f = config.form;
+  // Omitted f identifies the first Form in earlier links. An explicitly
+  // unnamed sword keeps the plain fittings even at the same dimensions.
+  if (config.archetype === 'falchion' && !config.form) payload.f = '';
   const cleanName = sanitizeBladeName(bladeName);
   if (cleanName) payload.n = cleanName;
   const b = diffGroup(config.blade, base.blade);
@@ -240,6 +244,7 @@ export function decodeSwordHash(hashIn: string): { config: SwordConfig; bladeNam
       pommel: mergeGroup('pommel', arch, base.pommel, data.p),
       finish: mergeGroup('finish', arch, base.finish, data.x),
     };
+    if (arch === 'falchion' && data.f === '') config.form = undefined;
     // Links made before v 2 left the Swiss writhen sword's fittings out: they were dark iron then.
     const version = typeof data.v === 'number' ? data.v : 1;
     if (version < 2 && arch === 'bastardSword' && config.form === 'swiss' && !(isRecord(data.x) && 'hardwareTone' in data.x)) config.finish = { ...config.finish, hardwareTone: 'darkIron' };
@@ -307,6 +312,28 @@ if (import.meta.env.DEV) {
   for (const a of Object.keys(SWORD_TYPES) as ArchetypeKey[]) {
     for (const form of FORMS[a] ?? []) {
       const c = applyForm({ archetype: a, ...SWORD_TYPES[a].defaults }, form);
+      if (a === 'falchion') {
+        const original = falchionParts(c);
+        const keys = ['cross', 'disc', 'handle'] as const;
+        const free = decodeSwordHash(encodeSwordHash({ ...c, form: undefined }))?.config;
+        if (!free || keys.some(k => original[k] && original[k] === falchionParts(free)[k]))
+          console.error('[shareUrl] the free falchion took a named fitting', form.id);
+        const edits: [Partial<SwordConfig>, typeof keys[number] | undefined][] = [
+          [{ finish: { ...c.finish, gripColor: '#92512e', age: 1, hardwareTone: 'gilt', steelFinish: 'polished' } }, undefined],
+          [{ blade: { ...c.blade, profile: 'short' }, guard: { ...c.guard, engraved: !c.guard.engraved }, pommel: { ...c.pommel, engraved: !c.pommel.engraved } }, undefined],
+          [{ guard: { ...c.guard, terminal: 'finial' } }, 'cross'],
+          [{ guard: { ...c.guard, cm: 21 } }, 'cross'],
+          [{ pommel: { ...c.pommel, style: 'wheel' } }, form.hilt ? undefined : 'disc'],
+          [{ grip: { ...c.grip, cm: 14 } }, 'handle'],
+          [{ finish: { ...c.finish, gripMaterial: 'cord' } }, 'handle'],
+        ];
+        for (const [edit, changed] of edits) {
+          const back = decodeSwordHash(encodeSwordHash({ ...c, ...edit }))?.config;
+          const parts = back && falchionParts(back);
+          if (!parts || keys.some(k => (parts[k] !== original[k]) !== (k === changed)))
+            console.error('[shareUrl] the falchion lost a fitting', form.id, edit);
+        }
+      }
       if (a === 'greatsword') {
         const original = greatParts(c)!;
         const edits: [Partial<SwordConfig>, 'bar' | 'cap' | 'hide' | undefined][] = [

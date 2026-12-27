@@ -319,6 +319,7 @@ function SceneContents() {
     if (station && config.archetype === 'greatsword') prepareGreatHilts(gl, station);
   }, [station, config.archetype, gl]);
   useEffect(() => { if (introRef.current.done && config.archetype === 'greatsword') prepareGreatHilts(gl); }, [config.archetype, gl]);
+  useEffect(() => { if (station && config.archetype === 'falchion') prepareFalchion(gl, station); }, [station, config.archetype, gl]);
   useEffect(() => { if (introRef.current.done && config.archetype === 'falchion') prepareFalchion(gl); }, [config.archetype, gl]);
   useEffect(() => { if (introRef.current.done && config.archetype === 'longsword') prepareLongParts(gl); }, [config.archetype, gl]);
   useEffect(() => {
