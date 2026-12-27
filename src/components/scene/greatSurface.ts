@@ -107,7 +107,7 @@ export const greatTraces = /* glsl */ `
       bool bow = uGreatPart.y > .5;
       bool bar = uGreatPart.y < -.5;
       vec2 plane = mm.xy + vec2(.43, -.61) * mm.z;
-      if (bow) plane = vec2(210. * vSurfUv.y, 17. * (fract((vSurfUv.x - .02) / .96 + .5) - .5));
+      if (bow) plane = vec2(210. * vSurfUv.y, 19. * (fract((vSurfUv.x - .02) / .96 + .5) - .5));
       // Skew the rows away from the length of a narrow arm and offset
       // the reverse independently. Fade the projection on the narrow sides.
       if (bar) {
@@ -115,7 +115,9 @@ export const greatTraces = /* glsl */ `
         plane = mat2(.9523, -.3051, .3051, .9523) * (mm.xy + shift);
       }
       vec2 cell = (plane + vec2(.137, .297) * uGreatPart.x) / 9.5;
-      vec3 h = fract(vec3(floor(cell), uGreatPart.x) * vec3(.1031, .1030, .0973));
+      vec2 tile = floor(cell);
+      if (bow) tile.y = mod(tile.y, 2.); // Two rows close around the ring.
+      vec3 h = fract(vec3(tile, uGreatPart.x) * vec3(.1031, .1030, .0973));
       h += dot(h, h.yzx + 33.33);
       vec3 r = fract((h.xxy + h.yzz) * h.zyx);
       vec2 p = (fract(cell) - .5) * 9.5 + (bar ? 1.6 : 2.4) * (r.xy - .5);

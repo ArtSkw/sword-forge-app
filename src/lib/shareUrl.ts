@@ -25,6 +25,7 @@ const LINK_VERSION: Partial<Record<ArchetypeKey, number>> = { armingSword: 4, lo
 // type's natural one, as it was shown then.
 const GRIP_COLOUR_SINCE: Partial<Record<ArchetypeKey, Record<string, number>>> = {
   armingSword: { whittlesea: 4 }, longsword: { castillon: 5, italianGothic: 6 }, estoc: { gothicStiff: 5 },
+  greatsword: { gothic: 4, earlyTwoHander: 4 },
 };
 
 type Group = 'blade' | 'guard' | 'grip' | 'pommel' | 'finish';
