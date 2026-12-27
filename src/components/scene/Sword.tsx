@@ -76,7 +76,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   // The saddle of the estoc's round pommels sits outside the rim.
   const saddled = estoc.counter && (style === 'wheel' || style === 'disc' || style === 'ornate');
   const roundCap = great?.cap === 'greatWheel' || great?.cap === 'greatDisc' || great?.cap === 'greatOrnate';
-  const capInset = great ? roundCap ? .00175 : great.cap === 'nutCap' ? .0033 : .00077
+  const capInset = great ? roundCap ? .00175 : great.cap === 'nutCap' ? .0033 : great.cap === 'threeCap' || great.cap === 'fiveCap' ? .0013 : .00077
     : lateCap === 'raisedCap' || lateCap === 'nutCap' ? .0034
     : lateCap === 'estocDisc' || lateCap === 'estocWheel' ? .00065
     : lateCap === 'ornateCap' ? .0002   // The foot is as wide as the leather only at its very top.

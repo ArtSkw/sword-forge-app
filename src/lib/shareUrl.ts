@@ -6,7 +6,7 @@ import {
 import { GUARDS_BY_TYPE } from '../presets/guardShapes';
 import { offersPatternWelded } from '../presets/finishCharacter';
 import { HILT_OPTIONS, silverWire } from './hilt';
-import { applyForm, currentProfile, formsOf } from './forms';
+import { applyForm, currentForm, currentProfile, formsOf } from './forms';
 import { bladeSpec, profileSpec } from './bladeSpec';
 import { greatParts } from './greatsword';
 import { estocParts } from './estoc';
@@ -127,6 +127,7 @@ const SCHEMA: Record<Group, Record<string, Field>> = {
     section: { check: oneOf((a) => (SECTION_CHOICES[a] ? uniq([...SECTION_CHOICES[a]!, SWORD_TYPES[a].section, ...profiles(a).map((p) => p.section)]) : [])) },
     ricasso: { check: oneOf((a) => (a === 'greatsword' ? RICASSO_CHOICES.map((r) => r.id) : [])) },
     flame: { check: flag((a) => a === 'greatsword') },
+    legacySize: { check: oneOf((a) => (a === 'greatsword' ? [true] : [])) },
   },
   guard: {
     style: { required: true, check: oneOf((a) => GUARDS_BY_TYPE[a]) },
@@ -249,9 +250,10 @@ export function decodeSwordHash(hashIn: string): { config: SwordConfig; bladeNam
       config.guard = { ...config.guard, rings: 1 };
     }
     // Greatswords used the same red dye on both early Forms. Preserve the old
-    // spans and hand lengths unless the link supplies or clears them.
+    // blades, spans and hand lengths unless the link supplies or clears them.
     if (version < 4 && arch === 'greatsword') {
       const toledo = config.form === 'montante';
+      config.blade = { ...config.blade, legacySize: true };
       if (!(isRecord(data.r) && 'shape' in data.r)) config.grip = { ...config.grip, shape: 'twoStage' };
       if (!(isRecord(data.g) && 'cm' in data.g)) config.guard = { ...config.guard, cm: toledo ? 40 : undefined };
       if (!toledo) {
@@ -384,6 +386,15 @@ if (import.meta.env.DEV) {
   if (early?.finish.gripColor !== '#4A1118' || early.grip.cm !== 28 || early.guard.cm !== undefined ||
       custom?.finish.gripColor !== '#226633' || custom.guard.cm !== 40 || custom.grip.cm !== 27)
     console.error('[shareUrl] the two-handers lost their original hilt settings');
+  // Each released two-hander, and its hilt on the Montante's blade: blade, width, grip and cross in cm.
+  const released = { montante: [122, 4.8, 38, 40], gothic: [117, 5.8, 28, undefined], earlyTwoHander: [117, 5.8, 27, undefined] };
+  const size = (c: SwordConfig) => { const { length, halfWidth } = bladeSpec(c); return canon([Math.round(length * 1000) / 10, Math.round(halfWidth * 2000) / 10, c.grip.cm, c.guard.cm]); };
+  for (const [f, own] of Object.entries(released)) for (const v of [1, 2, 3]) for (const profile of [undefined, 'montante']) {
+    const saved = decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v, a: 'greatsword', f, b: { profile } })))?.config;
+    const again = saved && decodeSwordHash(encodeSwordHash(saved))?.config;
+    if (!saved || size(saved) !== canon(profile ? [122, 4.8, own[2], own[3]] : own) || canon(again) !== canon(saved)
+      || bladeSpec(applyForm(saved, currentForm(saved)!)).length !== bladeSpec(baseFor('greatsword', f)).length) console.error('[shareUrl] a two-hander shared earlier changed size', f, v, profile);
+  }
   const hostile = toBase64Url('{"v":1,"a":"armingSword","g":{"cm":1e9,"style":"nope","mm":{},"__proto__":{"x":1}},"x":{"gripColor":1,"age":1e999},"b":{"length":"huge"}}');
   const got = decodeSwordHash(`s=${hostile}`)?.config, def = baseFor('armingSword');
   if (!got || got.guard.cm !== GUARD_CM[1] || got.guard.style !== def.guard.style || got.guard.mm !== def.guard.mm || got.finish.gripColor !== def.finish.gripColor

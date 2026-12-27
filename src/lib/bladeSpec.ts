@@ -88,9 +88,16 @@ function build(archetype: ArchetypeKey, profile: BladeProfile | undefined, blade
   };
 }
 
+// The two-hander blades as first released. A link made then still opens with them (blade.legacySize).
+const LEGACY_BLADES: Record<string, Partial<BladeProfile>> = {
+  gothic: { widthCm: 5.8 },
+  montante: { cm: 122, widthCm: 4.8, ricasso: { cm: 19, cover: 'bare', hooks: 'lugs' } },
+};
+
 export function bladeSpec(config: SwordConfig): BladeSpec {
   const profiles = BLADE_PROFILES[config.archetype] ?? [];
   const profile = profiles.find((p) => p.id === config.blade.profile) ?? profiles[0];
+  if (config.archetype === 'greatsword' && config.blade.legacySize) return build('greatsword', { ...profile, ...LEGACY_BLADES[profile.id] }, config.blade);
   const spec = build(config.archetype, profile, config.blade);
   if (config.archetype === 'greatsword') {
     if (profile?.id === 'montante') return { ...spec, montante: true, roundPoint: true, taperEnd: .958, midWidth: .56, shoulder: .023, halfThick: .0044 };

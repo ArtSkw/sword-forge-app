@@ -1,6 +1,7 @@
 import type { GripShape, GuardStyle, GuardTerminal, PommelStyle, SwordConfig } from '../store/configStore';
 import { currentForm, keepsGuard, keepsGrip } from './forms';
-import { plainCaps } from './bastardHilt';
+import { BASTARD_CAP, plainCaps } from './bastardHilt';
+import { POMMEL_HALF_HEIGHTS, POMMEL_SCALE } from '../presets/pommelProfiles';
 import { hiltSpec } from './hilt';
 
 const seats = { toledoBar: .005, gothicBar: .0095, englishBar: .009 };
@@ -19,6 +20,8 @@ export function greatSeat(part: GreatBar, style: GuardStyle) {
   if (part === 'toledoBar' || part === 'gothicBar' || part === 'englishBar') return seats[part];
   return style === 'flatBroad' ? .014 : style === 'scottish' ? .0116 : style === 'longQuillons' ? .0102 : .0095;
 }
+/** A Form's own cross, as opposed to one drawn for a free choice. */
+export const isFormBar = (part: GreatBar) => part in seats;
 export const GREAT_CAP = { toledoCap: .03, gothicCap: .059, englishCap: .0435 };
 export const greatCaps = {
   ...plainCaps, disc: 'greatDisc', wheel: 'greatWheel', ornate: 'greatOrnate', writhen: 'greatSpiral',
@@ -33,6 +36,12 @@ const originals = {
   gothic: { bar: 'gothicBar', cap: 'gothicCap', hide: 'gothicCord' },
   earlyTwoHander: { bar: 'englishBar', cap: 'englishCap', hide: 'englishHide' },
 } as const;
+
+/** From the grip's bearing to the middle of the pommel shown (m). */
+export function greatCapHalf(cap: GreatCap, style: PommelStyle) {
+  return cap in GREAT_CAP ? GREAT_CAP[cap as keyof typeof GREAT_CAP]
+    : POMMEL_SCALE.greatsword! * (cap === 'stopperCap' ? BASTARD_CAP.stopperCap.centre : POMMEL_HALF_HEIGHTS[style]);
+}
 
 export function bindingShape(hide: GreatGrip): GripShape {
   return hide === 'toledoHide' ? 'twoStage' : hide === 'englishHide' ? 'swell' : 'straight';
