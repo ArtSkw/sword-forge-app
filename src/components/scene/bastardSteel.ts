@@ -20,7 +20,7 @@ export const BLADE_REFLECTION = /* glsl */ `
 // Follow the turning of a wheel, the length of a quillon or the long facets
 // of the pear. Break up the file marks where the next pass overtook them.
 export const FILING = /* glsl */ `
-        if (uBlued || uRaised || uChased || (uEarly < -.5 && uBastardType)) {
+        if (uHandStock > .5 || uBlued || uRaised || uChased || (uEarly < -.5 && uBastardType)) {
           vec2 pos = vSurfPos.xy;
           vec2 path = pos + vSurfPos.z * vec2(.15, .41);
           float radius = length(pos);
@@ -34,17 +34,28 @@ export const FILING = /* glsl */ `
               path.y += .17 * vSurfPos.z;
             }
           }
-          vec3 file = texture2D(uHeroMap, path / vec2(.04, .025)).rgb;
+          if (uHandStock > .5) {
+            // Let the strokes follow the return across the narrow face too.
+            path = uHandStock > 1.5 ? pos + vec2(.18, .27) * vSurfPos.z
+              : vEngraveUv + vec2(0., .54 * vSurfPos.z);
+          }
+          vec2 stroke = uHandStock > .5 ? vec2(.084, .019) : vec2(.04, .025);
+          vec3 file = texture2D(uHeroMap, path / stroke).rgb;
           float pass = texture2D(uHeroMap, path / vec2(.032, .046) + .43).r;
           float centre = uBlued ? 1. : mix(1., smoothstep(.001, .008, radius), vWire.w);
           float brush = mix(1., .56 + .48 * pressure, vWire.w);
           filing = (.56 * file.r + .44 * pass - .5) * centre * brush * uHeroReady;
           pressure = (.16 * (file.b - .5) + .06 * pressure) * uHeroReady;
           filing *= .32 + .38 * smoothstep(.31, .75, file.b);
+          if (uHandStock > .5) {
+            filing = (.52 * file.r + .19 * pass - .355) * uHeroReady;
+            if (uHandStock > 1.5) filing *= 1. - .79 * smoothstep(.47, .94, abs(vSurfNormal.y));
+          }
           // A few short slips of the stone on the flats. Fade them below
           // the pixel footprint before they can sparkle in the distance.
-          if (uBlued || (uRaised && vWire.w > .5)) {
+          if (uHandStock > .5 || uBlued || (uRaised && vWire.w > .5)) {
             vec2 mm = path * 1000.;
+            if (uHandStock == 1.) mm.x = abs(mm.x) - 62.;
             vec3 along = mm.x - vec3(-12., 6., 8.);
             vec3 across = mm.y - vec3(9.2, -3.2, -3.7) + along * vec3(.33, -.11, -.16);
             vec3 width = max(fwidth(across), vec3(.095));
@@ -56,6 +67,10 @@ export const FILING = /* glsl */ `
             // Short passes on the rotating face, burnished through at the centre.
             float r = radius * 1000.;
             float face = smoothstep(.55, .97, abs(vSurfNormal.z)) * smoothstep(1., 5., r);
+            if (uHandStock > 1.5) {
+              filing *= 1. - .86 * face;
+              face *= .48;
+            }
             float contact = smoothstep(.23, .79, file.b + .13 * sin(1.7 * r));
             float visible = 1. - smoothstep(.09, .31, fwidth(r));
             float rings = texture2D(uHeroMap, vec2(path.x / .075, r / 22.)).r - .5;
@@ -77,3 +92,20 @@ export const HANDLED_HIDE = /* glsl */ `
           diffuseColor.rgb *= 1. - .16 * valley - .22 * hem;
           hand = clamp(.31 + .59 * crown - .72 * valley, 0., 1.) * (1. - aPatina);
         }`;
+
+// Stoned planes catch the light even under a dark oxide. Keep the
+// brushed highlights separate from the deeper shadow at the seat.
+export const STOCK_METAL = /* glsl */ `
+        #ifdef SURF_BASTARD
+          if (uHandStock > .5) {
+            float polish = clamp(.24 + .48 * hEdge + .34 * (relief.b - .5) + .17 * pressure, 0., 1.);
+            if (hBlackK > .5) {
+              diffuseColor.rgb = mix(vec3(.057, .055, .052), vec3(.24, .234, .227), polish) * (1. - .65 * seat);
+              hScale = 0.;
+              hRough = -.167 - .112 * polish + .11 * cavity;
+            }
+            float glint = smoothstep(.12, .39, filing) * (.31 + .78 * polish);
+            diffuseColor.rgb *= 1. + .19 * filing + .28 * glint;
+            hRough -= .14 * filing + .065 * glint;
+          }
+        #endif`;

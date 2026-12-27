@@ -30,46 +30,76 @@ export function estocSeat(stock: BufferGeometry, ratio: number) {
 
 /** Bend the arm about its neutral axis. Stop at the last tangent and
  * turn the entire end in that frame. Dimensions here are millimetres. */
-export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: GuardTerminal, d: GuardDef, depth: number) {
+export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: GuardTerminal, d: GuardDef, depth: number, hand = false) {
   const geo = stock.clone(), p = geo.getAttribute('position'), n = geo.getAttribute('normal'), t = geo.getAttribute('tangent');
   const uv = geo.getAttribute('uv');
   const chart = new Float32BufferAttribute(new Float32Array(p.count * 2), 2);
   const broad = style === 'flatBroad', round = style === 'roundCross', flare = terminal === 'flared';
   const flat = terminal === 'plain' || flare;
-  const section = round ? 2 : broad || style === 'longBar' ? 8 : 3.2;
-  const half = d.width * 500, bend = d.tipY * 1000;
+  const reverse = hand && style === 'recurved';
+  const section = round ? 2 : hand ? 32 : broad || style === 'longBar' ? 8 : 3.2;
+  const half = d.width * 500, bend = reverse ? half * .32 : hand ? d.tipY * 1350 : d.tipY * 1000;
   const flower = terminal === 'quatrefoil', hook = terminal === 'hooked';
   const y0 = d.secY * 1000, z0 = depth * 1000;
   const curved = style === 'curvedDown';
   const wideHook = broad && hook;
   const turned = broad && !flat;
-  const arm = broad ? 10.65 : round ? 5.85 : y0 * .88;
+  const arm = hand ? (broad ? 11.6 : round ? 6.35 : curved || reverse ? 6.55 : 5.55)
+    : broad ? 10.65 : round ? 5.85 : y0 * .88;
   // Four equal leaves span 21 mm on the blank, the root spans 9.6 mm.
-  const slimFlower = flower && !broad;
-  const scale = flower ? (broad ? 1.3 : round ? 1.82 : 1.78) * arm / 10.5 : Math.min(1, half / 76) * (broad ? 1.09 : curved ? .92 : 1);
-  const stem = slimFlower ? .8 : 1;
-  const end = ends[terminal] * scale;
+  const slimFlower = flower && (hand || !broad);
+  const scale = hand ? flower ? (broad ? 1.3 : 1.7) * arm / 10.5
+    : Math.min(1, half / 72) * (broad ? 1.25 : terminal === 'knob' ? 1.15 : 1.03)
+    : flower ? (broad ? 1.3 : round ? 1.82 : 1.78) * arm / 10.5 : Math.min(1, half / 76) * (broad ? 1.09 : curved ? .92 : 1);
+  const stem = hand && flower ? .78 : slimFlower ? .8 : 1;
+  const bud = hand && terminal === 'finial' ? 1.15 : 1;
+  const end = ends[terminal] * scale * bud;
   const run = half - end / Math.hypot(1, 2 * bend / half);
   const mix = MathUtils.lerp;
   // A shallow crown at the seat, falling into a progressively tighter arc.
   // Continue the tangent through the rigid end to the specified tip height.
-  const lift = bend * run / (run + 2.56 * (half - run));
-  const slopeAt = (u: number) => lift / run * u * (.88 + 1.68 * u);
+  // Keep the full blade shoulder under the descending half of the S.
+  const seat = reverse ? Math.min(23, run * .6) : 0;
+  const arc = run - seat;
+  const fraction = (at: number) => reverse ? Math.max(0, at - seat) / arc : at / run;
+  const lift = bend * arc / (arc + 2.56 * (half - run));
+  const slopeAt = (u: number) => lift / arc * u * (.88 + 1.68 * u);
   const riseAt = (u: number) => lift * u * u * (.44 + .56 * u);
   const turn = Math.atan(slopeAt(1));
-  const y1 = flat ? (broad ? flare ? 8.13 : 12.62 : round ? 5.26 : 4.93) : (flower ? 4.8 * stem : wideHook ? 8.6 : 5) * scale;
-  const z1 = flat ? (broad ? 4.08 : round ? 5.26 : 5.56) : (flower ? 2.63 * stem : wideHook ? 3.65 : 5) * scale;
+  const bead = hand && (terminal === 'knob' || terminal === 'finial');
+  const y1 = bead ? .6 * arm : hand && flat ? (flare ? arm * .79 : arm)
+    : flat ? (broad ? flare ? 8.13 : 12.62 : round ? 5.26 : 4.93) : (flower ? 4.8 * stem : wideHook ? 8.6 : 5) * scale;
+  const z1 = bead ? .6 * arm : hand && flat ? (broad ? 5.1 : round ? arm : 6.08)
+    : flat ? (broad ? 4.08 : round ? 5.26 : 5.56) : (flower ? 2.63 * stem : wideHook ? 3.65 : 5) * scale;
   const endPower = flat ? (flare ? Math.max(4, section) : section) : 2;
   const straight = style === 'longBar' && (terminal === 'plain' || hook);
   // Reserve the final quarter of the stations for the short draw.
-  const draw = slimFlower ? Math.min(22, run * .48) : Math.min(14, run * .34);
+  const draw = hand ? terminal === 'plain' ? 0 : Math.min(13.5, run * .34)
+    : slimFlower ? Math.min(22, run * .48) : Math.min(14, run * .34);
   function station(x: number) {
-    return turned || flower ? x < 60 ? x * (run - draw) / 60 : run + (x - 80) * draw / 20 : x * run / 80;
+    return (hand ? !flat || flare : turned || flower) ? x < 60 ? x * (run - draw) / 60 : run + (x - 80) * draw / 20 : x * run / 80;
   }
+  // Put two stations either side of the arris instead of spending
+  // almost the entire section on the four planes.
+  function bevel(a: number, power: number) {
+    return a + .2 * Math.sin(4 * a) * (power - 2) / 30;
+  }
+  let direction = 1;
   function point(x: number, a: number, out: Vector3) {
-    const at = station(x), u = at / run;
+    const at = station(x), u = fraction(at);
     let sy, sz, power;
-    if (straight || (broad && flat)) {
+    if (hand) {
+      // The seat is flat under the grip. The four-sided bar is drawn
+      // straight from that seat. A strap keeps its width up to the neck.
+      const shoulder = smooth(at, 21, Math.min(58, run - draw));
+      const neck = flat && !flare ? 0 : smooth(at, run - draw, run);
+      const taper = MathUtils.clamp((at - 23) / Math.max(1, run - draw - 23), 0, 1);
+      const width = broad ? arm : round ? mix(y0, arm, smooth(at, 21, 46)) : mix(y0, arm, taper);
+      sy = mix(width, y1, neck);
+      sz = mix(mix(z0, broad ? 5.1 : round ? arm : 6.08, shoulder), z1, neck);
+      power = mix(round ? mix(5.2, 2, smooth(at, 14, 33)) : section, endPower, neck);
+      a = bevel(a, power);
+    } else if (straight || (broad && flat)) {
       const shoulder = smooth(at, 14, Math.min(run, 48));
       const neck = smooth((at - 16) / (run - 16), flat ? .06 : .48, 1);
       const stock = broad ? y0 : hook ? Math.max(5.1, y0 * .89) : arm;
@@ -95,15 +125,16 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
       if (bend) sy += .36 * (1 - smooth(at, 9, 29));
     }
     const c = Math.cos(a), b = Math.sin(a), r = (Math.abs(c) ** power + Math.abs(b) ** power) ** (-1 / power);
-    const theta = Math.atan(slopeAt(u));
-    return out.set(at - sy * c * r * Math.sin(theta), riseAt(u) + sy * c * r * Math.cos(theta), sz * b * r);
+    const theta = direction * Math.atan(slopeAt(u));
+    return out.set(at - sy * c * r * Math.sin(theta), direction * riseAt(u) + sy * c * r * Math.cos(theta), sz * b * r);
   }
   const pos = new Vector3(), along = new Vector3(), around = new Vector3(), temp = new Vector3();
   const axis = new Vector3(0, 0, 1);
   for (let i = 0; i < p.count; i++) {
     const side = Math.sign(p.getX(i)) || 1, x = Math.abs(p.getX(i)) * 1000;
     const y = p.getY(i) * 1000, z = p.getZ(i) * 1000;
-    const a = Math.atan2(z, y);
+    direction = reverse ? -side : 1;
+    const a = hand ? (uv.getX(i) - .25) * 2 * Math.PI : Math.atan2(z, y);
     let at = station(x), across = y;
     if (x <= 80.001) {
       point(x,a,pos);
@@ -112,12 +143,39 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
       along.crossVectors(around,along).normalize();
       n.setXYZ(i,side * along.x,along.y,along.z);
       t.setXYZ(i,side * around.x,around.y,around.z);
-      across = (pos.y - riseAt(at / run)) * Math.hypot(1, slopeAt(at / run));
+      across = (pos.y - direction * riseAt(fraction(at))) * Math.hypot(1, slopeAt(fraction(at)));
     } else {
       let advance = (x - 80) * scale;
       at = run + advance;
       let h = y * scale, w = z * scale;
-      if (slimFlower) {
+      if (bead) {
+        // Forge a short neck into a ball, or a moulding and a longer,
+        // smaller bud. Transform the tangent frame with the profile.
+        const knob = terminal === 'knob';
+        const k = bud;
+        const u = MathUtils.clamp((x - 84) / 6, 0, 1);
+        const ratio = .6 * arm / (5 * scale);
+        const delta = (knob ? 1.07 : .89) - ratio;
+        const r = ratio + delta * u * u * (3 - 2 * u);
+        const slope = delta * u * (1 - u);
+        for (const attr of [n, t]) {
+          temp.fromBufferAttribute(attr,i);
+          if (attr === n) {
+            temp.x = (temp.x - side * slope * (temp.y * y + temp.z * z) / r) / k;
+            temp.y /= r;
+            temp.z /= r;
+          } else {
+            temp.y = r * temp.y + side * slope * temp.x * y;
+            temp.z = r * temp.z + side * slope * temp.x * z;
+            temp.x *= k;
+          }
+          temp.normalize();
+          attr.setXYZ(i,temp.x,temp.y,temp.z);
+        }
+        h *= r;
+        w *= r;
+        advance *= k;
+      } else if (slimFlower) {
         // The domes share a small chart at mid-height. Recover each centre
         // from the spherical UVs and move the four leaves clear of the eye.
         const v = uv.getY(i) - .5;
@@ -156,10 +214,17 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
         }
       } else if (flat && (y || z)) {
         // The UV chart retains the original angle as the flare widens.
-        const b = (uv.getX(i) - .25) * 2 * Math.PI, c = Math.cos(b), s = Math.sin(b);
+        const b = (uv.getX(i) - .25) * 2 * Math.PI;
+        const angle = hand ? bevel(b, endPower) : b, c = Math.cos(angle), s = Math.sin(angle);
+        if (hand) {
+          if (Math.abs(Math.cos(b)) > .001) h = y * c / Math.cos(b);
+          else h = 0;
+          if (Math.abs(Math.sin(b)) > .001) w = z * s / Math.sin(b);
+          else w = 0;
+        }
         const r = (Math.abs(c) ** endPower + Math.abs(s) ** endPower) ** (-1 / endPower);
-        h = y * y1 * r / 5;
-        w = z * z1 * r / 5;
+        h = (hand ? h : y) * y1 * r / 5;
+        w = (hand ? w : z) * z1 * r / 5;
         const ny = Math.sign(c) * Math.abs(c) ** endPower / Math.max(.001, Math.abs(h));
         const nz = Math.sign(s) * Math.abs(s) ** endPower / Math.max(.001, Math.abs(w));
         const rad = Math.hypot(n.getY(i), n.getZ(i)) / Math.hypot(ny, nz);
@@ -169,11 +234,11 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
         t.setXYZ(i, temp.x, temp.y, temp.z);
       }
       across = h;
-      pos.set(advance,h,w).applyAxisAngle(axis,turn);
+      pos.set(advance,h,w).applyAxisAngle(axis,direction * turn);
       pos.x += run;
-      pos.y += lift;
+      pos.y += direction * lift;
       for (const attr of [n, t]) {
-        temp.fromBufferAttribute(attr,i).applyAxisAngle(axis,side * turn);
+        temp.fromBufferAttribute(attr,i).applyAxisAngle(axis,side * direction * turn);
         attr.setXYZ(i,temp.x,temp.y,temp.z);
       }
     }
@@ -181,7 +246,7 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
     chart.setXY(i,side * at / 1000,across / 1000);
   }
   geo.setAttribute('engraveUv',chart);
-  if (LOW_TIER && !straight) smoothCasting(geo);
+  if (LOW_TIER && (hand || !straight)) smoothCasting(geo);
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
   return geo;

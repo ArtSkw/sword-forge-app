@@ -112,7 +112,7 @@ export function broadEngravedReach(d: GuardDef, end: GuardTerminal) {
 // Positive Y faces the blade. The reverse curve runs in XZ, through
 // the centre with a horizontal tangent, and changes hand across it.
 export function fitLongBar(bar: THREE.BufferGeometry, style: GuardStyle, d: GuardDef, end: GuardTerminal,
-  leaf: false | Array<(y: number) => (x: number) => number>, handAndHalf = false) {
+  leaf: false | Array<(y: number) => (x: number) => number>) {
   const broad = style === 'flatBroad';
   const round = style === 'roundCross', arc = style === 'curvedDown', reverse = style === 'recurved';
   const n = LOW_TIER ? 20 : 32;
@@ -120,23 +120,20 @@ export function fitLongBar(bar: THREE.BufferGeometry, style: GuardStyle, d: Guar
   const pos = geo.getAttribute('position'), wire = geo.getAttribute('_wire');
   const chart = geo.getAttribute('engraveUv');
   const { half, station, neckAt } = barSpan(d);
-  const centre = handAndHalf ? 0 : d.secY * 1000 - 6.4;
+  const centre = d.secY * 1000 - 6.4;
   const flat = end === 'plain' || end === 'flared';
-  const flatHeight = end === 'plain' ? 11.6 : end === 'flared' ? 7.7 : 9.6;
-  const height = broad ? handAndHalf ? flatHeight : 8.6 : arc ? 4.42 : reverse ? 6.41 : 5.23;
-  const depth = round ? 5.23 : handAndHalf ? broad ? 4.65 : 6.6 : broad ? 3.84 : 6.22;
-  const power = handAndHalf ? round ? 2 : arc ? 2.75 : reverse ? 3.28 : broad ? 8 : 5.6
-    : round ? 2 : arc ? 2.78 : reverse ? 4.65 : 6.7;
+  const height = broad ? 8.6 : arc ? 4.42 : reverse ? 6.41 : 5.23;
+  const depth = round ? 5.23 : broad ? 3.84 : 6.22;
+  const power = round ? 2 : arc ? 2.78 : reverse ? 4.65 : 6.7;
   const h0 = arc ? 4.42 : reverse ? 5.96 : 5.23, d0 = arc ? 6.17 : 6.24;
-  const neckStart = handAndHalf ? flat ? 74 : broad ? 41 : 49
-    : flat ? broad ? 26 : round ? 14 : 43 : broad ? 30 : 49;
+  const neckStart = flat ? broad ? 26 : round ? 14 : 43 : broad ? 30 : 49;
   const seam = new Map<number, number>();
   const pairs: [number, number][] = [];
   // Past the neck the end piece is carried rigidly by the arm's tangent there.
   const place = (side: number, root: number, advance: number, y: number, z: number) => {
     const run = half - 12, u = Math.max(0, (root - 12) / run);
-    const rise = handAndHalf ? d.tipY * 1000 : (arc ? .24 : reverse ? .113 : 0) * run;
-    const bend = handAndHalf ? (d.recurve ?? 0) * 1000 : reverse ? .226 * run : 0;
+    const rise = (arc ? .24 : reverse ? .113 : 0) * run;
+    const bend = reverse ? .226 * run : 0;
     const dy = 2 * u * rise / run, dz = 2 * u * bend / run, l = Math.hypot(1, dy, dz), q = Math.hypot(1, dz);
     return new THREE.Vector3(
       side * (root + advance / l - y * dy / (l * q) - z * side * dz / q),
@@ -156,27 +153,16 @@ export function fitLongBar(bar: THREE.BufferGeometry, style: GuardStyle, d: Guar
     const extra = centre * seat * (broad ? Math.sin(Math.PI * .5 * offset) : offset);
     // Keep the seat at its original size.
     let s = a + (half - 100 + 23 * (1 - station)) * THREE.MathUtils.clamp((a - 30) / 47, 0, 1);
-    // The hand-and-a-half arms start from the same straight stock. Recover
-    // the section angle before drawing the flats and turning the neck.
-    const stock = smooth(a, 9, 53);
-    const angle = handAndHalf ? Math.atan2(z / lerp(7.68, 6.24, stock), y / lerp(7.95, 5.23, stock))
-      : Math.atan2(z / d0, y / h0);
+    const angle = Math.atan2(z / d0, y / h0);
     const c = Math.cos(angle), b = Math.sin(angle);
-    if (handAndHalf) {
-      // Leave a bearing over the tang and under both feet of each side bow.
-      const draw = smooth(a, 20, 77), k = lerp(6.6, power, draw);
-      const r = (Math.abs(c) ** k + Math.abs(b) ** k) ** (-1 / k);
-      y = lerp(7.6, height, draw) * c * r;
-      z = lerp(10.24, depth, draw) * b * r;
-    }
     if (a > 12) {
       let along, radial, face;
       if (flat) {
         const [x, sy, sz] = endSection(end, t);
         const k = lerp(power, end === 'flared' ? 5 : power, smooth(t, 0, .34));
         const r = (Math.abs(c) ** k + Math.abs(b) ** k) ** (-1 / k);
-        const taper = round && !handAndHalf ? .98 * (1 - smooth(a, 42, 77)) : 0;
-        const swell = broad && !handAndHalf ? 2.42 * Math.sin(Math.PI * smooth(a, 26, 77)) : 0;
+        const taper = round ? .98 * (1 - smooth(a, 42, 77)) : 0;
+        const swell = broad ? 2.42 * Math.sin(Math.PI * smooth(a, 26, 77)) : 0;
         along = x;
         radial = (height + swell + taper) * sy * c * r;
         face = (depth + taper) * sz * b * r;

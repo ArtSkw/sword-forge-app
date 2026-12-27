@@ -3,7 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { Sword } from './Sword';
-import { bastardForm } from '../../lib/bastardHilt';
+import { bastardParts } from '../../lib/bastardHilt';
 import { prepareBastardHilts, prepareEarlyHilts, prepareEstoc, prepareHandFittings, prepareLobes, prepareLongParts } from './fittings';
 import { warmPrograms } from './warmPrograms';
 import { setScreenshotSource } from '../../lib/screenshot';
@@ -305,7 +305,7 @@ function SceneContents() {
 
   useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
 
-  const handForm = bastardForm(config);
+  const handForm = bastardParts(config).whole;
   useEffect(() => { if (introRef.current.done && handForm) prepareBastardHilts(gl); }, [handForm, gl]);
   useEffect(() => { if (config.archetype === 'bastardSword') prepareHandFittings(gl, station); }, [station, config.archetype, gl]);
   useEffect(() => { if (introRef.current.done && config.archetype === 'estoc') prepareEstoc(gl); }, [config.archetype, gl]);

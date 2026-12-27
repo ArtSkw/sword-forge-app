@@ -1,7 +1,7 @@
 import { estocGrip } from './estocGrip';
 import { estocGrips } from '../../lib/estoc';
 import { hornGrip } from './longsword';
-import { BASTARD_BINDING, type LateBar } from '../../lib/bastardHilt';
+import { BASTARD_BINDING } from '../../lib/bastardHilt';
 import * as THREE from 'three';
 import { useEffect, useMemo } from 'react';
 import type { ArchetypeKey, GripMaterial, GripShape } from '../../store/configStore';
@@ -35,12 +35,13 @@ function gripGeometry(len: number, rBot: number, rTop: number, material: GripMat
   const long = archetype === 'longsword' || half;
   const fitted = long && (narrowSeat || roundSeat);
   const wound = long && hero;
+  const lightCord = half && wound && LOW_TIER;
   const drawn = long && longWire;
   const hideWrap = long && material === 'leather';
   const timber = long && material === 'wood';
   const plainWire = arming && material === 'wire' && !silver;
   const around = arming && hero ? (LOW_TIER ? 36 : 52) : arming && !silver ? (LOW_TIER ? 44 : 76) : silver ? (LOW_TIER ? 44 : 80)
-    : hero ? (LOW_TIER ? 20 : 26) : drawn ? 22 : long ? (LOW_TIER ? 40 : 56) : LOW_TIER || longWire ? 72 : 112;
+    : lightCord ? 24 : hero ? (LOW_TIER ? 20 : 26) : drawn ? 22 : long ? (LOW_TIER ? 40 : 56) : LOW_TIER || longWire ? 72 : 112;
   const density = w.kind === 'strip' ? STRIP_ROWS : LOW_TIER ? ROWS_PER_TURN : hero ? 8 : longWire ? 5 : ROWS_PER_TURN;
   // Two extra turns stand proud of the close silver winding. Sample their shoulders
   // explicitly. The individual twisted strands are resolved at screen scale.
@@ -60,12 +61,12 @@ function gripGeometry(len: number, rBot: number, rTop: number, material: GripMat
   const foot = raised ? .0039 : narrowSeat ? (wheelSeat ? .0022 : .0016) : .004875;
   const head = half ? .00115 : roundSeat ? .00162 : .004875;
   const radius = .00124;
-  // Sample the same points on each turn, even where the last turns
-  // are tucked into a collar. Four stations per pitch on both tiers.
+  // The light core follows the swell and the two binding turns.
+  // Its UVs carry the full helix for the filtered cord relief.
   const span = len - foot - head - 4 * radius;
   const cords = wound ? Math.max(1, Math.min(115, Math.round(span / w.pitch))) : 0;
   if (wound) {
-    const count = cords * 4;
+    const count = lightCord ? 30 : cords * 4;
     stations.push(0);
     for (const k of [0, .08, .24, .52, 1, 1.48, 1.76, 1.92]) stations.push(foot + radius * k);
     for (let i = 0; i <= count; i++) stations.push(foot + 2 * radius + span * i / count);
@@ -200,12 +201,12 @@ function gripGeometry(len: number, rBot: number, rTop: number, material: GripMat
       let r = base;
       // Move samples towards the bottom of the groove. Both UV charts
       // meet at exactly the same height, even between two tight turns.
-      const shift = long && hero ? -.000115 * wrapOn * Math.sin(2 * Math.PI * (lay / w.pitch + u)) : 0;
+      const shift = long && hero && !lightCord ? -.000115 * wrapOn * Math.sin(2 * Math.PI * (lay / w.pitch + u)) : 0;
       if (w.kind !== 'none' && wrapOn > 0) {
         // Phase along the helix: one full turn per pitch.
         const phase = (lay + shift) / w.pitch + u, f = phase - Math.floor(phase);
         if (w.kind === 'cord') {
-          const crown = Math.sqrt(Math.max(0, 1 - (2 * f - 1) ** 2));
+          const crown = lightCord ? .78 : Math.sqrt(Math.max(0, 1 - (2 * f - 1) ** 2));
           r += w.height * wrapOn * crown * (long ? 1.23 + tension : 1);
           if (arming && hero) r += wrapOn * crown * (.000075 * Math.cos(2 * Math.PI * (19 * u + .84 * f)) + .000091 * Math.sin(438 * y + 1.34));
         }
@@ -293,7 +294,7 @@ type GripProps = {
   tailSeat?: boolean;
   hide?: THREE.BufferGeometry;
   binding?: keyof typeof BASTARD_BINDING;
-  bearing?: LateBar;
+  raisedCord?: boolean;
   estocWrap?: keyof typeof estocGrips;
   archetype: ArchetypeKey;
   length: number;          // m
@@ -305,7 +306,7 @@ type GripProps = {
   position: [number, number, number];
 };
 
-export function Grip({ hide, binding, bearing, estocWrap, roundSeat, horn, slimNeck, wheelSeat, tailSeat, slimBar, footScale, smallNeck, slender, narrowSeat, archetype, length, shape, material, color, roughness, metal, position }: GripProps) {
+export function Grip({ hide, binding, raisedCord, estocWrap, roundSeat, horn, slimNeck, wheelSeat, tailSeat, slimBar, footScale, smallNeck, slender, narrowSeat, archetype, length, shape, material, color, roughness, metal, position }: GripProps) {
   const len = length;
   const recipe = getGripDetailRecipe(archetype);
   const rTop = recipe.coreRadiusTop ?? GRIP_RADIUS_TOP, rBot = recipe.coreRadiusBottom ?? GRIP_RADIUS_BOT;
@@ -318,7 +319,7 @@ export function Grip({ hide, binding, bearing, estocWrap, roundSeat, horn, slimN
     if (horn) return hornGrip(len, shape, narrowSeat, roundSeat, slimNeck);
     if (core) return estocGrip(core, len, material, shape);
     if (hide && !slimBar && footScale === 1) return hide;
-    const shaped = hide?.clone() ?? gripGeometry(len, rBot, rTop, material, shape, archetype, narrowSeat, silver, slender, smallNeck, roundSeat, slimNeck, wheelSeat, tailSeat, bearing === 'raisedCross');
+    const shaped = hide?.clone() ?? gripGeometry(len, rBot, rTop, material, shape, archetype, narrowSeat, silver, slender, smallNeck, roundSeat, slimNeck, wheelSeat, tailSeat, raisedCord);
     if (archetype === 'longsword' || archetype === 'bastardSword') return shaped;
     if (slimBar || footScale < 1) {
       // The shallow bars take an oval tenon. Plane the last third of the core
@@ -365,7 +366,7 @@ export function Grip({ hide, binding, bearing, estocWrap, roundSeat, horn, slimN
       }
     }
     return shaped;
-  }, [core, horn, roundSeat, slimNeck, wheelSeat, tailSeat, hide, bearing, len, rBot, rTop, material, shape, archetype, narrowSeat, silver, slender, slimBar, footScale, smallNeck, arming]);
+  }, [core, horn, roundSeat, slimNeck, wheelSeat, tailSeat, hide, raisedCord, len, rBot, rTop, material, shape, archetype, narrowSeat, silver, slender, slimBar, footScale, smallNeck, arming]);
   useEffect(() => () => { if (geo !== hide) geo.dispose(); }, [geo, hide]);
   // Each wrap reads its helix from the grip's uv (u around, v along in metres): strip, cord or wire.
   const fitting = core && material !== 'leather' ? undefined : hide && (binding ?? estocWrap ?? (archetype === 'vikingSword' ? 'binding' : bastard ? 'waist' : 'grip'));

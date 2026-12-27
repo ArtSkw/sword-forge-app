@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Mesh, TextureLoader, MathUtils, type Texture, Float32BufferAttribute, type BufferGeometry, type WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { armingBar, armingCap, fittedCap, longswordBar } from '../../lib/hilt';
-import { bastardBinding, bastardCap, bastardCross, bastardForm } from '../../lib/bastardHilt';
+import { bastardParts } from '../../lib/bastardHilt';
 import { LOW_TIER } from '../../lib/tier';
 import type { SwordConfig } from '../../store/configStore';
 import { estocBraid, smoothCasting } from './estocForge';
@@ -10,23 +10,25 @@ import { estocChoice, estocCounters, estocFiles, type EstocPart } from '../../li
 
 const armFiles = { halfRing: 'half-ring', halfLeaf: 'half-leaf' };
 const capFiles = {
-  nutCap: 'half-nut', tailCap: 'half-tail', threeCap: 'half-three', ornateCap: 'half-ornate',
-  pyramidCap: 'half-pyramid', fiveCap: 'half-five', stopperCap: 'half-stopper',
+  nutCap: 'half-nut', threeCap: 'half-three', ornateCap: 'half-ornate',
+  fiveCap: 'half-five', stopperCap: 'half-stopper',
 };
-const customFiles = { ...armFiles, ...capFiles };
+const handFiles = {
+  quillons: 'swiss-cross', writhen: 'swiss-writhen', waist: 'swiss-grip',
+  bluedCross: 'blued-cross', bluedCap: 'blued-cap', bluedGrip: 'blued-grip',
+  raisedCross: 'raised-cross', raisedCap: 'raised-cap',
+  hookedCross: 'hooked-cross', hookedCap: 'hooked-cap', hookedGrip: 'hooked-grip',
+};
+const customFiles = { ...armFiles, ...capFiles, ...handFiles };
 const longBars = { longBar: 'longsword-bar', longArc: 'longsword-arc', longReverse: 'longsword-reverse' };
 const files = {
   ...estocFiles,
   ...customFiles,
-  bluedCross: 'blued-cross', bluedCap: 'blued-cap', bluedGrip: 'blued-grip',
-  raisedCross: 'raised-cross', raisedCap: 'raised-cap',
-  hookedCross: 'hooked-cross', hookedCap: 'hooked-cap', hookedGrip: 'hooked-grip',
   ...longBars,
   longWheel: 'longsword-wheel', longDisc: 'longsword-disc', longOrnate: 'longsword-ornate',
   longNut: 'longsword-nut', longSpiral: 'longsword-spiral',
   longTrefoil: 'longsword-trefoil',
   castillonBar: 'castillon-cross', castillonTail: 'castillon-tail', milaneseBar: 'milanese-cross', milaneseTail: 'milanese-tail',
-  quillons: 'swiss-cross', writhen: 'swiss-writhen', waist: 'swiss-grip',
   normanBar: 'norman-cross', normanCap: 'norman-cap', imperialBar: 'imperial-cross', imperialCap: 'imperial-cap',
   armingPyramid: 'arming-pyramid', disc: 'arming-disc', ornate: 'arming-ornate', scentStopper: 'arming-stopper', fishtail: 'arming-fish', lobed3: 'arming-trefoil',
   bowBlank: 'arming-bow', barBlank: 'arming-blank',
@@ -63,7 +65,7 @@ async function readPart(part: Fitting) {
   if (!(mesh instanceof Mesh) || !['uv', 'normal', 'tangent', '_wire'].every(k => mesh.geometry.hasAttribute(k))) throw Error('Incomplete fitting');
   tooling[part].value = relief;
   const geo: BufferGeometry = mesh.geometry;
-  if (LOW_TIER && (part === 'three' || part === 'five' || part === 'tail' || part === 'ring')) smoothCasting(geo);
+  if (LOW_TIER && (part === 'three' || part === 'five' || part === 'threeCap' || part === 'fiveCap' || part === 'tail' || part === 'ring')) smoothCasting(geo);
   if (part === 'estocOrnate') estocBraid(geo, LOW_TIER);
   geo.computeBoundingBox();
   if (part.endsWith('Cross') || part in longBars || part === 'castillonBar' || part === 'milaneseBar' || part === 'hooks' || part === 'square' || part === 'dragons' || part === 'normanBar' || part === 'imperialBar' || part === 'cross' || part === 'bar' || part === 'quillons') {
@@ -137,11 +139,10 @@ function setOf(config: SwordConfig) {
   const type = config.archetype;
   if (type === 'armingSword') return arming;
   if (type === 'vikingSword') return viking;
-  if (bastardForm(config) === 'swiss') return swiss;
 }
 
 function selection({ form, guard, pommel, grip, finish }: SwordConfig) {
-  return `${form}|${guard.style}|${guard.terminal}|${guard.ecusson}|${guard.rings}|${pommel.style}|${grip.shape}|${finish.gripMaterial}|${finish.hardwareTone}`;
+  return `${form}|${guard.style}|${guard.terminal}|${guard.ecusson}|${guard.rings}|${guard.cm}|${grip.cm}|${grip.length}|${pommel.style}|${grip.shape}|${finish.gripMaterial}|${finish.hardwareTone}`;
 }
 
 export function useFittings(config: SwordConfig) {
@@ -152,13 +153,12 @@ export function useFittings(config: SwordConfig) {
 
 function earlySets(config: SwordConfig): (Assembly | undefined)[] {
   if (config.archetype === 'bastardSword') {
-    // A Form's hilt comes whole, the parts of every other choice one by one.
-    const own = setOf(config);
-    const set = (part?: Fitting) => !part ? own : part in choices ? choices[part as Choice]
-      : part === 'longBar' ? bars.longBar : part === 'longWheel' || part === 'longDisc' || part === 'longSpiral' ? caps[part]
-      : part.startsWith('blued') ? blued : part.startsWith('raised') ? raised : hooked;
+    const { whole, bar, stock, cap, wrap } = bastardParts(config);
+    if (whole) return [whole === 'swiss' ? swiss : whole === 'blued' ? blued : whole === 'raisedWheel' ? raised : hooked];
     return [
-      set(bastardCross(config)), set(bastardCap(config)), set(bastardBinding(config)),
+      stock ? choices[stock] : bar && bar !== 'longBar' ? choices[bar] : undefined,
+      cap === 'longSpiral' ? caps.longSpiral : cap && choices[cap],
+      wrap && wrap !== 'raisedCord' ? choices[wrap] : undefined,
       config.guard.rings ? choices.halfRing : undefined, config.guard.ecusson ? choices.halfLeaf : undefined,
     ];
   }
@@ -245,7 +245,8 @@ export function prepareHandFittings(gl: WebGLRenderer, station: string | null) {
   const set = station === 'guard' ? armFiles : station === 'pommel' ? capFiles : undefined;
   if (set) warmSets(gl, [
     ...Object.keys(set).map(k => choices[k as Choice]),
-    ...(station === 'guard' ? [bars.longBar] : station === 'pommel' ? [caps.longWheel, caps.longDisc, caps.longSpiral] : []),
+    ...(station === 'guard' ? [choices.plain, choices.knob, choices.finial, choices.flared, choices.hooked, choices.quatrefoil]
+      : [choices.estocDisc, choices.estocWheel, choices.estocPyramid, choices.tail, caps.longSpiral]),
   ]);
 }
 

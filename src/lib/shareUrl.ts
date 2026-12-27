@@ -8,6 +8,7 @@ import { offersPatternWelded } from '../presets/finishCharacter';
 import { HILT_OPTIONS, silverWire } from './hilt';
 import { applyForm, formsOf } from './forms';
 import { estocParts } from './estoc';
+import { bastardParts } from './bastardHilt';
 import type { ArchetypeKey, SwordConfig } from '../store/configStore';
 
 // Stateless sword sharing: the sword is 100% parametric, so its full diff against its archetype's
@@ -286,6 +287,21 @@ if (import.meta.env.DEV) {
   for (const a of Object.keys(SWORD_TYPES) as ArchetypeKey[]) {
     for (const form of FORMS[a] ?? []) {
       const c = applyForm({ archetype: a, ...SWORD_TYPES[a].defaults }, form);
+      if (a === 'bastardSword') {
+        const original = bastardParts(c);
+        const edits: [Partial<SwordConfig>, 'bar' | 'cap' | 'wrap' | undefined][] = [
+          [{ finish: { ...c.finish, gripColor: '#6b1e19', age: 1, hardwareTone: 'brass' } }, undefined],
+          [{ guard: { ...c.guard, rings: 1 } }, 'bar'],
+          [{ pommel: { ...c.pommel, style: 'disc' } }, 'cap'],
+          [{ grip: { ...c.grip, shape: 'straight' } }, 'wrap'],
+        ];
+        for (const [edit, changed] of edits) {
+          const back = decodeSwordHash(encodeSwordHash({ ...c, ...edit }))?.config;
+          const parts = back && bastardParts(back);
+          if (original.whole !== form.id || !parts || (['bar', 'cap', 'wrap'] as const).some(k => (parts[k] !== original[k]) !== (k === changed)))
+            console.error('[shareUrl] the hand-and-a-half sword lost a fitting', form.id, edit);
+        }
+      }
       const alt: SwordConfig = { ...c, guard: { ...c.guard, style: GUARDS_BY_TYPE[a].at(-1)!, mm: undefined, engraved: true }, finish: { ...c.finish, age: 0.5, gripColor: '#6b1e19' } };
       for (const cfg of [c, alt]) {
         const back = decodeSwordHash(encodeSwordHash(cfg, 'Rùnstafr'));

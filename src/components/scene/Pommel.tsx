@@ -46,7 +46,7 @@ export function Pommel({ fitted, cap, archetype, tone, engraved, enamel, inlaid,
   const body = surface(metal, wire ? undefined : eng, wire, { hero: !fitting && !wire && finerMetal(archetype), fitting, bastard: archetype === 'bastardSword' });
 
   // Only the procedural geometries belong to this mount. The loaded mesh is shared.
-  const geo = useMemo(() => fitted ?? (hero ? figPommel() : pommelGeometry(style)), [fitted, hero, style]);
+  const geo = useMemo(() => fitted ?? (hero ? figPommel() : pommelGeometry(style, archetype === 'bastardSword')), [fitted, hero, style, archetype]);
   useEffect(() => () => { if (!fitted) geo.dispose(); }, [fitted, geo]);
 
   const metalProps = { color, metalness: 1, emissive, emissiveIntensity };

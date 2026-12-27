@@ -1,71 +1,62 @@
 import type { SwordConfig } from '../store/configStore';
-import { currentForm, matchesForm } from './forms';
+import { currentForm, sameHilt } from './forms';
+import { hiltSpec } from './hilt';
+import { DEFAULT_GRIP_SHAPE } from '../presets/forge';
+import { SWORD_TYPES } from '../presets/swordTypes';
 
 // Distance from the grip bearing to the peen, and from the bearing to the centre
 // of the disc. The French wheel includes the small cuff below its face.
 export const BASTARD_CAP = {
   nutCap: { height: .027, centre: .0135 },
-  tailCap: { height: .044, centre: .0216 },
+  tail: { height: .0434, centre: .0216 },
   threeCap: { height: .055, centre: .0275 },
-  longDisc: { height: .054, centre: .027 },
+  estocDisc: { height: .05636, centre: .02936 },
   ornateCap: { height: .05849, centre: .02729 },
-  pyramidCap: { height: .049, centre: .0245 },
+  estocPyramid: { height: .049, centre: .0245 },
   fiveCap: { height: .041, centre: .0205 },
   stopperCap: { height: .066, centre: .033 },
   longSpiral: { height: .052, centre: .026 },
-  longWheel: { height: .054, centre: .027 },
+  estocWheel: { height: .05636, centre: .02936 },
   bluedCap: { height: .0747, centre: .03735 },
   raisedCap: { height: .0665, centre: .0305 },
   hookedCap: { height: .0625, centre: .031 },
 };
 export type LateBar = 'longBar' | 'bluedCross' | 'raisedCross' | 'hookedCross';
 export const BASTARD_SPAN = { bluedCross: .248, raisedCross: .254, hookedCross: .229 };
-export const barHeight = (bar: LateBar) => bar === 'bluedCross' ? .0062 : bar === 'raisedCross' ? .0075 : bar === 'hookedCross' ? .0074 : .0076;
+export const barHeight = (bar: LateBar, broad: boolean) => bar === 'bluedCross' ? .0062 : bar === 'raisedCross' ? .0075 : bar === 'hookedCross' ? .0074 : broad ? .0116 : .0076;
 export const BASTARD_BINDING = { bluedGrip: .228, hookedGrip: .136 };
 
-// A saved starting point survives every edit. Only an intact Form wears
-// its museum fittings. The age and optional engraving can vary on that set.
-export function bastardForm(config: SwordConfig) {
-  if (config.archetype !== 'bastardSword' || !config.form || config.guard.mm) return;
-  const form = currentForm(config);
-  if (form && form.id === config.form && matchesForm(config, form)
-    && (!config.guard.cm || config.guard.cm === form.guardCm)
-    && (!config.grip.cm || config.grip.cm === form.gripCm)) return form.id;
-}
-
-const plainCaps = {
-  brazilNut: 'nutCap', fishtail: 'tailCap', lobed3: 'threeCap', disc: 'longDisc',
-  ornate: 'ornateCap', pyramid: 'pyramidCap', lobed5: 'fiveCap', scentStopper: 'stopperCap',
-  wheel: 'longWheel', writhen: 'longSpiral',
+const originals = {
+  swiss: { bar: 'quillons', cap: 'writhen', wrap: 'waist' },
+  blued: { bar: 'bluedCross', cap: 'bluedCap', wrap: 'bluedGrip' },
+  raisedWheel: { bar: 'raisedCross', cap: 'raisedCap', wrap: 'raisedCord' },
+  hookedCross: { bar: 'hookedCross', cap: 'hookedCap', wrap: 'hookedGrip' },
 } as const;
 
-export function bastardCap(config: SwordConfig) {
-  if (config.archetype !== 'bastardSword') return;
-  switch (bastardForm(config)) {
-    case 'swiss': return;
-    case 'blued': return 'bluedCap';
-    case 'raisedWheel': return 'raisedCap';
-    case 'hookedCross': return 'hookedCap';
-    default: return plainCaps[config.pommel.style];
-  }
-}
+const plainCaps = {
+  brazilNut: 'nutCap', fishtail: 'tail', lobed3: 'threeCap', disc: 'estocDisc',
+  ornate: 'ornateCap', pyramid: 'estocPyramid', lobed5: 'fiveCap', scentStopper: 'stopperCap',
+  wheel: 'estocWheel', writhen: 'longSpiral',
+} as const;
 
-export function bastardCross(config: SwordConfig): LateBar | undefined {
-  if (config.archetype !== 'bastardSword' || config.guard.mm) return;
-  switch (bastardForm(config)) {
-    case 'swiss': return;
-    case 'blued': return 'bluedCross';
-    case 'raisedWheel': return 'raisedCross';
-    case 'hookedCross': return 'hookedCross';
-    default: return 'longBar';
-  }
-}
-
-export function bastardBinding(config: SwordConfig) {
-  if (config.archetype !== 'bastardSword' || config.finish.gripMaterial !== 'leather') return;
-  switch (bastardForm(config)) {
-    case 'swiss': return;
-    case 'blued': return 'bluedGrip';
-    case 'hookedCross': return 'hookedGrip';
-  }
+// Geometry follows each fitting's own controls. An unnamed sword uses
+// the plain stock even when all its dimensions happen to match a Form.
+export function bastardParts(config: SwordConfig) {
+  if (config.archetype !== 'bastardSword') return {};
+  const { guard, pommel, grip, finish, archetype } = config;
+  const form = currentForm(config);
+  const own = form && form.id === config.form ? originals[form.id as keyof typeof originals] : undefined;
+  const bar = own && form && !guard.mm && guard.cm === form.guardCm && guard.style === form.guard && sameHilt(config, form)
+    ? own.bar : undefined;
+  const cap = own && form && pommel.style === form.pommel ? own.cap : undefined;
+  const wrap = own && form && finish.gripMaterial === form.grip && grip.cm === form.gripCm
+    && grip.length === (form.gripLength ?? SWORD_TYPES[archetype].defaults.grip.length)
+    && (!grip.shape || grip.shape === DEFAULT_GRIP_SHAPE[archetype]) ? own.wrap : undefined;
+  return {
+    whole: bar && cap && wrap ? config.form : undefined,
+    bar: bar ?? (guard.mm ? undefined : 'longBar'),
+    stock: !bar && !guard.mm ? hiltSpec(config).terminal : undefined,
+    cap: cap ?? plainCaps[pommel.style],
+    wrap,
+  } as const;
 }

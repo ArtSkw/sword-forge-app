@@ -122,7 +122,7 @@ const placeSection = (f: ArmFrame, pts: [number, number][]) => pts.map(([y, z]) 
 // RING_TURN in its direction, or than RING_SIZE of change in the section, whichever is tightest. Straight runs get
 // a ring every 1.5 mm; bends, hooks, flares and knobs get more, so no curve shows as a polygon.
 const RING_STEP = 0.0015, RING_TURN = THREE.MathUtils.degToRad(2), RING_SIZE = 0.0003;
-function armStations(d: GuardDef, terminal: GuardTerminal): number[] {
+function armStations(d: GuardDef, terminal: GuardTerminal, limit: number): number[] {
   const { at } = armShape(d, terminal), frame = armFrames(d, terminal), F = 1200, m = [0];
   let pf = frame(0, 1), pa = at(0, 1);
   for (let i = 1; i <= F; i++) {
@@ -130,7 +130,7 @@ function armStations(d: GuardDef, terminal: GuardTerminal): number[] {
     m.push(m[i - 1] + f.c.distanceTo(pf.c) / RING_STEP + f.t.angleTo(pf.t) / RING_TURN + (Math.abs(a.sy - pa.sy) + Math.abs(a.sz - pa.sz)) / RING_SIZE);
     pf = f; pa = a;
   }
-  const n = Math.max(12, Math.ceil(m[F])), us = [0];
+  const n = Math.min(limit, Math.max(12, Math.ceil(m[F]))), us = [0];
   for (let k = 1, i = 0; k < n; k++) {
     const target = (k / n) * m[F];
     while (m[i + 1] < target) i++;
@@ -235,8 +235,10 @@ function engraveBox(d: GuardDef, terminal: GuardTerminal, cell: EngraveCell, cle
 /** What the cross carries at its centre, where no motif goes (m from the centre along the arm). */
 const clearCentre = (block: GuardBlock, ecusson: boolean, rings: number) => Math.max(block.shown ? block.radius : 0, ecusson ? 0.012 : 0, rings ? 0.024 : 0, 0.004);
 
-function buildGuardGeometry(d: GuardDef, terminal: GuardTerminal, hero: boolean): THREE.BufferGeometry {
-  const { at, tip: tipSec } = armShape(d, terminal), frame = armFrames(d, terminal), stations = armStations(d, terminal);
+function buildGuardGeometry(d: GuardDef, terminal: GuardTerminal, hero: boolean, standIn: boolean): THREE.BufferGeometry {
+  // Leave room for the domed tips and both end caps on a temporary bar.
+  const stations = armStations(d, terminal, standIn ? 168 : Infinity);
+  const { at, tip: tipSec } = armShape(d, terminal), frame = armFrames(d, terminal);
   const line = armLine(d, terminal);
   // Engraving coordinates: along the arm's centre line from the cross's centre (m, signed by side), and across it
   // (the section's own y: the sections are cut square to the arm).
@@ -525,7 +527,7 @@ export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, bar: lon
   const eng = useMemo(() => engraveUniforms('guard'), []);
   const hero = archetype === 'longsword';
   const stock = archetype === 'estoc' && !estocBar && !!cross;
-  const fitting = cross && (stock ? terminal : lateBar ?? estocBar ?? (archetype === 'vikingSword' ? 'bar' : bastard ? 'quillons' : longBar));
+  const fitting = cross && (stock || lateBar === 'longBar' ? terminal : lateBar ?? estocBar ?? (archetype === 'vikingSword' ? 'bar' : bastard ? 'quillons' : longBar));
   const drawnLong = !!cross && hero && !!longBar && longBar.startsWith('long');
   const round = drawnLong || fitting === 'castillonBar' || fitting === 'milaneseBar';
   // The écusson rises from the cross over the blade; a thick blade swells the cross's centre (fitToBlade).
@@ -542,7 +544,7 @@ export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, bar: lon
     }
     if (estocBar) d.secY = estocSeats[estocBar].height;
     if (longBar && longBar in BAR_HALF) d.secY = BAR_HALF[longBar as keyof typeof BAR_HALF];
-    if (lateBar) d.secY = barHeight(lateBar);
+    if (lateBar) d.secY = barHeight(lateBar, style === 'flatBroad');
     if (lateBar && cross) return d;
     if (d.pierced && terminal !== 'plain') {
       // Reserve the length of the terminal within the measured span.
@@ -582,12 +584,12 @@ export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, bar: lon
   const billet = lateBar && !(lateBar in BASTARD_SPAN);
   const geo = useMemo(() => cross && stock ? drawEstoc(cross, style, terminal, def, seatZ)
     : cross && estocBar ? estocSeat(cross, seatZ / depth)
-    : cross && billet ? fitLongBar(cross, style, def, terminal, false, true)
+    : cross && billet ? drawEstoc(cross, style, terminal, def, .01165, true)
     : cross && drawn ? drawBar(cross, style, def, terminal, blade.halfWidth)
     : cross && drawnLong ? fitLongBar(cross, style, def, terminal, withEcusson && ecFaces)
     : cross && round ? fitRoundBar(cross, def.width, integral ? withEcusson && ecFaces : undefined)
     : cross && (lateBar || fitting === 'quillons') ? cross
-    : cross ? fitMouth(cross, blade.halfWidth) : buildGuardGeometry(def, terminal, hero), [cross, stock, estocBar, seatZ, depth, billet, lateBar, fitting, round, drawn, drawnLong, style, blade.halfWidth, def, terminal, hero, integral, withEcusson, ecFaces]);
+    : cross ? fitMouth(cross, blade.halfWidth) : buildGuardGeometry(def, terminal, hero, bastard), [cross, stock, estocBar, seatZ, depth, billet, lateBar, fitting, round, drawn, drawnLong, style, blade.halfWidth, def, terminal, hero, bastard, integral, withEcusson, ecFaces]);
   const motif = GUARD_ENGRAVINGS[archetype], clear = clearCentre(block, withEcusson, rings);
   const reach = drawn ? engravedReach(def, terminal, blade.halfWidth) : drawnLong ? broadEngravedReach(def, terminal) : undefined;
   const boxes = useMemo(() => {

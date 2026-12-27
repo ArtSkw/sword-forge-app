@@ -58,7 +58,9 @@ export function matchesForm(config: SwordConfig, form: Form): boolean {
   const b = config.blade;
   return (b.profile ?? profilesOf(config)[0]?.id) === form.blade && b.section === undefined && b.ricasso === undefined && !b.flame
     && config.guard.style === form.guard
-    && (config.archetype !== 'bastardSword' || !config.grip.shape || config.grip.shape === DEFAULT_GRIP_SHAPE.bastardSword)
+    && (config.archetype !== 'bastardSword' || (!config.grip.shape || config.grip.shape === DEFAULT_GRIP_SHAPE.bastardSword)
+      && !config.guard.mm && config.guard.cm === form.guardCm && config.grip.cm === form.gripCm
+      && config.grip.length === (form.gripLength ?? preset.defaults.grip.length))
     && sameHilt(config, form) && config.guard.wire === form.wire && config.pommel.enamel === form.enamel
     && config.grip.hilt === form.hilt && (config.grip.hilt !== 'messer' || (config.grip.cap ?? 'beak') === (form.cap ?? 'beak'))
     && (config.grip.hilt === 'messer' || config.pommel.style === form.pommel)
@@ -69,7 +71,7 @@ export function matchesForm(config: SwordConfig, form: Form): boolean {
 }
 
 // The guard's ends, écusson and rings match the Form's (an unset value is the guard style's own).
-function sameHilt(config: SwordConfig, form: Form) {
+export function sameHilt(config: SwordConfig, form: Form) {
   const a = hiltSpec(config), b = hiltSpec({ archetype: config.archetype, guard: { style: form.guard, terminal: form.terminal, ecusson: form.ecusson, rings: form.rings } });
   return a.terminal === b.terminal && a.ecusson === b.ecusson && a.rings === b.rings;
 }
