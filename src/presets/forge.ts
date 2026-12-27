@@ -70,12 +70,12 @@ export const RICASSO_CHOICES: { id: 'none' | RicassoCover; name: string; note: s
 // Guard ends, side rings and the écusson (research: long-bastard-great, viking-arming).
 // years: when each kind of end was in use (research: guards and terminals), for the period badge.
 export const TERMINALS: { id: GuardTerminal; name: string; note: string; years?: [number, number] }[] = [
-  { id: 'plain', name: 'Plain', note: 'The arms end in plain rounded tips.' },
+  { id: 'plain', name: 'Plain', note: 'The arms end plainly, with no ornament.' },
   { id: 'knob', name: 'Knobs', note: 'Round knobs at the ends, as on the English and Castillon crosses of the fifteenth century.', years: [1380, 1550] },
   { id: 'finial', name: 'Finials', note: 'Turned finials at the ends, a fashion of the later fifteenth and sixteenth centuries.', years: [1460, 1650] },
   { id: 'flared', name: 'Flared', note: 'The arms broaden into flat, spatulate ends.', years: [1300, 1550] },
   { id: 'hooked', name: 'Hooked', note: 'The tips turn sharply toward the blade, as on an early fifteenth-century French cross.', years: [1250, 1550] },
-  { id: 'quatrefoil', name: 'Quatrefoil', note: 'Each arm ends in a flat four-lobed plate.', years: [1450, 1550] },
+  { id: 'quatrefoil', name: 'Quatrefoil', note: 'Each arm ends in four small lobes set in a cross.', years: [1450, 1550] },
 ];
 // Grip shapes and the shape each type has by default (research: long-bastard-great).
 export const GRIP_SHAPES: { id: GripShape; name: string; note: string }[] = [

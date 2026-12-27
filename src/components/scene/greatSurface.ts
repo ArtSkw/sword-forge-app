@@ -6,6 +6,20 @@ export const greatBinding = /* glsl */ `
         hand = .39 + .32 * palm + .46 * grain + .33 * fibre + vWire.z;
         if (vWire.w < .5) {
           diffuseColor.rgb *= (.47 - .23 * lift) * (.98 + .79 * grain + .42 * fibre);
+          // Fine pores stay open beside the back seam. A shallow polish
+          // catches the outside edges and the two places where hands rest.
+          float black = smoothstep(.87, .99, lift);
+          float angle = (vSurfUv.x - .02) / .96;
+          float seam = abs(angle - .75);
+          float lap = 1. - smoothstep(.002, .008 + fwidth(angle), seam);
+          float edge = smoothstep(.62, .97, abs(vSurfNormal.x));
+          float handling = surfNoise(vSurfPos * vec3(164., 89., 182.));
+          float burnish = smoothstep(.48, .93, handling + .18 * edge + .22 * palm);
+          float wear = black * (1. - hem) * (1. - aPatina);
+          diffuseColor.rgb *= 1. + black * (.93 * grain + .42 * fibre - .61 * lap);
+          diffuseColor.rgb += wear * vec3(.015,.008,.004) * burnish * (.62 + fibre + .37 * edge);
+          hand += wear * (.47 * burnish - .42 * lap);
+          winding = wear * vec2(.051 * fibre + .14 * sign(angle - .75) * lap, .09 * grain);
           cavity *= .57;
         } else {
           float mm = 112.5 + 1000. * vSurfPos.y;

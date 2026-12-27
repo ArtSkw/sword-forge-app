@@ -3,7 +3,7 @@ import { Mesh, RepeatWrapping, TextureLoader, MathUtils, type Texture, Float32Bu
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { armingBar, armingCap, fittedCap, longswordBar } from '../../lib/hilt';
 import { bastardParts } from '../../lib/bastardHilt';
-import { greatFiles, greatParts } from '../../lib/greatsword';
+import { greatCaps, greatFiles, greatParts } from '../../lib/greatsword';
 import { falchionFiles, falchionParts } from '../../lib/falchion';
 import { LOW_TIER } from '../../lib/tier';
 import type { SwordConfig } from '../../store/configStore';
@@ -287,7 +287,15 @@ export function prepareBastardHilts(gl: WebGLRenderer) {
 }
 
 /** The hilts of the Greatsword's Forms, once the first sword has appeared. */
-export function prepareGreatHilts(gl: WebGLRenderer) {
+export function prepareGreatHilts(gl: WebGLRenderer, station?: string | null) {
+  if (station === 'guard') return warmSets(gl, [
+    choices.plain, choices.knob, choices.finial, choices.flared, choices.hooked,
+    choices.plainBar, choices.knobBar, choices.finialBar, choices.flaredBar, choices.hookedBar, foils, choices.bow,
+  ]);
+  if (station === 'pommel') return warmSets(gl, Object.values(greatCaps).map(part => choices[part]));
+  if (station === 'grip') return warmSets(gl, [choices.plainCord]);
+  if (station === 'blade') return warmSets(gl, [choices.cover]);
+  if (station) return;
   const parts = ['toledoBar', 'toledoCap', 'toledoHide', 'bow', 'gothicBar', 'gothicCap', 'gothicCord', 'englishBar', 'englishCap', 'englishHide'] as const;
   warmSets(gl, parts.map(part => choices[part]));
 }

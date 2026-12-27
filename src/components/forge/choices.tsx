@@ -3,11 +3,11 @@ import { useConfigStore } from '../../store/configStore';
 import { naturalGripColor } from '../../presets/materialRecipes';
 import { SWORD_TYPES } from '../../presets/swordTypes';
 import { ageLabel, DEFAULT_GRIP_SHAPE, ENAMEL_NOTE, INLAYS, inlayOffered, HILT_NOTE, MESSER_CAPS, dyesFor, dyeSwatch, GRIP_SHAPES, GRIP_SHAPE_OFFERED, ECUSSON_NOTE, ECUSSON_YEARS, RING_CHOICES, TERMINALS, EDGE_CHOICES, FITTINGS, GRIPS, GUARDS, POMMELS, RICASSO_CHOICES, SECTIONS, SECTION_CHOICES, STEELS, type StationId } from '../../presets/forge';
-import { currentForm, currentProfile, overlaps, periodNote, profileBlade, profilesOf, type PeriodNote } from '../../lib/forms';
+import { greatShape, currentForm, currentProfile, overlaps, periodNote, profileBlade, profilesOf, type PeriodNote } from '../../lib/forms';
 import { bladeSpec, profileSpec } from '../../lib/bladeSpec';
 import { POMMEL_FORM } from '../../presets/pommelProfiles';
 import { GUARDS_BY_TYPE } from '../../presets/guardShapes';
-import { greatShape } from '../../lib/greatsword';
+import { greatParts } from '../../lib/greatsword';
 import { HILT_OPTIONS, defaultTerminal, hiltSpec, wearsModelledLongBar } from '../../lib/hilt';
 import { estocParts } from '../../lib/estoc';
 import { PartArt } from './PartArt';
@@ -117,10 +117,9 @@ export function useStationChoices(station: StationId | null): StationChoices | n
     }
     const pommelArt = (style: typeof config.pommel.style) => {
       if (arch === 'armingSword') return style === 'wheel' ? 'pommel-wheel' : `pommel-armingSword-${style}`;
-      if (arch === 'longsword' || arch === 'estoc') return `pommel-${arch}-${style}`;
+      if (arch === 'longsword' || arch === 'bastardSword' || arch === 'estoc') return `pommel-${arch}-${style}`;
       if (style === 'wheel') return 'pommel-wheel-turned';
       if (arch !== 'vikingSword' && ['brazilNut', 'disc', 'pyramid', 'lobed3', 'lobed5'].includes(style)) return `pommel-${style}-plain`;
-      if (arch === 'bastardSword' && style === 'writhen') return 'pommel-bastardSword-writhen';
       return `pommel-${style}`;
     };
     cards = POMMELS.map((g) => ({ ...g, period: ofForm(g, form?.pommel), off: off(g, form?.pommel), selected: config.pommel.style === g.id, art: <PartArt name={pommelArt(g.id)} />, apply: () => update('pommel', { style: g.id }) }));
@@ -129,9 +128,9 @@ export function useStationChoices(station: StationId | null): StationChoices | n
     // A Messer's grip is wooden scales, bare or leather-covered.
     const gripArt = (material: typeof config.finish.gripMaterial) => {
       if (arch === 'armingSword') return material === 'leather' ? 'grip-leather' : `grip-armingSword-${material}`;
-      if (arch === 'longsword' || arch === 'estoc') return `grip-${arch}-${material}`;
+      if (arch === 'longsword' || arch === 'bastardSword' || arch === 'estoc') return `grip-${arch}-${material}`;
       if (material === 'leather') {
-        if (arch === 'vikingSword' || arch === 'bastardSword') return `grip-${arch}-leather`;
+        if (arch === 'vikingSword') return `grip-${arch}-leather`;
         return 'grip-leather-strip';
       }
       if (material === 'wood' && arch !== 'vikingSword') return 'grip-wood-turned';
@@ -175,21 +174,22 @@ export function useStationChoices(station: StationId | null): StationChoices | n
     }
   }
   if (arch === 'bastardSword') {
-    // These parts differ from the shared profiles on the other swords.
+    // These parts differ from the shared profiles on the other swords, and belong to the Forms that own them.
+    const own = form?.id === config.form ? form : undefined;
     for (const card of cards) {
       if (station === 'blade' && card.id === 'fullered' && form?.id === 'swiss') {
         card.note = 'Nearly parallel edges sweep into a rounded point. A narrow fuller fades just past the middle.';
       }
-      if (station === 'guard' && card.id === 'roundCross'
+      if (station === 'guard' && card.id === 'roundCross' && own?.id === 'swiss'
           && (config.guard.terminal ?? defaultTerminal(arch, 'roundCross')) === 'knob'
           && !config.guard.cm && !config.guard.mm && !config.guard.rings && !config.guard.ecusson) {
         card.name = 'Swiss cross';
         card.note = 'A flat-sided cross with diagonal cuts between the collars and a turned finial at each end.';
       }
-      if (station === 'pommel' && card.id === 'writhen') {
+      if (station === 'pommel' && card.id === 'writhen' && own?.id === 'swiss') {
         card.note = 'Six rounded ribs twist from a narrow neck to a small flat button.';
       }
-      if (station === 'grip' && card.id === 'leather' && (config.grip.shape ?? DEFAULT_GRIP_SHAPE[arch]) === 'waisted') {
+      if (station === 'grip' && card.id === 'leather' && own?.grip === 'leather' && (config.grip.shape ?? DEFAULT_GRIP_SHAPE[arch]) === 'waisted') {
         card.note = 'A single skin over wood, joined along the back and polished by the hand.';
       }
     }
@@ -197,16 +197,16 @@ export function useStationChoices(station: StationId | null): StationChoices | n
   if (arch === 'greatsword') {
     const english = form?.id === 'earlyTwoHander';
     for (const card of cards) {
-      if (station === 'pommel' && card.id === 'scentStopper') {
+      if (station === 'pommel' && card.id === 'scentStopper' && config.form === 'montante') {
         card.name = 'Fluted pear';
         card.note = 'Eight shallow facets rise from the narrow neck to a domed crown.';
       }
-      if (station === 'pommel' && card.id === 'fishtail') {
+      if (station === 'pommel' && card.id === 'fishtail' && (config.form === 'gothic' || config.form === 'earlyTwoHander')) {
         card.name = english ? 'Faceted pear' : 'Gothic pear';
         card.note = english ? 'A broad flat face, sloping shoulders and a gently rounded crown.'
           : 'Two cheeks meet along a ridge that runs down the long neck.';
       }
-      if (station === 'guard' && card.id === 'longQuillons' && hiltSpec(config).terminal === 'knob')
+      if (station === 'guard' && card.id === 'longQuillons' && greatParts(config)?.bar === 'toledoBar')
         card.note = 'A long straight cross with small drop-shaped ends, after the Toledo montante.';
     }
   }

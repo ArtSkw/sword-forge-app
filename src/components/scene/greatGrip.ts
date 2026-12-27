@@ -8,7 +8,7 @@ import { GRIP_MOULDING, GRIP_MOULDING_T, SEAM, SEAM_ANGLE, SEAM_STITCH, WRAPS, s
 const smooth = (a: number, b: number, x: number) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 
 /** The two-hander's grip: bare wood, drawn wire, and a plain winding until the modelled binding is in. */
-export function greatCore(len: number, rBot: number, rTop: number, material: GripMaterial, shape: GripShape, narrowSeat: boolean): THREE.BufferGeometry {
+export function greatCore(len: number, rBot: number, rTop: number, material: GripMaterial, shape: GripShape, narrowSeat: boolean, wheelSeat: boolean): THREE.BufferGeometry {
   const w = WRAPS[material], wound = material === 'wire', wood = material === 'wood', staged = shape === 'twoStage';
   const around = LOW_TIER ? 32 : 56, moulding = len * GRIP_MOULDING_T;
   // A turned ring or a level turn of wire closes each end. Sample its shoulders explicitly.
@@ -17,7 +17,7 @@ export function greatCore(len: number, rBot: number, rTop: number, material: Gri
   if (wound || wood) {
     const steps = LOW_TIER ? 45 : 85, n = LOW_TIER ? 16 : 24;
     for (let i = 0; i <= steps; i++) {
-      const h = len * i / steps;
+      const h = i === steps ? len : len * i / steps;
       if (staged && Math.abs(h - moulding) <= .0102) continue;
       if (turns.every(at => Math.abs(h - at) > .00155)) stations.push(h);
     }
@@ -58,10 +58,13 @@ export function greatCore(len: number, rBot: number, rTop: number, material: Gri
       base += .00073 * Math.sqrt(Math.max(0, 1 - (d / 1.14) ** 2));
       wrapOn = 0;
     }
-    if (narrowSeat) base *= .68 + .32 * smooth(0, .057, t*len);
+    if (narrowSeat) base *= 1 - (wheelSeat ? .405 : .32) * (1 - smooth(0, .057, t*len));
     base += .0028 * smooth(.49,.995,t);
     base -= .00063 * (1-smooth(0,.00191,end));
     if (wood) base += .00047 * Math.exp(-(((end-.00264)/.0011)**2));
+    // Leave room under the sloping shoulders even for the widest wire turn.
+    const oval = (wheelSeat ? .55 + .168 * smooth(0,.034,t*len) : .718)
+      - (narrowSeat && wound ? .16 * smooth(len-.042,len,t*len) : 0);
     const rowCrown = pMax - pMin > 0.01 ? ((prof(t) - pMin) / (pMax - pMin)) ** 1.5 : 0;
     const stitch = 0.65 + 0.35 * Math.cos((y / SEAM_STITCH) * Math.PI * 2);
     for (let j = 0; j <= around; j++, p++) {
@@ -80,7 +83,7 @@ export function greatCore(len: number, rBot: number, rTop: number, material: Gri
       }
       // A fine seam where the two halves of the wood meet, on each edge of the grip.
       if (wood) r -= 0.00018 * (Math.exp(-((Math.cos(a) - 1) ** 2) / 0.0004) + Math.exp(-((Math.cos(a) + 1) ** 2) / 0.0004));
-      positions[p * 3] = Math.cos(a) * r; positions[p * 3 + 1] = y; positions[p * 3 + 2] = Math.sin(a) * r * .718;
+      positions[p * 3] = Math.cos(a) * r; positions[p * 3 + 1] = y; positions[p * 3 + 2] = Math.sin(a) * r * oval;
       // The plane cuts across growth rings at the swell of the wooden core.
       const grain = wood ? .087*(base/.014-1)*Math.sin(4*Math.PI*u) + .014*Math.sin(52*y+2*Math.PI*u) : 0;
       uvs[p * 2] = u + grain; uvs[p * 2 + 1] = t * len;
@@ -104,15 +107,18 @@ export function greatCore(len: number, rBot: number, rTop: number, material: Gri
 }
 
 // The leather and cord keep their turned ends and relief when the core changes shape.
-export function shapeBinding(hide: THREE.BufferGeometry, shape: GripShape, part: GreatGrip) {
-  if (shape === bindingShape(part)) return hide;
+export function shapeBinding(hide: THREE.BufferGeometry, shape: GripShape, part: GreatGrip, wheelSeat: boolean) {
+  const original = shape === bindingShape(part);
+  if (original && !wheelSeat) return hide;
   const geo = hide.clone(), pos = geo.getAttribute('position'), wire = geo.getAttribute('_wire');
   for (let i = 0; i < pos.count; i++) {
     const t = wire.getY(i);
     const roll = shape === 'twoStage' ? .105 * Math.exp(-(((t - GRIP_MOULDING_T) / .028) ** 2)) : 0;
     const swell = part === 'englishHide' ? .078 * Math.sin(Math.PI * t) : 0;
-    const k = (shapeAt(shape, t) + roll) / (1 + .38 * wire.getZ(i) + swell);
-    pos.setXYZ(i, k * pos.getX(i), pos.getY(i), k * pos.getZ(i));
+    const k = original ? 1 : (shapeAt(shape, t) + roll) / (1 + .38 * wire.getZ(i) + swell);
+    // Plane the last few centimetres to a narrow oval on the turned rim.
+    const heel = wheelSeat ? 1 - smooth(0,.14,t) : 0;
+    pos.setXYZ(i, k * pos.getX(i) * (1 - .21 * heel), pos.getY(i), k * pos.getZ(i) * (1 - .36 * heel));
   }
   smoothCharts(geo);
   geo.computeBoundingBox();
