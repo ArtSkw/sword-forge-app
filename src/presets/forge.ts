@@ -225,14 +225,17 @@ export function ageLabel(raw: number): { stop: (typeof AGE_STOPS)[number]; betwe
 export const DYES: { id: string; name: string; color: string | null; formOnly?: true }[] = [
   { id: 'natural', name: 'Natural', color: null },
   { id: 'oxblood', name: 'Oxblood', color: '#6b1e19' },
-  { id: 'darkRed', name: 'Dark red', color: '#561813', formOnly: true },
+  { id: 'darkRed', name: 'Dark red', color: '#351310', formOnly: true },
+  // `darkRed1` and `darkGreen1` are the shades first released: only a sword whose link carries one shows it.
+  { id: 'darkRed1', name: 'Dark red', color: '#561813', formOnly: true },
   { id: 'black', name: 'Black', color: '#1f1b18' },
   { id: 'darkBrown', name: 'Dark brown', color: '#2b211c', formOnly: true },
   { id: 'tan', name: 'Tan', color: '#8c6a45' },
   { id: 'deepTan', name: 'Deep tan', color: '#80603c', formOnly: true },
   { id: 'umber', name: 'Umber', color: '#5a3c20' },
   { id: 'bottle', name: 'Bottle green', color: '#22442b' },
-  { id: 'darkGreen', name: 'Dark green', color: '#233528', formOnly: true },
+  { id: 'darkGreen', name: 'Dark green', color: '#1a251d', formOnly: true },
+  { id: 'darkGreen1', name: 'Dark green', color: '#233528', formOnly: true },
 ];
 // A dye this close to the type's own colour (CIELAB ΔE76 of the swatches) would look the same on the grip: not offered.
 const DYE_MIN_DE = 17;
