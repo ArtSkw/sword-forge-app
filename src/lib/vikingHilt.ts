@@ -23,16 +23,15 @@ export function vikingGuard({ archetype, form, guard }: SwordConfig) {
   }
 }
 
-// The plain disc and the short straight bar are common stock. The Kent
-// leaves, the type H crown and the Frankish die belong to their own hilts.
+// The plain disc, the short straight bar and the type H cap are common stock.
+// The Kent leaves and the Frankish die belong to their own hilts.
 // The free three lobes hang from a level bar: its silver is laid square to it.
 const caps = {
   lobed3: 'vikingLobes', disc: 'vikingDisc', wheel: 'vikingWheel', ornate: 'vikingOrnate', writhen: 'longSpiral',
-  scentStopper: 'stopperCap', fishtail: 'tail', brazilNut: 'nutCap', pyramid: 'estocPyramid', lobed5: 'lobed5',
+  scentStopper: 'stopperCap', fishtail: 'tail', brazilNut: 'nutCap', pyramid: 'pyramid', lobed5: 'lobed5',
 } as const;
 export function vikingCap({ archetype, form, pommel: { style } }: SwordConfig) {
   if (archetype !== 'vikingSword') return;
-  if (form === 'hersirH' && style === 'pyramid') return 'pyramid';
   if (form === 'jarlThree' && style === 'lobed3') return 'vikingThree';
   if (form === 'frankishFive' && style === 'lobed5') return 'vikingFrankish';
   return caps[style];
