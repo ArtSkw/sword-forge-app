@@ -18,6 +18,8 @@ const FLAME = { amp: 0.12, wavelength: 0.062, end: 0.86 };   // m per wave: the 
 export type BladeSpec = {
   archetype: ArchetypeKey;
   swiss?: boolean;
+  montante?: boolean;
+  roundPoint?: boolean;
   diamondCrown?: number;
   pointEase?: number;   // how far the final grind is rounded off the ellipse
   typeX?: boolean;
@@ -86,10 +88,23 @@ function build(archetype: ArchetypeKey, profile: BladeProfile | undefined, blade
   };
 }
 
+// The two-hander blades as first released. A link made then still opens with them (blade.legacySize).
+const LEGACY_BLADES: Record<string, Partial<BladeProfile>> = {
+  gothic: { widthCm: 5.8 },
+  montante: { cm: 122, widthCm: 4.8, ricasso: { cm: 19, cover: 'bare', hooks: 'lugs' } },
+};
+
 export function bladeSpec(config: SwordConfig): BladeSpec {
   const profiles = BLADE_PROFILES[config.archetype] ?? [];
   const profile = profiles.find((p) => p.id === config.blade.profile) ?? profiles[0];
+  if (config.archetype === 'greatsword' && config.blade.legacySize) return build('greatsword', { ...profile, ...LEGACY_BLADES[profile.id] }, config.blade);
   const spec = build(config.archetype, profile, config.blade);
+  if (config.archetype === 'greatsword') {
+    if (profile?.id === 'montante') return { ...spec, montante: true, roundPoint: true, taperEnd: .958, midWidth: .56, shoulder: .023, halfThick: .0044 };
+    if (profile?.id === 'gothic') return config.form === 'earlyTwoHander'
+      ? { ...spec, length: 1.099, halfWidth: .027, halfThick: .0049, midWidth: .39, taperEnd: .873, shoulder: .099 }
+      : { ...spec, roundPoint: true, halfWidth: .03, halfThick: .0053, midWidth: .565, taperEnd: .863, shoulder: .085 };
+  }
   if (longGrind(config)) spec.acutePoint = true;
   if (config.archetype === 'longsword' && profile?.id === 'xx') spec.typeXX = true;
   if (config.archetype === 'longsword' && profile?.id === 'xviiia') spec.sweptPoint = true;
@@ -170,10 +185,11 @@ function taper(s: BladeSpec, t: number) {
   }
   // Type X and broad Viking blades sweep into a rounded point. Continue the
   // body's taper under an elliptical arc so the slopes agree at the join.
-  if (s.typeX || (s.archetype === 'vikingSword' && s.shoulder > 0)) {
+  if (s.typeX || s.roundPoint || (s.archetype === 'vikingSword' && s.shoulder > 0)) {
     const start = te - s.shoulder * 0.5;
     const u = Math.max(0, (t - start) / (1 - start));
-    return (hw + (mid - hw) * t / te) * Math.sqrt(Math.max(0, 1 - u * u));
+    const point = Math.sqrt(Math.max(0, 1 - u * u));
+    return (hw + (mid - hw) * t / te) * point * (s.roundPoint && !s.montante ? 1 - .51 * u * u : 1);
   }
   // Continue the line of the body with a tangent parabola at the point.
   if (s.typeXI || s.typeXIV) {
@@ -236,15 +252,15 @@ export function halfWidths(s: BladeSpec, t: number): { spine: number; edge: numb
   let ricasso = 0;
   if (s.ricasso) {
     ricasso = 1 - smooth(s.ricasso.t, s.ricasso.t + RICASSO_STEP, t);
-    const r = s.halfWidth * RICASSO_WIDTH;
+    const r = s.halfWidth * (s.montante ? RICASSO.toledo : RICASSO_WIDTH);
     spine += (r - spine) * ricasso; edge += (r - edge) * ricasso;
   }
   return { spine, edge, ricasso, shift };
 }
 
 /**
- * The flamboyant edge: a sideways wave at t, from below the hooks to near the point. It is applied in full at
- * the edges and fades to nothing at the ridge, so the edges snake while the middle of the blade runs straight.
+ * The flamboyant edge: a sideways wave at t, from below the hooks to near the point.
+ * The greatsword carries its entire section along the wave, including the ridge or fuller.
  */
 export function flameOffset(s: BladeSpec, t: number): number {
   if (!s.flame) return 0;
@@ -255,4 +271,4 @@ export function flameOffset(s: BladeSpec, t: number): number {
   return s.halfWidth * FLAME.amp * Math.sin(u * waves * Math.PI * 2) * fade;
 }
 
-export const RICASSO = { width: RICASSO_WIDTH };
+export const RICASSO = { width: RICASSO_WIDTH, toledo: .91 };

@@ -52,7 +52,7 @@ export function vikingInlayFrame(style: VikingStyle) {
   };
 }
 
-function viking(style: VikingStyle): THREE.BufferGeometry {
+function viking(style: VikingStyle, compact: boolean): THREE.BufferGeometry {
   const v = VIKING_POMMELS[style], half = POMMEL_HALF_HEIGHTS[style], { halfWidth, halfHeight, halfDepth } = v.upper;
   const upper = paramSolid((d) => new THREE.Vector3(halfWidth * sgnPow(d.x, UPPER_POW.x), halfHeight * sgnPow(d.y, UPPER_POW.y), halfDepth * sgnPow(d.z, UPPER_POW.z)), 96, 48);
   upper.translate(0, half - halfHeight, 0);
@@ -66,13 +66,14 @@ function viking(style: VikingStyle): THREE.BufferGeometry {
       return new THREE.Vector3(a * s * sgnPow(Math.cos(th), 0.5), d.y < 0 ? -t * h : d.y * 0.002, c * s * sgnPow(Math.sin(th), 0.5));
     }, 96, 48).toNonIndexed();
   } else if (style === 'lobed3') {
+    const rows = compact ? 28 : 40;
     // Type S: a near-spherical central lobe (PAS KENT-328AD5: "sub-spherical") between two smaller ones.
     const lobe = (cx: number, cy: number, r: number, depth: number) => {
-      const g = paramSolid((d) => new THREE.Vector3(cx + r * d.x, cy + r * d.y, depth * d.z), 64, 40);
+      const g = paramSolid((d) => new THREE.Vector3(cx + r * d.x, cy + r * d.y, depth * d.z), 64, rows);
       return g.toNonIndexed();
     };
     // One mass: a broad base under the guard that the lobes grow out of, the side lobes melting into the centre.
-    const base = paramSolid((d) => new THREE.Vector3(0.0335 * sgnPow(d.x, 0.7), d.y > 0 ? d.y * 0.002 : 0.0125 * d.y, 0.0158 * sgnPow(d.z, 0.8)), 64, 40).toNonIndexed();
+    const base = paramSolid((d) => new THREE.Vector3(0.0335 * sgnPow(d.x, 0.7), d.y > 0 ? d.y * 0.002 : 0.0125 * d.y, 0.0158 * sgnPow(d.z, 0.8)), 64, rows).toNonIndexed();
     const parts = [base, lobe(0, -0.0172, 0.0182, 0.0168), lobe(-0.0212, -0.0098, 0.0112, 0.0138), lobe(0.0212, -0.0098, 0.0112, 0.0138)];
     crown = mergeGeometries(parts, false)!;
     parts.forEach((g) => g.dispose());
@@ -120,11 +121,11 @@ function writhen(standIn: boolean): THREE.BufferGeometry {
   return geo;
 }
 
-export function pommelGeometry(style: PommelStyle, standIn = false): THREE.BufferGeometry {
+export function pommelGeometry(style: PommelStyle, standIn = false, compact = false): THREE.BufferGeometry {
   const form = POMMEL_FORM[style];
   if (form.axis === 'solid') return brazilNut();
   if (form.axis === 'plate') return fishtail();
-  if (form.axis === 'viking') return viking(style as 'pyramid' | 'lobed3' | 'lobed5');
-  if (form.axis === 'writhen') return writhen(standIn);
+  if (form.axis === 'viking') return viking(style as 'pyramid' | 'lobed3' | 'lobed5', compact);
+  if (form.axis === 'writhen') return writhen(standIn || compact);
   return turnedGeometry(POMMEL_PROFILES[style] ?? [], { axis: form.axis as 'y' | 'z', flatten: form.flatten });
 }

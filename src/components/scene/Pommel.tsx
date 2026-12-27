@@ -1,8 +1,10 @@
 import { wheelNeck } from './bastardFit';
 import type { BASTARD_CAP } from '../../lib/bastardHilt';
 import type { estocCaps, EstocCounter } from '../../lib/estoc';
+import type { GreatCap } from '../../lib/greatsword';
 import type { BufferGeometry } from 'three';
 import type { CAP_HALF } from '../../lib/hilt';
+import { isGreatFitting } from './fittings';
 import { figPommel } from './heroPommel';
 import type { ArchetypeKey, HardwareTone, PommelStyle } from '../../store/configStore';
 import { useEffect, useLayoutEffect, useMemo } from 'react';
@@ -16,7 +18,7 @@ export { POMMEL_HALF_HEIGHTS };
 
 type PommelProps = {
   fitted?: BufferGeometry;
-  cap?: keyof typeof BASTARD_CAP | keyof typeof estocCaps | EstocCounter | keyof typeof CAP_HALF;
+  cap?: keyof typeof BASTARD_CAP | keyof typeof estocCaps | EstocCounter | GreatCap | keyof typeof CAP_HALF;
   archetype: ArchetypeKey;
   tone: HardwareTone;
   engraved?: boolean;
@@ -44,12 +46,13 @@ export function Pommel({ fitted, cap, archetype, tone, engraved, enamel, inlaid,
   const hero = archetype === 'longsword' && style === 'scentStopper';
   const fitting = fitted && archetype === 'armingSword' && style === 'pyramid' ? 'armingPyramid' : fitted && cap ? cap : fitted && style !== 'brazilNut' ? style : undefined;
   const wire = viking && inlaid ? 'pommel' : undefined;
-  const body = surface(metal, wire ? undefined : eng, wire, { hero: !fitting && !wire && finerMetal(archetype), fitting, bastard: archetype === 'bastardSword' });
+  const stock = archetype === 'greatsword' && fitting && !isGreatFitting(fitting);
+  const body = surface(metal, wire ? undefined : eng, wire, { hero: !fitting && !wire && finerMetal(archetype), fitting, bastard: archetype === 'bastardSword' || !!stock && metal === 'iron', great: archetype === 'greatsword' && !!fitting });
 
   // Only the procedural geometries belong to this mount. The loaded mesh is shared.
   const geo = useMemo(() => {
     if (fitted && archetype === 'bastardSword' && (cap === 'estocDisc' || cap === 'estocWheel')) return wheelNeck(fitted);
-    return fitted ?? (hero ? figPommel() : pommelGeometry(style, archetype === 'bastardSword'));
+    return fitted ?? (hero ? figPommel() : pommelGeometry(style, archetype === 'bastardSword', archetype === 'greatsword'));
   }, [fitted, hero, style, archetype, cap]);
   useEffect(() => () => { if (geo !== fitted) geo.dispose(); }, [fitted, geo]);
 

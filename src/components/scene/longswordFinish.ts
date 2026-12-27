@@ -141,7 +141,7 @@ export const PEEN_FLATS = /* glsl */ `
 export const HORN = /* glsl */ `
   float polish = 0., fibre = 0.;
   float joint = max(0., vSurfRecess - 1.);
-  bool horn = vSurfRecess >= .99 && !uEstocType;
+  bool horn = vSurfRecess >= .99 && !uEstocType && !uGreat;
   if (horn) {
     polish = (1. - smoothstep(.013, .054, abs(vSurfPos.y - .008))) * (1. - joint);
     // Short, fine striations follow the length of the horn. Lose the fine

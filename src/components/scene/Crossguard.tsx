@@ -2,6 +2,9 @@ import { seatLeaf } from './bastardFit';
 import { broadEngravedReach, fitLongBar } from './longswordBars';
 import { broadEnd, fitRoundBar, guardLeaf } from './longsword';
 import { drawBar, engravedReach } from './armingBar';
+import { armFace, drawBar as drawGreat, foilFrame, seatBow } from './greatBar';
+import { greatLeaf } from './greatLeaf';
+import { greatSeat, type GreatBar } from '../../lib/greatsword';
 import { BAR_HALF, type armingBar, type longswordBar } from '../../lib/hilt';
 import { BASTARD_SPAN, barHeight, type LateBar } from '../../lib/bastardHilt';
 import { fitMouth } from './fittings';
@@ -441,6 +444,9 @@ type CrossguardProps = {
   bar?: ReturnType<typeof armingBar | typeof longswordBar>;
   lateBar?: LateBar;
   bow?: THREE.BufferGeometry;
+  greatBar?: GreatBar;
+  greatBow?: THREE.BufferGeometry;
+  piercing?: THREE.BufferGeometry;
   tone: HardwareTone;
   engraved?: boolean;   // the type's motif on each arm (presets/engravings.ts)
   terminal: GuardTerminal;
@@ -518,16 +524,16 @@ function ecussonY(d: GuardDef, terminal: GuardTerminal, face: (x: number) => num
   return base;
 }
 
-export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, bar: longBar, tone, engraved, inlaid, cm, mm, gripEnd, archetype, style, terminal, ecusson: withEcusson, rings, color, emissive, emissiveIntensity, roughness, position, blade }: CrossguardProps) {
+export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, greatBar, greatBow, piercing, bar: longBar, tone, engraved, inlaid, cm, mm, gripEnd, archetype, style, terminal, ecusson: withEcusson, rings, color, emissive, emissiveIntensity, roughness, position, blade }: CrossguardProps) {
   // Brass and bronze age to a brown-green patina, iron and steel to rust.
   const metal = tone === 'brass' || tone === 'bronze' ? 'copper' : 'iron';
-  const bastard = archetype === 'bastardSword';
-  const fit = surface(metal, undefined, undefined, { hero: finerMetal(archetype), bastard });
+  const bastard = archetype === 'bastardSword', great = archetype === 'greatsword';
+  const fit = surface(metal, undefined, undefined, { hero: !!greatBar || finerMetal(archetype), bastard, great: !!greatBar });
   // The bar's own engraving uniforms: engraved or plain, it keeps the plain fitting's program.
   const eng = useMemo(() => engraveUniforms('guard'), []);
   const hero = archetype === 'longsword';
   const stock = archetype === 'estoc' && !estocBar && !!cross;
-  const fitting = cross && (stock || lateBar === 'longBar' ? terminal : lateBar ?? estocBar ?? (archetype === 'vikingSword' ? 'bar' : bastard ? 'quillons' : longBar));
+  const fitting = greatBar ?? (cross && (stock || lateBar === 'longBar' ? terminal : lateBar ?? estocBar ?? (archetype === 'vikingSword' ? 'bar' : bastard ? 'quillons' : longBar)));
   const drawnLong = !!cross && hero && !!longBar && longBar.startsWith('long');
   const round = drawnLong || fitting === 'castillonBar' || fitting === 'milaneseBar';
   // The écusson rises from the cross over the blade; a thick blade swells the cross's centre (fitToBlade).
@@ -538,6 +544,11 @@ export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, bar: lon
   const face = useMemo(() => { const f = faces.map((g) => g(0.02)); return (x: number) => Math.max(f[0](x), f[1](x)); }, [faces]);
   const def = useMemo(() => {
     const d = guardDef(style, archetype, cm, mm);
+    if (greatBar && cross) {
+      d.secY = greatSeat(greatBar, style);
+      if (style !== 'scottish') d.tipY = 0;
+      d.blockless = true;
+    }
     if (hero && longBar && cross) {
       d.blockless = true;
       return d;
@@ -556,10 +567,12 @@ export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, bar: lon
     }
     return fitToBlade(d, bladeDepthAt(blade, 0), gripEnd);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [style, archetype, hero, cm, mm, terminal, longBar, estocBar, lateBar, cross, bladeKey, gripEnd?.x, gripEnd?.z]);
+  }, [style, archetype, hero, cm, mm, terminal, longBar, estocBar, lateBar, greatBar, cross, bladeKey, gripEnd?.x, gripEnd?.z]);
   const drawn = fitting === 'bowBlank' || fitting === 'barBlank';
+  const greatStock = greatBar && style !== 'scottish' && (greatBar === terminal || greatBar === 'quatrefoilBar');
+  const stockIron = bastard || !!greatStock && metal === 'iron';
   const bar = surface(metal, eng, inlaid ? 'guard' : undefined, {
-    hero: !fitting && !inlaid && finerMetal(archetype), fitting, bastard, barSpan: drawn ? def.width / 2 : undefined,
+    hero: !fitting && !inlaid && finerMetal(archetype), fitting, bastard: stockIron, great: !!greatBar, wearId: style, barSpan: drawn ? def.width / 2 : undefined,
   });
   const end = armEnd(def, terminal);
   const tipR = Math.max(end.sy, end.sz);
@@ -572,7 +585,7 @@ export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, bar: lon
   // The estoc's own crosses, seated at the depth of the blade.
   const depth = estocBar && cross ? estocSeats[estocBar].depth : stock ? .0103 : 0;
   const seatZ = depth ? Math.max(depth, blade.halfThick + .0016) : 0;
-  const ecY = useMemo(() => (depth ? def.secY - ECUSSON_SINK : round ? .002 : cross && lateBar ? def.secY - .002 : withEcusson ? ecussonY(def, terminal, face, block) : ECUSSON_Y), [depth, round, cross, lateBar, withEcusson, def, terminal, face, block]);
+  const ecY = useMemo(() => (greatBar ? greatSeat(greatBar, style) - .0025 : depth ? def.secY - ECUSSON_SINK : round ? .002 : cross && lateBar ? def.secY - .002 : withEcusson ? ecussonY(def, terminal, face, block) : ECUSSON_Y), [greatBar, style, depth, round, cross, lateBar, withEcusson, def, terminal, face, block]);
   // The plate's rows along the blade: the blade starts at the cross's top.
   const leafScale = archetype === 'estoc' ? Math.min(1, (blade.halfWidth - .0007) / (leaf ? .0104 : .012)) : 1;
   const ecFaces = useMemo(() => faces.map((g) => (y: number) => {
@@ -582,15 +595,17 @@ export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, bar: lon
   const integral = drawnLong || fitting === 'castillonBar';
   // The hand-and-a-half sword's own bars: a drawn billet, or a Form's bar at its measured span.
   const billet = lateBar && !(lateBar in BASTARD_SPAN);
-  const geo = useMemo(() => cross && stock ? drawEstoc(cross, style, terminal, def, seatZ)
+  const geo = useMemo(() => cross && greatStock ? drawEstoc(cross, style, terminal, def, style === 'roundCross' ? .01075 : .01165, 'great')
+    : cross && greatBar ? drawGreat(cross, greatBar, style, terminal, def.width / 2)
+    : cross && stock ? drawEstoc(cross, style, terminal, def, seatZ)
     : cross && estocBar ? estocSeat(cross, seatZ / depth)
     : cross && billet ? drawEstoc(cross, style, terminal, def, .01165, true)
     : cross && drawn ? drawBar(cross, style, def, terminal, blade.halfWidth)
     : cross && drawnLong ? fitLongBar(cross, style, def, terminal, withEcusson && ecFaces)
     : cross && round ? fitRoundBar(cross, def.width, integral ? withEcusson && ecFaces : undefined)
     : cross && (lateBar || fitting === 'quillons') ? cross
-    : cross ? fitMouth(cross, blade.halfWidth) : buildGuardGeometry(def, terminal, hero, bastard), [cross, stock, estocBar, seatZ, depth, billet, lateBar, fitting, round, drawn, drawnLong, style, blade.halfWidth, def, terminal, hero, bastard, integral, withEcusson, ecFaces]);
-  const motif = GUARD_ENGRAVINGS[archetype], clear = clearCentre(block, withEcusson, rings);
+    : cross ? fitMouth(cross, blade.halfWidth) : buildGuardGeometry(def, terminal, hero, bastard || great), [cross, greatBar, greatStock, stock, estocBar, seatZ, depth, billet, lateBar, fitting, round, drawn, drawnLong, style, blade.halfWidth, def, terminal, hero, bastard, great, integral, withEcusson, ecFaces]);
+  const motif = GUARD_ENGRAVINGS[archetype], clear = greatBar ? greatBow ? .066 : .031 : clearCentre(block, withEcusson, rings);
   const reach = drawn ? engravedReach(def, terminal, blade.halfWidth) : drawnLong ? broadEngravedReach(def, terminal) : undefined;
   const boxes = useMemo(() => {
     if (!engraved) return null;
@@ -614,13 +629,16 @@ export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, bar: lon
     return { left: box(motif.left), right: box(motif.right), text: motif.text, relief: !!motif.relief, rows: hero ? 1 : ENGRAVE_ROWS };
   }, [hero, engraved, def, terminal, motif, clear, reach, cross, estocBar, stock, lateBar]);
   useLayoutEffect(() => setGuardEngraving(eng, boxes, tone === 'darkIron'), [eng, boxes, tone]);
+  const wrapped = blade.ricasso?.cover === 'leather';
+  const root = useMemo(() => greatBar && withEcusson ? armFace(geo, 0) : undefined, [greatBar, withEcusson, geo]);
   const parts = useMemo(() => ({
     knob: knob ? new THREE.SphereGeometry(knob.r, 64, 40) : null,
     finial: finial ? turnedGeometry(FINIAL_PROFILE.map(([r, y]) => [r * finial.scale, y * finial.scale] as [number, number]), { axis: 'x', segments: 64 }) : null,
     foil: !cross && terminal === 'quatrefoil' ? quatrefoil(tipR * 2.1, end.sz * 1.6) : null,
-    ecusson: withEcusson && !integral ? ecFaces.map((f) => leaf ? (bastard ? seatLeaf : estocLeaf)(leaf, f) : round ? guardLeaf(f) : ecusson(f)) : null,
-    ring: rings && !ring && !bow ? new THREE.TorusGeometry(0.022, 0.0023, 20, 96) : null,
-  }), [cross, terminal, tipR, knob, finial, end.sz, withEcusson, rings, round, integral, ecFaces, ring, bow, leaf, bastard]);
+    ecusson: withEcusson && !integral ? ecFaces.map((f) => greatBar ? greatLeaf(f, wrapped, root, ecY) : leaf ? (bastard ? seatLeaf : estocLeaf)(leaf, f) : round ? guardLeaf(f) : ecusson(f)) : null,
+    bow: greatBow ? seatBow(greatBow, geo, style) : null,
+    ring: rings && !ring && !bow && !greatBow ? new THREE.TorusGeometry(0.022, 0.0023, 20, 96) : null,
+  }), [cross, terminal, tipR, knob, finial, end.sz, withEcusson, rings, round, integral, ecFaces, ring, bow, leaf, bastard, greatBar, greatBow, wrapped, root, ecY, geo, style]);
   useEffect(() => () => { if (geo !== cross) geo.dispose(); }, [cross, geo]);
   useEffect(() => () => Object.values(parts).flat().forEach((g) => g?.dispose()), [parts]);
 
@@ -629,15 +647,17 @@ export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, bar: lon
   // Side rings lean out in front of the cross toward the blade, their lower edge on the guard block's face
   // (just touching it: further in, the ring would run through the block).
   const tilt = 0.7;
-  const accessory = (part: 'ring' | 'leaf' | 'halfRing' | 'halfLeaf') => {
-    const finish = surface(metal, undefined, undefined, { fitting: part, bastard });
-    return <meshStandardMaterial key={finish.key + part} {...finish.props} color={color} metalness={1} roughness={roughness} emissive={emissive} emissiveIntensity={emissiveIntensity} />;
+  const accessory = (part: 'ring' | 'leaf' | 'halfRing' | 'halfLeaf' | 'bow' | 'piercing', side = 1) => {
+    const finish = surface(metal, undefined, undefined, {
+      fitting: part, bastard: stockIron, great: !!greatBar, wearId: style + side,
+    });
+    return <meshStandardMaterial key={finish.key + part + (greatBar ? style : '')} {...finish.props} color={color} metalness={1} roughness={roughness} emissive={emissive} emissiveIntensity={emissiveIntensity} />;
   };
   const ringC = (side: 1 | -1) => [0, 0.022 * Math.cos(tilt), side * ((seatZ || block.faceZ) - 0.0007 + 0.022 * Math.sin(tilt))] as [number, number, number];
   return (
     <group position={position}>
       <mesh geometry={geo}>
-        <meshStandardMaterial key={bar.key + (fitting ?? '') + (drawn ? def.width : '')} {...bar.props} color={color} metalness={1.0} roughness={roughness} emissive={emissive} emissiveIntensity={emissiveIntensity} />
+        <meshStandardMaterial key={bar.key + (greatBar ? style : '') + (fitting ?? '') + (drawn ? def.width : '')} {...bar.props} color={color} metalness={1.0} roughness={roughness} emissive={emissive} emissiveIntensity={emissiveIntensity} />
       </mesh>
       {ends.map((side, i) => (
         <group key={side} position={frames[i].position} quaternion={frames[i].quaternion}>
@@ -648,6 +668,13 @@ export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, bar: lon
       ))}
       {parts.ecusson && [1, -1].map((side, i) => (
         <mesh key={side} geometry={parts.ecusson![i]} scale-x={leafScale} position={[0, ecY, 0]} rotation={[0, side < 0 ? Math.PI : 0, 0]}>{leaf ? accessory(bastard ? 'halfLeaf' : 'leaf') : mat}</mesh>
+      ))}
+      {piercing && ends.map((side) => {
+        const { x, y, angle } = foilFrame(style, def.width / 2, side);
+        return <mesh key={side} geometry={piercing} position={[x, y, 0]} rotation={[0, 0, angle]}>{accessory('piercing', side)}</mesh>;
+      })}
+      {parts.bow && ([1, -1] as const).slice(0, rings).map((side) => (
+        <mesh key={side} geometry={parts.bow!} scale={[1, 1, side]}>{accessory('bow', side)}</mesh>
       ))}
       {bow && ([1, -1] as const).slice(0, rings).map((side) => (
         <mesh key={side} geometry={bow} rotation-y={side < 0 ? Math.PI : 0}>{accessory('halfRing')}</mesh>

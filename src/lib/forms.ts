@@ -1,4 +1,4 @@
-import type { SwordConfig } from '../store/configStore';
+import type { GripShape, SwordConfig } from '../store/configStore';
 import { SWORD_TYPES } from '../presets/swordTypes';
 import { hiltSpec } from './hilt';
 import { BLADE_PROFILES, FORMS } from '../presets/catalogue';
@@ -24,7 +24,7 @@ export function currentProfile(config: SwordConfig): BladeProfile | undefined {
 /** The blade fields a profile sets (its own section and ricasso; the user's choices start fresh). */
 export const profileBlade = (p: BladeProfile): Partial<SwordConfig['blade']> => ({
   length: p.length, width: p.width, fuller: p.fuller, profile: p.id, shape: p.shape,
-  section: undefined, ricasso: undefined, flame: undefined,
+  section: undefined, ricasso: undefined, flame: undefined, legacySize: undefined,
 });
 
 /** The config a Form produces on this sword type (age is kept: it is the sword's history, not its form). */
@@ -38,7 +38,7 @@ export function applyForm(config: SwordConfig, form: Form): SwordConfig {
     guard: { ...config.guard, style: form.guard, terminal: form.terminal, ecusson: form.ecusson, rings: form.rings, wire: form.wire, cm: form.guardCm, mm: form.guardMm },
     grip: {
       ...config.grip,
-      ...(config.archetype === 'bastardSword' ? { shape: undefined } : {}),
+      ...(config.archetype === 'bastardSword' || config.archetype === 'greatsword' ? { shape: undefined } : {}),
       length: form.gripLength ?? preset.defaults.grip.length, hilt: form.hilt, cap: form.cap, cm: form.gripCm,
     },
     pommel: { ...config.pommel, style: form.pommel, enamel: form.enamel, engraved: form.enamel ? true : config.pommel.engraved },
@@ -52,19 +52,24 @@ export function applyForm(config: SwordConfig, form: Form): SwordConfig {
   };
 }
 
+// Keep the implicit profile stable while changing length or restoring a binding.
+export function greatShape(config: SwordConfig) {
+  if (config.archetype !== 'greatsword') return;
+  if (config.finish.gripMaterial === 'cord') return 'straight';
+  if (config.finish.gripMaterial === 'leather') return config.form === 'earlyTwoHander' ? 'swell' : 'twoStage';
+}
+
 /** True while the grip's material and colour are still as the Form left them. */
 export const gripAsMade = ({ archetype, finish }: SwordConfig, form: Form) => finish.gripMaterial === form.grip
   && finish.gripColor.toLowerCase() === (form.gripColor ?? SWORD_TYPES[archetype].defaults.finish.gripColor).toLowerCase();
 
 /** True while every part the Form sets is still as the Form left it. */
 export function matchesForm(config: SwordConfig, form: Form): boolean {
-  const preset = SWORD_TYPES[config.archetype];
   const b = config.blade;
-  return (b.profile ?? profilesOf(config)[0]?.id) === form.blade && b.section === undefined && b.ricasso === undefined && !b.flame
+  return (b.profile ?? profilesOf(config)[0]?.id) === form.blade && b.section === undefined && b.ricasso === undefined && !b.flame && !b.legacySize
     && config.guard.style === form.guard
-    && (config.archetype !== 'bastardSword' || (!config.grip.shape || config.grip.shape === DEFAULT_GRIP_SHAPE.bastardSword)
-      && !config.guard.mm && config.guard.cm === form.guardCm && config.grip.cm === form.gripCm
-      && config.grip.length === (form.gripLength ?? preset.defaults.grip.length))
+    && (config.archetype !== 'bastardSword' && config.archetype !== 'greatsword'
+      || keepsGuard(config, form) && keepsGrip(config, form, greatShape(config) ?? DEFAULT_GRIP_SHAPE[config.archetype]))
     && sameHilt(config, form) && config.guard.wire === form.wire && config.pommel.enamel === form.enamel
     && config.grip.hilt === form.hilt && (config.grip.hilt !== 'messer' || (config.grip.cap ?? 'beak') === (form.cap ?? 'beak'))
     && (config.grip.hilt === 'messer' || config.pommel.style === form.pommel)
@@ -77,6 +82,19 @@ export function matchesForm(config: SwordConfig, form: Form): boolean {
 export function sameHilt(config: SwordConfig, form: Form) {
   const a = hiltSpec(config), b = hiltSpec({ archetype: config.archetype, guard: { style: form.guard, terminal: form.terminal, ecusson: form.ecusson, rings: form.rings } });
   return a.terminal === b.terminal && a.ecusson === b.ecusson && a.rings === b.rings;
+}
+
+// A change of finish leaves each fitting in its own seat.
+export function keepsGuard(config: SwordConfig, form: Form) {
+  const { guard } = config;
+  return !guard.mm && guard.cm === form.guardCm && guard.style === form.guard && sameHilt(config, form);
+}
+
+export function keepsGrip(config: SwordConfig, form: Form, shape: GripShape) {
+  const { grip, finish, archetype } = config;
+  return finish.gripMaterial === form.grip && grip.cm === form.gripCm
+    && grip.length === (form.gripLength ?? SWORD_TYPES[archetype].defaults.grip.length)
+    && (!grip.shape || grip.shape === shape);
 }
 
 export const overlaps = (a: [number, number] | undefined, b: [number, number]) => !!a && a[0] <= b[1] && a[1] >= b[0];

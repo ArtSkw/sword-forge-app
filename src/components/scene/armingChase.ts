@@ -2,7 +2,7 @@
 // in millimetres and its gradient in the drawing plane, on both tiers.
 export const chaseTools = /* glsl */ `
 #ifdef SURF_FITTED
-#if defined(SURF_ESTOC) || defined(SURF_BASTARD)
+#if defined(SURF_ESTOC) || defined(SURF_BASTARD) || defined(SURF_GREAT)
 const bool uBandedWheel = false, uBow = false, uImperialBar = false, uFishtail = false;
 #else
 uniform bool uBandedWheel, uBow, uImperialBar, uFishtail;

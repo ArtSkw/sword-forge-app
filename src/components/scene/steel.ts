@@ -12,14 +12,14 @@ import { surface } from './surface';
 const STEEL = new Map<string, THREE.MeshPhysicalMaterial>();
 const key = (finish: SteelFinish, type: ArchetypeKey, swiss: boolean) =>
   swiss ? `${finish}-swiss` :
-  type === 'armingSword' || type === 'vikingSword' || type === 'longsword' || type === 'bastardSword' || type === 'estoc' ? `${finish}-${type}` : finish;
+  type === 'armingSword' || type === 'vikingSword' || type === 'longsword' || type === 'bastardSword' || type === 'estoc' || type === 'greatsword' ? `${finish}-${type}` : finish;
 const FINISHES: SteelFinish[] = ['polished', 'satin', 'patternWelded'];
 
 export function steelMaterial(finish: SteelFinish, archetype: ArchetypeKey, swiss = false): THREE.MeshPhysicalMaterial {
   const id = key(finish, archetype, swiss);
   if (!STEEL.has(id)) {
-    const estoc = archetype === 'estoc', bastard = archetype === 'bastardSword', hero = archetype === 'longsword' || estoc || (bastard && !swiss), arming = archetype === 'armingSword';
-    const wear = surface('blade', undefined, undefined, { hero, arming, swiss, viking: archetype === 'vikingSword', estoc, bastard, pattern: finish === 'patternWelded' });
+    const estoc = archetype === 'estoc', bastard = archetype === 'bastardSword', great = archetype === 'greatsword', hero = archetype === 'longsword' || estoc || great || (bastard && !swiss), arming = archetype === 'armingSword';
+    const wear = surface('blade', undefined, undefined, { hero, arming, swiss, viking: archetype === 'vikingSword', estoc, bastard, great, pattern: finish === 'patternWelded' });
     const m = new THREE.MeshPhysicalMaterial({ metalness: 1, anisotropyRotation: Math.PI / 2 });
     m.onBeforeCompile = wear.props.onBeforeCompile;
     m.customProgramCacheKey = wear.props.customProgramCacheKey;
@@ -42,7 +42,7 @@ export function updateSteel(finish: SteelFinish, color: string, age: number, arc
 /** The steels not made yet (`first`'s before the others), made now with the values that decide their program (clearcoat, anisotropy), for warming. */
 export function unmadeSteels(first: ArchetypeKey): THREE.MeshPhysicalMaterial[] {
   const materials: THREE.MeshPhysicalMaterial[] = [];
-  const types: ArchetypeKey[] = ['falchion', 'estoc', 'longsword', 'bastardSword', 'armingSword', 'vikingSword'];
+  const types: ArchetypeKey[] = ['falchion', 'estoc', 'longsword', 'bastardSword', 'greatsword', 'armingSword', 'vikingSword'];
   for (const type of types.sort((a, b) => Number(b === first) - Number(a === first))) for (const swiss of type === 'bastardSword' ? [true, false] : [false]) for (const f of FINISHES) {
     if ((f === 'patternWelded' && !offersPatternWelded(type)) || STEEL.has(key(f, type, swiss))) continue;
     const m = steelMaterial(f, type, swiss), phys = getBladePhysicalRecipe(0, f, type);

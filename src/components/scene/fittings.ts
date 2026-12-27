@@ -3,6 +3,7 @@ import { Mesh, TextureLoader, MathUtils, type Texture, Float32BufferAttribute, t
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { armingBar, armingCap, fittedCap, longswordBar } from '../../lib/hilt';
 import { bastardParts } from '../../lib/bastardHilt';
+import { greatCaps, greatFiles, greatParts } from '../../lib/greatsword';
 import { LOW_TIER } from '../../lib/tier';
 import type { SwordConfig } from '../../store/configStore';
 import { estocBraid, smoothCasting } from './estocForge';
@@ -24,6 +25,7 @@ const longBars = { longBar: 'longsword-bar', longArc: 'longsword-arc', longRever
 const files = {
   ...estocFiles,
   ...customFiles,
+  ...greatFiles,
   ...longBars,
   longWheel: 'longsword-wheel', longDisc: 'longsword-disc', longOrnate: 'longsword-ornate',
   longNut: 'longsword-nut', longSpiral: 'longsword-spiral',
@@ -37,6 +39,7 @@ const files = {
 };
 export type Fitting = keyof typeof files;
 export const isEstocFitting = (part: Fitting) => files[part].startsWith('estoc-');
+export const isGreatFitting = (part: Fitting) => files[part].startsWith('great-');
 export const tooling = Object.fromEntries(Object.keys(files).map((part) => [part, { value: null }])) as Record<Fitting, { value: Texture | null }>;
 const listeners = new Set<() => void>();
 function subscribe(notify: () => void) {
@@ -68,7 +71,7 @@ async function readPart(part: Fitting) {
   if (LOW_TIER && (part === 'three' || part === 'five' || part === 'threeCap' || part === 'fiveCap' || part === 'tail' || part === 'ring')) smoothCasting(geo);
   if (part === 'estocOrnate') estocBraid(geo, LOW_TIER);
   geo.computeBoundingBox();
-  if (part.endsWith('Cross') || part in longBars || part === 'castillonBar' || part === 'milaneseBar' || part === 'hooks' || part === 'square' || part === 'dragons' || part === 'normanBar' || part === 'imperialBar' || part === 'cross' || part === 'bar' || part === 'quillons') {
+  if (part.endsWith('Cross') || part.endsWith('Bar') || part in longBars || part === 'hooks' || part === 'square' || part === 'dragons' || part === 'cross' || part === 'bar' || part === 'quillons' || part === 'piercing') {
     const pos = geo.getAttribute('position');
     const chart = new Float32BufferAttribute(new Float32Array(pos.count * 2), 2);
     for (let i = 0; i < pos.count; i++) chart.setXY(i, pos.getX(i), pos.getY(i));
@@ -133,8 +136,9 @@ const extraCaps = {
 const blued = assembly('bluedCross', 'bluedCap', 'bluedGrip');
 const raised = assembly('raisedCross', 'raisedCap');
 const hooked = assembly('hookedCross', 'hookedCap', 'hookedGrip');
-type Choice = EstocPart | keyof typeof customFiles;
-const choices = Object.fromEntries((Object.keys({ ...estocFiles, ...customFiles }) as Choice[]).map(id => [id, assembly(id)])) as Record<Choice, ReturnType<typeof assembly<Choice>>>;
+type Choice = EstocPart | keyof typeof customFiles | keyof typeof greatFiles;
+const choices = Object.fromEntries((Object.keys({ ...estocFiles, ...customFiles, ...greatFiles }) as Choice[]).map(id => [id, assembly(id)])) as Record<Choice, ReturnType<typeof assembly<Choice>>>;
+const foils = assembly('quatrefoilBar', 'piercing');
 function setOf(config: SwordConfig) {
   const type = config.archetype;
   if (type === 'armingSword') return arming;
@@ -165,6 +169,13 @@ function earlySets(config: SwordConfig): (Assembly | undefined)[] {
   if (config.archetype === 'estoc') {
     const { bar, stock, cap, counter, wrap, ring, leaf } = estocChoice(config);
     return [bar ?? stock, cap ?? counter, wrap, ring, leaf].map(part => part && choices[part]);
+  }
+  const great = greatParts(config);
+  if (great) {
+    return [
+      great.foil ? foils : choices[great.bar], choices[great.cap], great.hide && choices[great.hide],
+      great.cover ? choices.cover : undefined, great.bow ? choices.bow : undefined,
+    ];
   }
   if (config.archetype === 'longsword') {
     const cap = fittedCap(config);
@@ -226,6 +237,18 @@ export function useEarlyHilts(wanted: SwordConfig) {
   return { config, early: { ...iron, ...gilt, ...blank, ...cap, ...furniture } };
 }
 
+/** The Greatsword's hilt, once every part of it is in. Until then all of its stand-ins keep their own seats. */
+export function greatHilt(config: SwordConfig, early: Partial<Record<Fitting, BufferGeometry>>) {
+  const parts = greatParts(config);
+  if (!parts) return;
+  const { bar, cap, hide, cover, bow, foil } = parts;
+  if (![bar, cap, hide, cover && 'cover', bow && 'bow', foil && 'piercing'].every(part => !part || early[part as Fitting])) return;
+  return {
+    ...parts, cross: early[bar]!, pommel: early[cap]!, binding: hide && early[hide],
+    sleeve: cover ? early.cover : undefined, ring: bow ? early.bow : undefined, piercing: foil ? early.piercing : undefined,
+  };
+}
+
 /** Warm both pairs when the Form list or a station offering them opens. */
 export function prepareEarlyHilts(gl: WebGLRenderer, guard: boolean) {
   warmSets(gl, [norman, imperial, ...(guard ? Object.values(blanks) : [])]);
@@ -238,6 +261,20 @@ export function prepareLongParts(gl: WebGLRenderer, station?: 'guard' | 'pommel'
 /** The other hand-and-a-half Forms, once the first sword has appeared. */
 export function prepareBastardHilts(gl: WebGLRenderer) {
   warmSets(gl, [swiss, blued, raised, hooked]);
+}
+
+/** The hilts of the Greatsword's Forms, once the first sword has appeared. */
+export function prepareGreatHilts(gl: WebGLRenderer, station?: string | null) {
+  if (station === 'guard') return warmSets(gl, [
+    choices.plain, choices.knob, choices.finial, choices.flared, choices.hooked,
+    choices.plainBar, choices.knobBar, choices.finialBar, choices.flaredBar, choices.hookedBar, foils, choices.bow,
+  ]);
+  if (station === 'pommel') return warmSets(gl, Object.values(greatCaps).map(part => choices[part]));
+  if (station === 'grip') return warmSets(gl, [choices.plainCord]);
+  if (station === 'blade') return warmSets(gl, [choices.cover]);
+  if (station) return;
+  const parts = ['toledoBar', 'toledoCap', 'toledoHide', 'bow', 'gothicBar', 'gothicCap', 'gothicCord', 'englishBar', 'englishCap', 'englishHide'] as const;
+  warmSets(gl, parts.map(part => choices[part]));
 }
 
 /** The parts a station offers on the hand-and-a-half sword, when it opens. */

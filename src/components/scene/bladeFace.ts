@@ -4,7 +4,7 @@ import { halfWidths, type BladeSpec } from '../../lib/bladeSpec';
 
 // The blade's section along its length, shared by the blade's own geometry and by parts that lie on it.
 
-const TIP_THICK_T = 0.02;
+export const TIP_THICK_T = 0.02;
 
 // Close the section with the outline. The rounded X describes an ellipse.
 // An acute point loses the remaining thickness gradually, with a finite slope.

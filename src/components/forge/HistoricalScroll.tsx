@@ -8,6 +8,7 @@ import { currentForm, currentProfile, gripAsMade } from '../../lib/forms';
 import { swordPhysics } from '../../lib/physics';
 import { playScroll } from '../../lib/audio';
 import { sanitizeBladeName } from '../../lib/shareUrl';
+import { greatWords } from './choices';
 
 const UNROLL_MS = 750;
 const ROLL_MS = 380;
@@ -81,6 +82,7 @@ export function HistoricalScroll() {
   const { acc, pattern, form, ph, feel, dye, gripNote } = content;
   const name = (list: { id: string; name: string }[], id: string) => list.find((x) => x.id === id)?.name ?? id;
   const note = (list: { id: string; note: string }[], id: string) => list.find((x) => x.id === id)?.note ?? '';
+  const guard = greatWords(config, 'guard', config.guard.style), pommel = greatWords(config, 'pommel', config.pommel.style);
   return (
     <>
     <div className="scroll-veil" aria-hidden="true" onClick={() => setReading(false)} />
@@ -103,9 +105,9 @@ export function HistoricalScroll() {
         <p>{acc.fighting}</p>
         <h3>Its fittings</h3>
         <dl>
-          <dt>Guard</dt><dd>{name(GUARDS, config.guard.style)}. {note(GUARDS, config.guard.style)}</dd>
+          <dt>Guard</dt><dd>{name(GUARDS, config.guard.style)}. {guard?.note ?? note(GUARDS, config.guard.style)}</dd>
           <dt>Grip</dt><dd>{name(GRIPS, config.finish.gripMaterial)}{dye ? `, dyed ${dye.name.toLowerCase()}` : ''}. {note(GRIPS, config.finish.gripMaterial)}</dd>
-          <dt>Pommel</dt><dd>{name(POMMELS, config.pommel.style)}. {note(POMMELS, config.pommel.style)}</dd>
+          <dt>Pommel</dt><dd>{pommel?.name ?? name(POMMELS, config.pommel.style)}. {pommel?.note ?? note(POMMELS, config.pommel.style)}</dd>
           <dt>Steel</dt><dd>{name(STEELS, config.finish.steelFinish)}, {name(FITTINGS, config.finish.hardwareTone).toLowerCase()} fittings, {ageLabel(config.finish.age).stop.name.toLowerCase()}. {note(STEELS, config.finish.steelFinish)}</dd>
         </dl>
         <div className="foot">Weight and balance are estimates, reckoned from this sword’s model.</div>
