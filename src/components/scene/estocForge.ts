@@ -93,7 +93,7 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
   const draw = hand ? flat ? 0 : Math.min(great ? 15 : broad ? 14.8 : 13.5, run * .34)
     : slimFlower ? Math.min(22, run * .48) : Math.min(14, run * .34);
   // The full section under the blade. On the round bar a short block
-  // ends there in a clear shoulder, 6 mm long.
+  // ends there at a clean flat face.
   const bearing = great ? Math.min(34, run - draw - 1) : 21, block = great ? bearing : 25.5;
   function station(x: number) {
     if (hand) {
@@ -102,8 +102,8 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
       if (x > last) return run + (x - 80) * draw / 24;
       if (!round) return x * (run - draw) / last;
       if (x < 8) return x * block / 8;
-      if (x < 44) return block + (x - 8) / 6;
-      return block + 6 + (x - 44) * (run - draw - block - 6) / (last - 44);
+      if (x < 44) return block + (x - 8) / 15;
+      return block + 2.4 + (x - 44) * (run - draw - block - 2.4) / (last - 44);
     }
     return turned || flower ? x < 60 ? x * (run - draw) / 60 : run + (x - 80) * draw / 20 : x * run / 80;
   }
@@ -127,7 +127,7 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
       const edge = bevel(a, 32), c = Math.cos(edge), b = Math.sin(edge);
       const r = (c ** 32 + b ** 32) ** (-1 / 32);
       const neck = draw ? smooth(at, run - draw, run) : 0;
-      const turn = round ? smooth(at, block, block + 6) : neck;
+      const turn = round ? smooth(at, block, block + 2.4) : neck;
       const y = mix(width * c * r, (round ? mix(arm, y1, neck) : y1) * Math.cos(a), turn);
       const z = mix(depth * b * r, (round ? mix(arm, z1, neck) : z1) * Math.sin(a), turn);
       const theta = direction * Math.atan(slopeAt(u));
