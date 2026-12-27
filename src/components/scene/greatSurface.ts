@@ -89,3 +89,54 @@ export const greatWire = /* glsl */ `
           hRough = .062 - .116 * glint + .025 * hBlack;
           strandSlope = (1. - binding) * vec2(.29 * sin(ply) * resolve, .43 * sin(angle) * fine + .24 * sin(ply) * resolve)
                       + binding * vec2(.17, -.11) * collar.y;`;
+
+// Stable per casting, including the two separate bows and open terminals.
+export function markSeed(name: string) {
+  let n = 0;
+  for (const ch of name) n = (n * 31 + ch.charCodeAt(0)) % 997;
+  return n;
+}
+
+// Work in millimetres. Each slip of the polishing stone fits inside its
+// own patch, tapering to nothing at both ends. Use a continuous derivative
+// for coverage, even when adjacent fragments belong to different strokes.
+export const greatTraces = /* glsl */ `
+    {
+      vec3 mm = 1000. * vSurfPos;
+      bool bow = uGreatPart.y > .5;
+      vec2 plane = mm.xy + vec2(.43, -.61) * mm.z;
+      if (bow) plane = vec2(210. * vSurfUv.y, 17. * (fract((vSurfUv.x - .02) / .96 + .5) - .5));
+      vec2 cell = (plane + vec2(.137, .297) * uGreatPart.x) / 9.5;
+      vec3 h = fract(vec3(floor(cell), uGreatPart.x) * vec3(.1031, .1030, .0973));
+      h += dot(h, h.yzx + 33.33);
+      vec3 r = fract((h.xxy + h.yzz) * h.zyx);
+      vec2 p = (fract(cell) - .5) * 9.5 + 2.4 * (r.xy - .5);
+      float angle = 3.14159 * fract(7.3 * r.x + 2.1 * r.y);
+      vec2 axis = vec2(cos(angle), sin(angle));
+      float t = dot(p, axis);
+      float dist = dot(p, vec2(-axis.y, axis.x)) + (.028 * r.y - .014) * t * t;
+      float size = 1.29 + 2.18 * fract(9.4 * r.y);
+      float taper = 1. - smoothstep(.16, 1., abs(t) / size);
+      float pixel = max(length(dFdx(mm)), length(dFdy(mm)));
+      float width = .083 + .043 * r.x;
+      float spread = max(width, pixel);
+      float trace = (1. - smoothstep(0., spread, abs(dist))) * taper * width / spread;
+      float rim = max(hEdge, smoothstep(.54, .88, relief.b));
+      float touch = uCap ? max(rim, smoothstep(3., 22., -mm.y))
+                         : bow ? .85 : max(rim, smoothstep(14., 107., abs(mm.x)));
+      float chance = (.33 + .20 * touch + .40 * uSurfAge) * (1. - .42 * hBlackK);
+      trace *= (1. - smoothstep(chance - .09, chance + .05, r.z)) * (1. - smoothstep(.25, .6, pixel));
+      float bare = (1. - clamp(cavity, 0., 1.)) * (1. - sCut) * (1. - sField);
+      diffuseColor.rgb *= 1. + bare * (.064 * rim + .55 * trace);
+      diffuseColor.rgb += bare * trace * mix(vec3(.089, .093, .096), vec3(.047, .050, .055), hBlackK);
+    }`;
+
+// The room map omits the neighbouring steel. Return a little of the
+// bar's reflection to the bow, strongest near its feet and on the inside.
+export const greatBounce = /* glsl */ `
+        if (uGreatPart.y > .5) {
+          float gap = smoothstep(.008, .053, vSurfPos.z);
+          float facing = .5 - .5 * vSurfNormal.z;
+          float bounce = (.12 + .15 * facing) * (1. - .38 * gap) * (1. - .84 * aRust);
+          reflectedLight.indirectSpecular += diffuseColor.rgb * bounce;
+        }`;

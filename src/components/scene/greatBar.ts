@@ -1,4 +1,4 @@
-import { MathUtils, Vector3, type BufferGeometry } from 'three';
+import { Float32BufferAttribute, MathUtils, Vector3, type BufferGeometry } from 'three';
 import type { GuardStyle, GuardTerminal } from '../../store/configStore';
 import type { GreatBar } from '../../lib/greatsword';
 
@@ -119,6 +119,15 @@ export function armFace(bar: BufferGeometry, foot: number) {
 const LEAN = .4;
 export function seatBow(blank: BufferGeometry, bar: BufferGeometry, style: GuardStyle) {
   const geo = blank.clone(), p = geo.getAttribute('position');
+  // The draw-file ran along the oval. Project the section onto its
+  // diameter so the two sides of the UV seam have the same finish.
+  const uv = geo.attributes.uv;
+  const chart = new Float32BufferAttribute(new Float32Array(p.count * 2), 2);
+  for (let i = 0; i < p.count; i++) {
+    const angle = 2 * Math.PI * (uv.getX(i) - .02) / .96;
+    chart.setXY(i, .21 * (uv.getY(i) - .5), .003 * Math.sin(angle + .37));
+  }
+  geo.setAttribute('engraveUv', chart);
   // Keep the feet inboard of the terminal even on a shortened cross.
   const foot = MathUtils.clamp(bar.boundingBox!.max.x-.044,.026,.057);
   const lift = greatLift(style,foot), sample = armFace(bar,foot);
@@ -146,4 +155,26 @@ export function seatBow(blank: BufferGeometry, bar: BufferGeometry, style: Guard
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
   return geo;
+}
+
+// The rectangular seat and the round arms share one skin. Roll the four
+// long edges, turn over the end, then leave a flat land around the arm.
+// Dimensions in mm. The blank's first 44 units end 2.4 mm past the seat.
+export function roundSeat(x: number, a: number, half: number, height: number, depth: number, arm: number, out: Vector3) {
+  const corner = 1.85, roll = 1.65;
+  const c = Math.cos(a), s = Math.sin(a);
+  const quadrant = Math.atan2(Math.abs(s), Math.abs(c)) * 2 / Math.PI;
+  const arc = MathUtils.clamp(2 * quadrant - .5, 0, 1) * Math.PI / 2;
+  const tilt = MathUtils.clamp((x - 8) / 14, 0, 1) * Math.PI / 2;
+  const inset = 1 - Math.cos(tilt);
+  // Only 0.9 mm of steel above and below the shaft. Elliptical returns
+  // preserve a narrow flat here without reducing the diameter of the arm.
+  const y = (height - corner) * Math.min(1, 4 * (1 - quadrant)) + (corner - (height - arm - .18) * inset) * Math.cos(arc);
+  const z = (depth - corner) * Math.min(1, 4 * quadrant) + (corner - roll * inset) * Math.sin(arc);
+  const land = MathUtils.clamp((x - 22) / 10, 0, 1);
+  const root = MathUtils.clamp((x - 32) / 6, 0, 1) * Math.PI / 2;
+  const radius = arm + .09 * (1 - Math.sin(root));
+  const at = x < 8 ? (half - roll) * x / 8
+    : half - roll * (1 - Math.sin(tilt)) + .09 * (1 - Math.cos(root)) + Math.max(0, x - 38) * 2.31 / 6;
+  return out.set(at, MathUtils.lerp(Math.sign(c) * y, radius * c, land), MathUtils.lerp(Math.sign(s) * z, radius * s, land));
 }

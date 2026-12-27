@@ -570,8 +570,9 @@ export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, greatBar
   }, [style, archetype, hero, cm, mm, terminal, longBar, estocBar, lateBar, greatBar, cross, bladeKey, gripEnd?.x, gripEnd?.z]);
   const drawn = fitting === 'bowBlank' || fitting === 'barBlank';
   const greatStock = greatBar && style !== 'scottish' && (greatBar === terminal || greatBar === 'quatrefoilBar');
+  const stockIron = bastard || !!greatStock && metal === 'iron';
   const bar = surface(metal, eng, inlaid ? 'guard' : undefined, {
-    hero: !fitting && !inlaid && finerMetal(archetype), fitting, bastard: bastard || !!greatStock && metal === 'iron', great: !!greatStock && metal === 'copper', barSpan: drawn ? def.width / 2 : undefined,
+    hero: !fitting && !inlaid && finerMetal(archetype), fitting, bastard: stockIron, great: !!greatBar, wearId: style, barSpan: drawn ? def.width / 2 : undefined,
   });
   const end = armEnd(def, terminal);
   const tipR = Math.max(end.sy, end.sz);
@@ -646,15 +647,17 @@ export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, greatBar
   // Side rings lean out in front of the cross toward the blade, their lower edge on the guard block's face
   // (just touching it: further in, the ring would run through the block).
   const tilt = 0.7;
-  const accessory = (part: 'ring' | 'leaf' | 'halfRing' | 'halfLeaf' | 'bow' | 'piercing') => {
-    const finish = surface(metal, undefined, undefined, { fitting: part, bastard });
-    return <meshStandardMaterial key={finish.key + part} {...finish.props} color={color} metalness={1} roughness={roughness} emissive={emissive} emissiveIntensity={emissiveIntensity} />;
+  const accessory = (part: 'ring' | 'leaf' | 'halfRing' | 'halfLeaf' | 'bow' | 'piercing', side = 1) => {
+    const finish = surface(metal, undefined, undefined, {
+      fitting: part, bastard: stockIron, great: !!greatBar, wearId: style + side,
+    });
+    return <meshStandardMaterial key={finish.key + part + (greatBar ? style : '')} {...finish.props} color={color} metalness={1} roughness={roughness} emissive={emissive} emissiveIntensity={emissiveIntensity} />;
   };
   const ringC = (side: 1 | -1) => [0, 0.022 * Math.cos(tilt), side * ((seatZ || block.faceZ) - 0.0007 + 0.022 * Math.sin(tilt))] as [number, number, number];
   return (
     <group position={position}>
       <mesh geometry={geo}>
-        <meshStandardMaterial key={bar.key + (fitting ?? '') + (drawn ? def.width : '')} {...bar.props} color={color} metalness={1.0} roughness={roughness} emissive={emissive} emissiveIntensity={emissiveIntensity} />
+        <meshStandardMaterial key={bar.key + (greatBar ? style : '') + (fitting ?? '') + (drawn ? def.width : '')} {...bar.props} color={color} metalness={1.0} roughness={roughness} emissive={emissive} emissiveIntensity={emissiveIntensity} />
       </mesh>
       {ends.map((side, i) => (
         <group key={side} position={frames[i].position} quaternion={frames[i].quaternion}>
@@ -668,10 +671,10 @@ export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, greatBar
       ))}
       {piercing && ends.map((side) => {
         const { x, y, angle } = foilFrame(style, def.width / 2, side);
-        return <mesh key={side} geometry={piercing} position={[x, y, 0]} rotation={[0, 0, angle]}>{accessory('piercing')}</mesh>;
+        return <mesh key={side} geometry={piercing} position={[x, y, 0]} rotation={[0, 0, angle]}>{accessory('piercing', side)}</mesh>;
       })}
       {parts.bow && ([1, -1] as const).slice(0, rings).map((side) => (
-        <mesh key={side} geometry={parts.bow!} scale={[1, 1, side]}>{accessory('bow')}</mesh>
+        <mesh key={side} geometry={parts.bow!} scale={[1, 1, side]}>{accessory('bow', side)}</mesh>
       ))}
       {bow && ([1, -1] as const).slice(0, rings).map((side) => (
         <mesh key={side} geometry={bow} rotation-y={side < 0 ? Math.PI : 0}>{accessory('halfRing')}</mesh>
