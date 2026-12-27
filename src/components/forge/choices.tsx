@@ -115,10 +115,9 @@ export function useStationChoices(station: StationId | null): StationChoices | n
     }
     const pommelArt = (style: typeof config.pommel.style) => {
       if (arch === 'armingSword') return style === 'wheel' ? 'pommel-wheel' : `pommel-armingSword-${style}`;
-      if (arch === 'longsword' || arch === 'estoc') return `pommel-${arch}-${style}`;
+      if (arch === 'longsword' || arch === 'bastardSword' || arch === 'estoc') return `pommel-${arch}-${style}`;
       if (style === 'wheel') return 'pommel-wheel-turned';
       if (arch !== 'vikingSword' && ['brazilNut', 'disc', 'pyramid', 'lobed3', 'lobed5'].includes(style)) return `pommel-${style}-plain`;
-      if (arch === 'bastardSword' && style === 'writhen') return 'pommel-bastardSword-writhen';
       return `pommel-${style}`;
     };
     cards = POMMELS.map((g) => ({ ...g, period: ofForm(g, form?.pommel), off: off(g, form?.pommel), selected: config.pommel.style === g.id, art: <PartArt name={pommelArt(g.id)} />, apply: () => update('pommel', { style: g.id }) }));
@@ -127,9 +126,9 @@ export function useStationChoices(station: StationId | null): StationChoices | n
     // A Messer's grip is wooden scales, bare or leather-covered.
     const gripArt = (material: typeof config.finish.gripMaterial) => {
       if (arch === 'armingSword') return material === 'leather' ? 'grip-leather' : `grip-armingSword-${material}`;
-      if (arch === 'longsword' || arch === 'estoc') return `grip-${arch}-${material}`;
+      if (arch === 'longsword' || arch === 'bastardSword' || arch === 'estoc') return `grip-${arch}-${material}`;
       if (material === 'leather') {
-        if (arch === 'vikingSword' || arch === 'bastardSword') return `grip-${arch}-leather`;
+        if (arch === 'vikingSword') return `grip-${arch}-leather`;
         return 'grip-leather-strip';
       }
       if (material === 'wood' && arch !== 'vikingSword') return 'grip-wood-turned';
