@@ -24,6 +24,8 @@ const SPINE_NICK_POSITIONS = [0.31, 0.58, 0.76];
 // regular scallops along the edge).
 const nickDepth = (age: number) => (age <= 1 / 3 ? 0 : age <= 2 / 3 ? (age - 1 / 3) * 3 * 0.026 : 0.026 + (age - 2 / 3) * 3 * 0.016);
 const NICK_REACH = 0.03;
+// How far to either side an estoc's facets run together where they are too thin for the screen (share of the half-width).
+const BROAD = 0.2;
 
 function edgeWear(t: number, side: 'edge' | 'spine', depth: number): number {
   if (depth <= 0 || t < 0.13 || t > 0.94) return 0;
@@ -235,6 +237,29 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
     }));
   }
 
+  // The estoc's section with its facets run together (surface.ts, THIN_FACETS). At each point, before or after it on the
+  // perimeter: the stretch of its face within BROAD to either side, and its narrowest facet. A face ends at the arrises.
+  const arrises = [0, 7, 14, ...(s.section === 'triangular' ? [] : [21]), 28].map((j) => j * steps);
+  const px = (q: number) => plain[q % N][0];
+  const stretch = (q: number, end: number) => {
+    const dir = Math.sign(end - q);
+    for (let k = q; k !== end; k += dir) {
+      const near = Math.abs(px(k) - px(q)), far = Math.abs(px(k + dir) - px(q));
+      if (far > BROAD) return k + dir * (BROAD - near) / (far - near);
+    }
+    return end;
+  };
+  const broadAt = (j: number, after: boolean) => {
+    const q = j || after ? j : N, k = arrises.findIndex((end) => (after ? end > q : end >= q));
+    const from = stretch(q, arrises[k - 1]), to = stretch(q, arrises[k]);
+    let width = 1;
+    for (let m = Math.floor(from / steps) * steps; m < to; m += steps) width = Math.min(width, Math.abs(px(m + steps) - px(m)));
+    return { from, to, width };
+  };
+  const broad = estoc ? plain.map((_, j) => [broadAt(j, false), broadAt(j, true)]) : [];
+  const chord = new THREE.Vector3(), point = (ring: THREE.Vector3[], q: number) => ring[Math.floor(q) % N].clone().lerp(ring[Math.ceil(q) % N], q % 1);
+  const broadAttr: number[] = [];
+
   // Each crease point gets two vertices: one for the face before it, one for the face after it.
   const slotA: number[] = [], slotB: number[] = [];
   let M = 0;
@@ -266,7 +291,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
       // The finish's zones: across the section (the back of a single edge at +1), along the blade, and which
       // side of the ridge a face lies on (+1 = the faces that sit in shade in the default view, 0 = no ridge).
       // `x`: where across the section the face this normal belongs to lies (a crease's two faces lie either side of it).
-      const push = (nrm: THREE.Vector3, x: number) => {
+      const push = (nrm: THREE.Vector3, x: number, after = true) => {
         const table = planes && s.section === 'hexagonal' && Math.abs(x) < .253;
         if (planes && Math.abs(x) < LONG_BEVEL) {
           // A shallow crown on the central flat. The two broad planes
@@ -304,9 +329,15 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
         const edge = narrowLand ? +(Math.abs(x) > bevel) : ground ? +(Math.abs(x) > 0.93) : edgeness[j];
         edgeAttr.push(flat ? THREE.MathUtils.lerp(edge, +(Math.abs(x) > .91), flat) : edge);
         recessAttr.push(recesses[i][j]); zoneAttr.push(cross, station, side);
+        if (!estoc) return;
+        const { from, to, width } = broad[j][+after];
+        let depth = 0, across = 0;
+        for (let k = Math.floor(from); k < to; k++) { const dx = Math.abs(px(k + 1) - px(k)); depth += dx * recesses[i][k % N]; across += dx; }
+        if (i === segments) broadAttr.push(...broadAttr.slice(-M * 4, -M * 4 + 4));
+        else { facing(chord.subVectors(point(perimeter, to), point(perimeter, from)), v, cx, cz); broadAttr.push(n.x, n.z, 1 / width, depth / across); }
       };
       if (crease[j]) {
-        push(facing(around.subVectors(perimeter[j], prev), v, cx, cz), (plain[(j - 1 + N) % N][0] + plain[j][0]) / 2);
+        push(facing(around.subVectors(perimeter[j], prev), v, cx, cz), (plain[(j - 1 + N) % N][0] + plain[j][0]) / 2, false);
         push(facing(around.subVectors(next, perimeter[j]), v, cx, cz), (plain[j][0] + plain[(j + 1) % N][0]) / 2);
       } else push(facing(around.subVectors(next, prev), v, cx, cz), plain[j][0]);
     }
@@ -348,6 +379,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   geo.setAttribute('surfEdge', new THREE.Float32BufferAttribute(edgeAttr, 1));
   geo.setAttribute('surfRecess', new THREE.Float32BufferAttribute(recessAttr, 1));
   geo.setAttribute('surfZone', new THREE.Float32BufferAttribute(zoneAttr, 3));
+  if (estoc) geo.setAttribute('surfBroad', new THREE.Float32BufferAttribute([...broadAttr, 0, 0, 0, 0, 0, 0, 0, 0], 4));
   geo.setIndex(index);
   geo.computeBoundingSphere();
   return geo;

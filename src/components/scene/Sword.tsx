@@ -79,7 +79,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const capInset = great ? roundCap ? .00175 : great.cap === 'nutCap' ? .0033 : .00077
     : lateCap === 'raisedCap' || lateCap === 'nutCap' ? .0034
     : lateCap === 'estocDisc' || lateCap === 'estocWheel' ? .00065
-    : lateCap === 'ornateCap' ? .0024
+    : lateCap === 'ornateCap' ? .0002   // The foot is as wide as the leather only at its very top.
     : lateCap === 'longSpiral' ? .0016
     : saddled ? -.00185 : style === 'writhen' ? .00025 : capName === 'longDisc' ? .0014
     : capName === 'longOrnate' && config.finish.gripMaterial === 'wood' ? .0054 : wheelSeat ? .0022
