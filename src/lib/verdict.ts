@@ -53,7 +53,7 @@ export function smithVerdict(config: SwordConfig): SmithVerdict {
             : config.finish.hardwareTone === 'gilt'
               ? 'Fire-gilt fittings. A sword for the hall.'
               : faithful
-                ? 'Made as the original was made.'
+                ? 'As near the original as I could make it.'
                 : !form
                   ? 'Made to your order.'
                   : off === 0
