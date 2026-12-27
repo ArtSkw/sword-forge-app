@@ -6,7 +6,7 @@ export const VIKING_HALF = { vikingKent: .0092, vikingGicelin: .00505, vikingCur
 export const vikingFiles = {
   vikingKent: 'viking-kent', vikingGicelin: 'viking-gicelin', vikingCurved: 'viking-curved', vikingLong: 'viking-long',
   vikingThree: 'viking-three', vikingDisc: 'viking-disc', vikingWheel: 'viking-wheel', vikingOrnate: 'viking-ornate',
-  vikingFrankish: 'viking-frankish',
+  vikingFrankish: 'viking-frankish', vikingLobes: 'viking-lobes',
 };
 
 export function vikingGuard({ archetype, form, guard }: SwordConfig) {
@@ -25,8 +25,9 @@ export function vikingGuard({ archetype, form, guard }: SwordConfig) {
 
 // The plain disc and the short straight bar are common stock. The Kent
 // leaves, the type H crown and the Frankish die belong to their own hilts.
+// The free three lobes hang from a level bar: its silver is laid square to it.
 const caps = {
-  lobed3: 'threeCap', disc: 'vikingDisc', wheel: 'vikingWheel', ornate: 'vikingOrnate', writhen: 'longSpiral',
+  lobed3: 'vikingLobes', disc: 'vikingDisc', wheel: 'vikingWheel', ornate: 'vikingOrnate', writhen: 'longSpiral',
   scentStopper: 'stopperCap', fishtail: 'tail', brazilNut: 'nutCap', pyramid: 'estocPyramid', lobed5: 'lobed5',
 } as const;
 export function vikingCap({ archetype, form, pommel: { style } }: SwordConfig) {

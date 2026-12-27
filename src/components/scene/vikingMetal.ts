@@ -4,7 +4,7 @@ import type { Fitting } from './fittings';
 const marks: Partial<Record<Fitting, number>> = {
   vikingKent: 1, vikingThree: 2, vikingDisc: 3, vikingGicelin: 4, vikingCurved: 5, vikingLong: 6, nutCap: 7,
   vikingWheel: 8, vikingOrnate: 9, longSpiral: 10, stopperCap: 11, tail: 12,
-  vikingFrankish: 13, estocPyramid: 14, threeCap: 15,
+  vikingFrankish: 13, estocPyramid: 14, vikingLobes: 15,
 };
 export const northernMark = (part?: Fitting) => part ? marks[part] ?? 0 : 0;
 

@@ -1,10 +1,12 @@
 import { roundLobes } from './vikingFittings';
+import { wheelNeck } from './bastardFit';
 import type { BASTARD_CAP } from '../../lib/bastardHilt';
 import type { estocCaps, EstocCounter } from '../../lib/estoc';
 import type { GreatCap } from '../../lib/greatsword';
 import type { vikingCap } from '../../lib/vikingHilt';
 import type { BufferGeometry } from 'three';
 import type { CAP_HALF } from '../../lib/hilt';
+import { isGreatFitting } from './fittings';
 import { figPommel } from './heroPommel';
 import type { ArchetypeKey, HardwareTone, PommelStyle } from '../../store/configStore';
 import { useEffect, useLayoutEffect, useMemo } from 'react';
@@ -48,11 +50,16 @@ export function Pommel({ fitted, cap, archetype, tone, engraved, enamel, inlaid,
   const fitting = fitted && archetype === 'armingSword' && style === 'pyramid' ? 'armingPyramid' : fitted && cap ? cap : fitted && style !== 'brazilNut' ? style : undefined;
   // The ribs of the writhen pommel are its ornament: the silver stays on the cross.
   const wire = inlaid && (viking || fitting) && fitting !== 'longSpiral' ? 'pommel' : undefined;
-  const body = surface(metal, wire && !face ? undefined : eng, wire, { hero: !fitting && !wire && finerMetal(archetype), fitting, bastard: archetype === 'bastardSword', north: archetype === 'vikingSword' });
+  const stock = archetype === 'greatsword' && fitting && !isGreatFitting(fitting);
+  const body = surface(metal, wire && !face ? undefined : eng, wire, { hero: !fitting && !wire && finerMetal(archetype), fitting, bastard: archetype === 'bastardSword' || !!stock && metal === 'iron', great: !!stock && metal === 'copper', north: archetype === 'vikingSword' });
 
   // Only the procedural geometries belong to this mount. The loaded mesh is shared.
   const round = archetype === 'vikingSword' && cap === 'lobed5';
-  const geo = useMemo(() => fitted && round ? roundLobes(fitted) : fitted ?? (hero ? figPommel() : pommelGeometry(style, archetype === 'bastardSword', archetype === 'greatsword' || archetype === 'vikingSword')), [fitted, hero, style, archetype, round]);
+  const geo = useMemo(() => {
+    if (fitted && round) return roundLobes(fitted);
+    if (fitted && archetype === 'bastardSword' && (cap === 'estocDisc' || cap === 'estocWheel')) return wheelNeck(fitted);
+    return fitted ?? (hero ? figPommel() : pommelGeometry(style, archetype === 'bastardSword', archetype === 'greatsword' || archetype === 'falchion' || archetype === 'vikingSword'));
+  }, [fitted, hero, style, archetype, cap, round]);
   useEffect(() => () => { if (geo !== fitted) geo.dispose(); }, [fitted, geo]);
 
   const metalProps = { color, metalness: 1, emissive, emissiveIntensity };

@@ -1,7 +1,7 @@
 import { longGrind } from './hilt';
 import type { ArchetypeKey, BladeWidth, FullerStyle, SwordConfig } from '../store/configStore';
 import { SWORD_TYPES } from '../presets/swordTypes';
-import { BLADE_PROFILES } from '../presets/catalogue';
+import { BLADE_PROFILES, FORMS } from '../presets/catalogue';
 import { BLADE_LENGTHS } from '../components/scene/dimensions';
 import { sectionArea, sectionHalfThickness, type Section } from '../presets/bladeSections';
 import type { BladeProfile, RicassoCover } from '../presets/forge';
@@ -90,9 +90,16 @@ function build(archetype: ArchetypeKey, profile: BladeProfile | undefined, blade
   };
 }
 
+// The two-hander blades as first released. A link made then still opens with them (blade.legacySize).
+const LEGACY_BLADES: Record<string, Partial<BladeProfile>> = {
+  gothic: { widthCm: 5.8 },
+  montante: { cm: 122, widthCm: 4.8, ricasso: { cm: 19, cover: 'bare', hooks: 'lugs' } },
+};
+
 export function bladeSpec(config: SwordConfig): BladeSpec {
   const profiles = BLADE_PROFILES[config.archetype] ?? [];
   const profile = profiles.find((p) => p.id === config.blade.profile) ?? profiles[0];
+  if (config.archetype === 'greatsword' && config.blade.legacySize) return build('greatsword', { ...profile, ...LEGACY_BLADES[profile.id] }, config.blade);
   const spec = build(config.archetype, profile, config.blade);
   if (config.archetype === 'greatsword') {
     if (profile?.id === 'montante') return { ...spec, montante: true, roundPoint: true, taperEnd: .958, midWidth: .56, shoulder: .023, halfThick: .0044 };
@@ -121,19 +128,21 @@ export function bladeSpec(config: SwordConfig): BladeSpec {
       taperEnd: .834, midWidth: .702, pointEase: 1.76, shoulder: 0.016, fullerStart: 0, fullerEnd: 0.558 };
   }
   // The same profile choice follows the dimensions of its museum blade on these hilts.
+  // Links made before the measured hilts carry another grip length: they keep the profile's usual blade.
   if (config.archetype === 'bastardSword') {
+    const form = FORMS.bastardSword?.find((f) => f.id === config.form && f.gripCm === config.grip.cm)?.id;
     const measured = (length: number, halfWidth: number, taperEnd: number, midWidth: number, pointEase: number) =>
       ({ ...spec, length, halfWidth, halfThick: sectionHalfThickness(spec.section, halfWidth), taperEnd, midWidth, pointEase });
-    if (config.form === 'blued' && profile?.id === 'fullered') return measured(.923, .0245, .797, .407, 1.65);
+    if (form === 'blued' && profile?.id === 'fullered') return measured(.923, .0245, .797, .407, 1.65);
     if (profile?.id === 'xva') {
       // A stiff, almost flat diamond. The edges converge from the hilt.
-      const blade = config.form === 'hookedCross' ? measured(1.038, .029, .867, .39, .31)
+      const blade = form === 'hookedCross' ? measured(1.038, .029, .867, .39, .31)
         : measured(spec.length, spec.halfWidth, .855, .432, .29);
       return { ...blade, diamondCrown: .092 };
     }
     if (profile?.id === 'xviiib') {
       // More stock along the edge and a convex grind, turning in later.
-      const blade = config.form === 'raisedWheel' ? measured(.937, .026, .846, .499, 1.45)
+      const blade = form === 'raisedWheel' ? measured(.937, .026, .846, .499, 1.45)
         : measured(spec.length, spec.halfWidth, .837, .612, 1.45);
       return { ...blade, diamondCrown: .62 };
     }

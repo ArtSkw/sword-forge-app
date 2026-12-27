@@ -6,7 +6,10 @@ import {
 import { GUARDS_BY_TYPE } from '../presets/guardShapes';
 import { offersPatternWelded } from '../presets/finishCharacter';
 import { HILT_OPTIONS, silverWire } from './hilt';
-import { applyForm, formsOf } from './forms';
+import { applyForm, currentForm, currentProfile, formsOf } from './forms';
+import { bladeSpec, profileSpec } from './bladeSpec';
+import { falchionParts } from './falchion';
+import { greatParts } from './greatsword';
 import { estocParts } from './estoc';
 import { vikingBinding, vikingCap, vikingGuard } from './vikingHilt';
 import { bastardParts } from './bastardHilt';
@@ -126,6 +129,7 @@ const SCHEMA: Record<Group, Record<string, Field>> = {
     section: { check: oneOf((a) => (SECTION_CHOICES[a] ? uniq([...SECTION_CHOICES[a]!, SWORD_TYPES[a].section, ...profiles(a).map((p) => p.section)]) : [])) },
     ricasso: { check: oneOf((a) => (a === 'greatsword' ? RICASSO_CHOICES.map((r) => r.id) : [])) },
     flame: { check: flag((a) => a === 'greatsword') },
+    legacySize: { check: oneOf((a) => (a === 'greatsword' ? [true] : [])) },
   },
   guard: {
     style: { required: true, check: oneOf((a) => GUARDS_BY_TYPE[a]) },
@@ -198,6 +202,9 @@ export function encodeSwordHash(config: SwordConfig, bladeName = ''): string {
   const base = baseFor(config.archetype, config.form);
   const payload: SharedPayload = { v: LINK_VERSION[config.archetype] ?? 3, a: config.archetype };
   if (config.form && config.form !== formsOf(base)[0]?.id) payload.f = config.form;
+  // Omitted f identifies the first Form in earlier links. An explicitly
+  // unnamed sword keeps the plain fittings even at the same dimensions.
+  if (config.archetype === 'falchion' && !config.form) payload.f = '';
   const cleanName = sanitizeBladeName(bladeName);
   if (cleanName) payload.n = cleanName;
   const b = diffGroup(config.blade, base.blade);
@@ -239,6 +246,7 @@ export function decodeSwordHash(hashIn: string): { config: SwordConfig; bladeNam
       pommel: mergeGroup('pommel', arch, base.pommel, data.p),
       finish: mergeGroup('finish', arch, base.finish, data.x),
     };
+    if (arch === 'falchion' && data.f === '') config.form = undefined;
     // Links made before v 2 left the Swiss writhen sword's fittings out: they were dark iron then.
     const version = typeof data.v === 'number' ? data.v : 1;
     if (version < 2 && arch === 'bastardSword' && config.form === 'swiss' && !(isRecord(data.x) && 'hardwareTone' in data.x)) config.finish = { ...config.finish, hardwareTone: 'darkIron' };
@@ -255,9 +263,10 @@ export function decodeSwordHash(hashIn: string): { config: SwordConfig; bladeNam
       config.guard = { ...config.guard, rings: 1 };
     }
     // Greatswords used the same red dye on both early Forms. Preserve the old
-    // spans and hand lengths unless the link supplies or clears them.
+    // blades, spans and hand lengths unless the link supplies or clears them.
     if (version < 4 && arch === 'greatsword') {
       const toledo = config.form === 'montante';
+      config.blade = { ...config.blade, legacySize: true };
       if (!(isRecord(data.r) && 'shape' in data.r)) config.grip = { ...config.grip, shape: 'twoStage' };
       if (!(isRecord(data.g) && 'cm' in data.g)) config.guard = { ...config.guard, cm: toledo ? 40 : undefined };
       if (!toledo) {
@@ -327,6 +336,51 @@ if (import.meta.env.DEV) {
             console.error('[shareUrl] the Viking sword lost a fitting', form.id, edit);
         }
       }
+      if (a === 'falchion') {
+        const original = falchionParts(c);
+        const keys = ['cross', 'disc', 'handle'] as const;
+        const free = decodeSwordHash(encodeSwordHash({ ...c, form: undefined }))?.config;
+        if (!free || keys.some(k => original[k] && original[k] === falchionParts(free)[k]))
+          console.error('[shareUrl] the free falchion took a named fitting', form.id);
+        const edits: [Partial<SwordConfig>, typeof keys[number] | undefined][] = [
+          [{ finish: { ...c.finish, gripColor: '#92512e', age: 1, hardwareTone: 'gilt', steelFinish: 'polished' } }, undefined],
+          [{ blade: { ...c.blade, profile: 'short' }, guard: { ...c.guard, engraved: !c.guard.engraved }, pommel: { ...c.pommel, engraved: !c.pommel.engraved } }, undefined],
+          [{ guard: { ...c.guard, terminal: 'finial' } }, 'cross'],
+          [{ guard: { ...c.guard, cm: 21 } }, 'cross'],
+          [{ pommel: { ...c.pommel, style: 'wheel' } }, form.hilt ? undefined : 'disc'],
+          [{ grip: { ...c.grip, cm: 14 } }, 'handle'],
+          [{ finish: { ...c.finish, gripMaterial: 'cord' } }, 'handle'],
+        ];
+        for (const [edit, changed] of edits) {
+          const back = decodeSwordHash(encodeSwordHash({ ...c, ...edit }))?.config;
+          const parts = back && falchionParts(back);
+          if (!parts || keys.some(k => (parts[k] !== original[k]) !== (k === changed)))
+            console.error('[shareUrl] the falchion lost a fitting', form.id, edit);
+        }
+      }
+      if (a === 'greatsword') {
+        const original = greatParts(c)!;
+        const edits: [Partial<SwordConfig>, 'bar' | 'cap' | 'hide' | undefined][] = [
+          [{ finish: { ...c.finish, gripColor: '#6b1e19', age: 1, hardwareTone: 'gilt', steelFinish: 'satin' } }, undefined],
+          [{ blade: { ...c.blade, flame: true }, guard: { ...c.guard, engraved: true }, pommel: { ...c.pommel, engraved: true } }, undefined],
+          [{ guard: { ...c.guard, terminal: 'hooked' } }, 'bar'],
+          [{ guard: { ...c.guard, cm: 34 } }, 'bar'],
+          [{ guard: { ...c.guard, rings: 1 } }, 'bar'],
+          [{ pommel: { ...c.pommel, style: 'disc' } }, 'cap'],
+          [{ grip: { ...c.grip, shape: 'waisted' } }, 'hide'],
+          [{ grip: { ...c.grip, cm: 30 } }, 'hide'],
+          [{ finish: { ...c.finish, gripMaterial: 'wood' } }, 'hide'],
+        ];
+        const keys = ['bar', 'cap', 'hide'] as const;
+        const free = greatParts({ ...c, form: undefined })!;
+        if (keys.some(k => !original[k] || original[k] === free[k])) console.error('[shareUrl] the two-hander needs its own fitting', form.id);
+        for (const [edit, changed] of edits) {
+          const back = decodeSwordHash(encodeSwordHash({ ...c, ...edit }))?.config;
+          const parts = back && greatParts(back);
+          if (!parts || keys.some(k => (parts[k] !== original[k]) !== (k === changed)))
+            console.error('[shareUrl] the two-hander lost a fitting', form.id, edit);
+        }
+      }
       if (a === 'bastardSword') {
         const original = bastardParts(c);
         const edits: [Partial<SwordConfig>, 'bar' | 'cap' | 'wrap' | undefined][] = [
@@ -354,6 +408,7 @@ if (import.meta.env.DEV) {
   for (const f of ['blued', 'raisedWheel', 'hookedCross']) {
     const saved = decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v: 3, a: 'bastardSword', f })))?.config;
     if (!saved || saved.grip.cm !== (f === 'blued' ? 30.5 : undefined) || saved.guard.cm !== (f === 'raisedWheel' ? 25.4 : undefined)
+      || bladeSpec(saved).length !== profileSpec('bastardSword', currentProfile(saved)!).length
       || canon(saved) !== canon(decodeSwordHash(encodeSwordHash(saved))?.config)) console.error('[shareUrl] the hand-and-a-half sword changed size', f);
   }
   const imperial = (v: number, style?: string) => decodeSwordHash('s=' + toBase64Url(JSON.stringify({
@@ -393,6 +448,15 @@ if (import.meta.env.DEV) {
   for (const f of ['conyers', 'thorpe']) {
     const plain = decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v: 3, a: 'falchion', f })))?.config;
     if (!plain || plain.guard.engraved || plain.pommel.engraved || plain.pommel.enamel) console.error('[shareUrl] the earlier falchion acquired engraving');
+  }
+  // Each released two-hander, and its hilt on the Montante's blade: blade, width, grip and cross in cm.
+  const released = { montante: [122, 4.8, 38, 40], gothic: [117, 5.8, 28, undefined], earlyTwoHander: [117, 5.8, 27, undefined] };
+  const size = (c: SwordConfig) => { const { length, halfWidth } = bladeSpec(c); return canon([Math.round(length * 1000) / 10, Math.round(halfWidth * 2000) / 10, c.grip.cm, c.guard.cm]); };
+  for (const [f, own] of Object.entries(released)) for (const v of [1, 2, 3]) for (const profile of [undefined, 'montante']) {
+    const saved = decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v, a: 'greatsword', f, b: { profile } })))?.config;
+    const again = saved && decodeSwordHash(encodeSwordHash(saved))?.config;
+    if (!saved || size(saved) !== canon(profile ? [122, 4.8, own[2], own[3]] : own) || canon(again) !== canon(saved)
+      || bladeSpec(applyForm(saved, currentForm(saved)!)).length !== bladeSpec(baseFor('greatsword', f)).length) console.error('[shareUrl] a two-hander shared earlier changed size', f, v, profile);
   }
   const hostile = toBase64Url('{"v":1,"a":"armingSword","g":{"cm":1e9,"style":"nope","mm":{},"__proto__":{"x":1}},"x":{"gripColor":1,"age":1e999},"b":{"length":"huge"}}');
   const got = decodeSwordHash(`s=${hostile}`)?.config, def = baseFor('armingSword');

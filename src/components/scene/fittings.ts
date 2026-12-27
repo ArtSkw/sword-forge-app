@@ -1,10 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Mesh, RepeatWrapping, TextureLoader, MathUtils, type Texture, Float32BufferAttribute, type BufferGeometry, type WebGLRenderer } from 'three';
+import { Mesh, TextureLoader, MathUtils, type Texture, Float32BufferAttribute, type BufferGeometry, type WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { armingBar, armingCap, fittedCap, longswordBar } from '../../lib/hilt';
 import { bastardParts } from '../../lib/bastardHilt';
-import { greatFiles, greatParts } from '../../lib/greatsword';
-import { falchionFiles, falchionParts } from '../../lib/falchion';
+import { greatCaps, greatFiles, greatParts } from '../../lib/greatsword';
+import { falchionCaps, falchionFiles, falchionParts } from '../../lib/falchion';
 import { VIKING_HALF, vikingBinding, vikingCap, vikingFiles, vikingGuard } from '../../lib/vikingHilt';
 import { LOW_TIER } from '../../lib/tier';
 import type { SwordConfig } from '../../store/configStore';
@@ -73,12 +73,11 @@ async function readPart(part: Fitting) {
   ]);
   if (cuts) { cuts.anisotropy = 4; incisions[part] = cuts; }
   relief.anisotropy = 4;
-  if (part === 'wire' || part === 'cord') relief.wrapS = relief.wrapT = RepeatWrapping;
   const mesh = scene.children[0];
   if (!(mesh instanceof Mesh) || !['uv', 'normal', 'tangent', '_wire'].every(k => mesh.geometry.hasAttribute(k))) throw Error('Incomplete fitting');
   tooling[part].value = relief;
   const geo: BufferGeometry = mesh.geometry;
-  if (LOW_TIER && (part === 'three' || part === 'five' || part === 'threeCap' || part === 'fiveCap' || part === 'tail' || part === 'ring')) smoothCasting(geo);
+  if (LOW_TIER && (part === 'three' || part === 'five' || part === 'threeCap' || part === 'fiveCap' || part === 'vikingLobes' || part === 'tail' || part === 'ring')) smoothCasting(geo);
   if (part === 'estocOrnate') estocBraid(geo, LOW_TIER);
   geo.computeBoundingBox();
   if (part in VIKING_HALF || part === 'pierced' || part === 'messer' || part.endsWith('Cross') || part.endsWith('Bar') || part in longBars || part === 'hooks' || part === 'square' || part === 'dragons' || part === 'cross' || part === 'bar' || part === 'quillons') {
@@ -158,7 +157,7 @@ type Choice = EstocPart | keyof typeof customFiles | keyof typeof greatFiles | k
 const choices = Object.fromEntries((Object.keys({ ...estocFiles, ...customFiles, ...greatFiles, ...falchionFiles }) as Choice[]).map(id => [id, assembly(id)])) as Record<Choice, ReturnType<typeof assembly<Choice>>>;
 const laterCaps = {
   vikingWheel: assembly('vikingWheel'), vikingOrnate: assembly('vikingOrnate'), vikingDisc: assembly('vikingDisc'),
-  threeCap: choices.threeCap, longSpiral: caps.longSpiral, nutCap: choices.nutCap,
+  vikingLobes: assembly('vikingLobes'), longSpiral: caps.longSpiral, nutCap: choices.nutCap,
   stopperCap: choices.stopperCap, tail: choices.tail, estocPyramid: choices.estocPyramid, lobed5: lobes,
 };
 const northern = {
@@ -168,7 +167,7 @@ const northern = {
 };
 const foils = assembly('quatrefoilBar', 'piercing');
 const knife = assembly('scales', 'nagel');
-const knifeWood = assembly('tang', 'stud', 'ash');
+const knifeWood = assembly('tang', 'stud');
 function setOf(config: SwordConfig) {
   const type = config.archetype;
   if (type === 'armingSword') return arming;
@@ -212,10 +211,11 @@ function earlySets(config: SwordConfig): (Assembly | undefined)[] {
   }
   if (config.archetype === 'falchion') {
     const { cross, disc, handle, knife: messer } = falchionParts(config), wrap = config.finish.gripMaterial;
+    const grip = messer ? (handle || wrap === 'wood' ? knife : choices.nagel) : handle && choices[handle];
     return [
-      cross && choices[cross], disc && choices[disc], messer ? knife : handle && choices[handle],
+      cross && choices[cross], disc && choices[disc], grip,
       messer ? choices[config.grip.cap ?? 'beak'] : undefined,
-      !messer ? undefined : wrap === 'wood' ? knifeWood : wrap === 'wire' || wrap === 'cord' ? choices[wrap] : undefined,
+      messer && wrap === 'wood' ? knifeWood : undefined,
     ];
   }
   if (config.archetype === 'longsword') {
@@ -310,13 +310,25 @@ export function prepareBastardHilts(gl: WebGLRenderer) {
 }
 
 /** The hilts of the Greatsword's Forms, once the first sword has appeared. */
-export function prepareGreatHilts(gl: WebGLRenderer) {
+export function prepareGreatHilts(gl: WebGLRenderer, station?: string | null) {
+  if (station === 'guard') return warmSets(gl, [
+    choices.plain, choices.knob, choices.finial, choices.flared, choices.hooked,
+    choices.plainBar, choices.knobBar, choices.finialBar, choices.flaredBar, choices.hookedBar, foils, choices.bow,
+  ]);
+  if (station === 'pommel') return warmSets(gl, Object.values(greatCaps).map(part => choices[part]));
+  if (station === 'grip') return warmSets(gl, [choices.plainCord]);
+  if (station === 'blade') return warmSets(gl, [choices.cover]);
+  if (station) return;
   const parts = ['toledoBar', 'toledoCap', 'toledoHide', 'bow', 'gothicBar', 'gothicCap', 'gothicCord', 'englishBar', 'englishCap', 'englishHide'] as const;
   warmSets(gl, parts.map(part => choices[part]));
 }
 
 /** The hilts of the Falchion's Forms, once the first sword has appeared. */
-export function prepareFalchion(gl: WebGLRenderer) {
+export function prepareFalchion(gl: WebGLRenderer, station?: string) {
+  if (station === 'guard') return warmSets(gl, [choices.plain, choices.knob, choices.finial, choices.flared, choices.hooked, choices.quatrefoil]);
+  if (station === 'pommel') return warmSets(gl, [...Object.values(falchionCaps).map(part => choices[part]), choices.beak, choices.cylinder]);
+  if (station === 'grip') return warmSets(gl, [knife, knifeWood, choices.beak, choices.estocDisc]);
+  if (station) return;
   const parts = ['conyers', 'arms', 'ash', 'pierced', 'beasts', 'hide', 'messer', 'cylinder'] as const;
   warmSets(gl, [...parts.map(part => choices[part]), knife]);
 }

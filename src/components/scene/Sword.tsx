@@ -1,7 +1,7 @@
 import { falchionHilt, fittingsReady, greatHilt, useEarlyHilts, useFittings } from './fittings';
 import { bastardParts, BASTARD_CAP } from '../../lib/bastardHilt';
 import { estocChoice } from '../../lib/estoc';
-import { GREAT_CAP, greatShape } from '../../lib/greatsword';
+import { GREAT_CAP } from '../../lib/greatsword';
 import { falchionParts } from '../../lib/falchion';
 import { paleBronze, vikingCap, vikingGuard } from '../../lib/vikingHilt';
 import { useLayoutEffect } from 'react';
@@ -11,7 +11,7 @@ import { getSwordMaterialRecipes } from '../../presets/materialRecipes';
 import { Blade } from './Blade';
 import { bladeSpec } from '../../lib/bladeSpec';
 import { armingBar, fittedCap, longswordBar, hiltSpec, silverWire } from '../../lib/hilt';
-import { currentForm } from '../../lib/forms';
+import { greatShape, currentForm } from '../../lib/forms';
 import { DEFAULT_GRIP_SHAPE, inlayOffered } from '../../presets/forge';
 import { POMMEL_HALF_HEIGHTS, POMMEL_SCALE } from '../../presets/pommelProfiles';
 import { fitToBlade, guardDef } from '../../presets/guardShapes';
@@ -81,16 +81,20 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const roundCap = great?.cap === 'greatWheel' || great?.cap === 'greatDisc' || great?.cap === 'greatOrnate';
   const faceOn = northernCap === 'vikingDisc' || northernCap === 'vikingWheel' || northernCap === 'vikingOrnate';
   const neck = northernCap === 'longSpiral' ? .69 : northernCap === 'stopperCap' || northernCap === 'tail' ? .83 : 1;
-  const capInset = great ? roundCap ? .0038 : .00077
+  const capInset = great ? roundCap ? .00175 : great.cap === 'nutCap' ? .0033 : great.cap === 'threeCap' || great.cap === 'fiveCap' ? .0013 : .00077
     : northernCap === 'nutCap' ? .0044 : northernCap ? faceOn ? hide ? .00555 : .0065 : .0016
     : lateCap === 'raisedCap' || lateCap === 'nutCap' ? .0034
     : lateCap === 'estocDisc' || lateCap === 'estocWheel' ? .00065
-    : lateCap === 'ornateCap' ? .0024
+    : lateCap === 'ornateCap' ? .0002   // The foot is as wide as the leather only at its very top.
     : lateCap === 'longSpiral' ? .0016
     : saddled ? -.00185 : style === 'writhen' ? .00025 : capName === 'longDisc' ? .0014
     : capName === 'longOrnate' && config.finish.gripMaterial === 'wood' ? .0054 : wheelSeat ? .0022
     : armingCross && capName ? .0024 : armingCross && (style === 'disc' || style === 'ornate') ? .0038 : .0016;
-  const discSeat = style === 'disc' || style === 'wheel' || style === 'ornate' ? .0052 : style === 'scentStopper' ? .002 : .0008;
+  const discSeat = parts.disc === 'arms' || parts.disc === 'beasts' ? .0052
+    : parts.disc === 'estocDisc' || parts.disc === 'estocWheel' ? .00065
+    : parts.disc === 'ornateCap' ? .0002 : parts.disc === 'nutCap' ? .0034 : .0008;
+  const stockDisc = parts.disc !== 'arms' && parts.disc !== 'beasts' && parts.disc !== 'falchionTwist' && parts.disc;
+  const discY = stockDisc ? pommelY + pommelHalfH - BASTARD_CAP[stockDisc].centre : pommelY;
   const gripBottom = disc && !only ? gripBottomY - discSeat : cap && !only ? gripBottomY - capInset : wheel && !only ? gripBottomY - sink : gripBottomY + gripInset;
 
   const capCentre = lateCap && cap ? BASTARD_CAP[lateCap].centre : POMMEL_HALF_HEIGHTS[style];
@@ -109,7 +113,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   // decorated by its inlay: an engraving chosen before rests until the inlay is taken off.
   const inlaid = inlayOffered(config) && !!config.guard.wire;
   // The drawn wire takes the warm tone of the gilt fittings.
-  const wireColor = (config.archetype === 'longsword' || config.archetype === 'bastardSword' || config.archetype === 'vikingSword') && config.finish.hardwareTone === 'gilt' ? '#d9af68' : materials.hardware.color;
+  const wireColor = (config.archetype === 'longsword' || config.archetype === 'bastardSword' || config.archetype === 'falchion' || config.archetype === 'vikingSword') && config.finish.hardwareTone === 'gilt' ? '#d9af68' : materials.hardware.color;
   const gripMetal = { silver: silverWire(config), color: wireColor, roughness: materials.hardware.roughness, tone: (config.finish.hardwareTone === 'brass' || config.finish.hardwareTone === 'bronze' ? 'copper' : 'iron') as 'iron' | 'copper' };
 
   return (
@@ -168,7 +172,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
         gripBottomY={gripBottomY}
       />}
       {(!only || only === 'grip') && (messer ? (
-        falchion?.scales ? <KnifeHilt parts={falchion} config={config} materials={materials} top={gripTopY} bottom={gripBottomY} guardY={guardY} /> :
+        falchion?.nagel ? <KnifeHilt parts={falchion} metal={gripMetal} tooled={parts.handle === 'scales'} config={config} materials={materials} top={gripTopY} bottom={gripBottomY} guardY={guardY} /> :
         <MesserHilt
           gripTopY={gripTopY}
           gripBottomY={gripBottomY}
@@ -181,8 +185,8 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
         />
       ) : (
       <Beat scope={config.archetype} k={`${config.finish.gripMaterial}|${config.grip.shape ?? ''}`} soft={config.finish.gripMaterial !== 'wire'}>
-      {handle && parts.handle && parts.handle !== 'scales' ? (
-        <FalchionGrip part={parts.handle} geo={handle} materials={materials} lengthScale={(gripTop - gripBottom) / .11} y={(gripTop + gripBottom) / 2} />
+      {handle && parts.handle && parts.handle !== 'scales' && parts.disc ? (
+        <FalchionGrip part={parts.handle} disc={parts.disc} geo={handle} materials={materials} lengthScale={(gripTop - gripBottom) / .11} y={(gripTop + gripBottom) / 2} />
       ) : <Grip
         hide={hide}
         binding={binding}
@@ -190,18 +194,18 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
         estocWrap={estoc.wrap}
         greatGrip={great?.hide}
         horn={horn}
-        wheelSeat={!!cap && (wheelSeat || lateCap === 'estocDisc' || lateCap === 'estocWheel')}
+        wheelSeat={!!disc && (style === 'disc' || style === 'wheel' || style === 'ornate') || !!cap && (roundCap || wheelSeat || lateCap === 'estocDisc' || lateCap === 'estocWheel')}
         tailSeat={!!cap && capName === 'castillonTail'}
-        slimNeck={!!cap && (lateCap === 'longSpiral' || lateCap === 'bluedCap' || capName === 'longDisc' || capName === 'longSpiral' || capName === 'lobed5')}
+        slimNeck={!!disc && style === 'writhen' || !!cap && (lateCap === 'longSpiral' || lateCap === 'bluedCap' || capName === 'longDisc' || capName === 'longSpiral' || capName === 'lobed5')}
         rolled={config.archetype === 'vikingSword' && (config.form === 'jarlThree' || config.form === 'gicelin')}
-        roundSeat={faceOn ? !!cap : !!cross && (config.archetype === 'longsword' || lateBar === 'longBar')}
+        roundSeat={faceOn ? !!cap : !!forgedBar || !!cross && (config.archetype === 'longsword' || lateBar === 'longBar')}
         slimBar={!!cross && !!armingCross && armingCross !== 'cross'}
         slender={silverWire(config) && !wheel}
         smallNeck={!!armingCross && !!cap && style === 'writhen'}
         footScale={northernCap ? neck : wheel && !hide ? .76 : armingCross && cap && (style === 'disc' || style === 'fishtail' || style === 'ornate' || style === 'lobed5') ? .76 : 1}
         capInset={northernCap && cap && !only ? capInset : 0}
-        narrowSeat={!!wheel || !!cap && (!!great || !!lateCap || !!armingCross || !!capName || style === 'lobed5' || style === 'writhen')}
-        archetype={config.archetype}
+        narrowSeat={!!disc || !!wheel || !!cap && (!!great || !!lateCap || !!armingCross || !!capName || style === 'lobed5' || style === 'writhen')}
+        archetype={config.archetype === 'falchion' ? 'bastardSword' : config.archetype}
         length={gripTop - gripBottom}
         shape={shape}
         material={materials.grip.material}
@@ -214,7 +218,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
       ))}
 {!messer && show('pommel') && (
       <Beat scope={config.archetype} k={config.pommel.style}>
-      {disc && parts.disc ? <FalchionMetal part={parts.disc} geo={disc} config={config} materials={materials} y={pommelY} /> :
+      {disc && parts.disc ? <FalchionMetal part={parts.disc} geo={disc} config={config} materials={materials} y={discY} /> :
       <Pommel
         fitted={wheel ?? cap}
         cap={great?.cap ?? lateCap ?? capName}

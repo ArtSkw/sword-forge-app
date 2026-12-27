@@ -56,7 +56,8 @@ export interface SwordConfig {
   // shape overrides the archetype taper.
   form?: string;
   // section / ricasso / flame: the user's choices on top of the profile (omitted = the profile's own).
-  blade: { length: BladeLength; width: BladeWidth; fuller: FullerStyle; profile?: string; shape?: BladeShape; section?: Section; ricasso?: 'none' | RicassoCover; flame?: boolean };
+  blade: { length: BladeLength; width: BladeWidth; fuller: FullerStyle; profile?: string; shape?: BladeShape; section?: Section; ricasso?: 'none' | RicassoCover; flame?: boolean;
+    legacySize?: true };   // A greatsword blade shared before the profiles were measured again.
   // terminal / ecusson / rings: omitted = the guard style's own (see lib/hilt.ts).
   // cm: the cross tip to tip (omitted = the guard style's own length on this type).
   // mm: the cross's measured section, its height along the blade and its depth front to back, [centre, ends] in mm,

@@ -37,8 +37,9 @@ export const FILING = /* glsl */ `
           if (uHandStock > .5) {
             // Let the strokes follow the return across the narrow face too.
             path = uHandStock > 1.5 ? pos + vec2(.18, .27) * vSurfPos.z
-              : vEngraveUv + vec2(0., .54 * vSurfPos.z);
+              : vEngraveUv;
           }
+          if (uBlued && vWire.w < .5) path = pos;
           vec2 stroke = uHandStock > .5 ? vec2(.084, .019) : vec2(.04, .025);
           vec3 file = texture2D(uHeroMap, path / stroke).rgb;
           float pass = texture2D(uHeroMap, path / vec2(.032, .046) + .43).r;
@@ -50,12 +51,20 @@ export const FILING = /* glsl */ `
           if (uHandStock > .5) {
             filing = (.52 * file.r + .19 * pass - .355) * uHeroReady;
             if (uHandStock > 1.5) filing *= 1. - .79 * smoothstep(.47, .94, abs(vSurfNormal.y));
+            #ifdef SURF_FALCHION
+            // The face chart collapses across the top of a flat arm.
+            // There the file travels in the same direction across its depth.
+            else {
+              vec2 top = vec2(path.x, vSurfPos.z);
+              float strokes = texture2D(uHeroMap, top / stroke).r - .5;
+              filing = mix(.43 * strokes * uHeroReady, filing, smoothstep(.13, .76, abs(vSurfNormal.z)));
+            }
+            #endif
           }
           // A few short slips of the stone on the flats. Fade them below
           // the pixel footprint before they can sparkle in the distance.
-          if (uHandStock > .5 || uBlued || (uRaised && vWire.w > .5)) {
+          if (uHandStock > 1.5 || ((uBlued || uRaised) && vWire.w > .5)) {
             vec2 mm = path * 1000.;
-            if (uHandStock == 1.) mm.x = abs(mm.x) - 62.;
             vec3 along = mm.x - vec3(-12., 6., 8.);
             vec3 across = mm.y - vec3(9.2, -3.2, -3.7) + along * vec3(.33, -.11, -.16);
             vec3 width = max(fwidth(across), vec3(.095));
@@ -96,7 +105,7 @@ export const HANDLED_HIDE = /* glsl */ `
 // Stoned planes catch the light even under a dark oxide. Keep the
 // brushed highlights separate from the deeper shadow at the seat.
 export const STOCK_METAL = /* glsl */ `
-        #ifdef SURF_BASTARD
+        #if defined(SURF_BASTARD) || defined(SURF_FALCHION)
           if (uHandStock > .5) {
             float polish = clamp(.24 + .48 * hEdge + .34 * (relief.b - .5) + .17 * pressure, 0., 1.);
             if (hBlackK > .5) {
