@@ -4,6 +4,7 @@ import { hornGrip } from './longsword';
 import { greatCore, shapeBinding } from './greatGrip';
 import { dressBinding } from './vikingFittings';
 import { vikingGrip } from './vikingGrip';
+import { shaveTimber } from './falchionBar';
 import { GREAT_GRIP, type GreatGrip } from '../../lib/greatsword';
 import { BASTARD_BINDING } from '../../lib/bastardHilt';
 import * as THREE from 'three';
@@ -286,6 +287,7 @@ function gripGeometry(len: number, rBot: number, rTop: number, material: GripMat
 
 type GripProps = {
   ash?: boolean;
+  shaved?: number;
   slimBar: boolean;
   footScale: number;
   capInset: number;
@@ -314,7 +316,7 @@ type GripProps = {
   position: [number, number, number];
 };
 
-export function Grip({ ash, hide, binding, raisedCord, estocWrap, greatGrip, roundSeat, rolled, horn, slimNeck, wheelSeat, tailSeat, straightFoot, slimBar, footScale, capInset, smallNeck, slender, narrowSeat, archetype, length, shape, material, color, roughness, metal, position }: GripProps) {
+export function Grip({ ash, shaved, hide, binding, raisedCord, estocWrap, greatGrip, roundSeat, rolled, horn, slimNeck, wheelSeat, tailSeat, straightFoot, slimBar, footScale, capInset, smallNeck, slender, narrowSeat, archetype, length, shape, material, color, roughness, metal, position }: GripProps) {
   const len = length;
   const recipe = getGripDetailRecipe(archetype);
   const rTop = recipe.coreRadiusTop ?? GRIP_RADIUS_TOP, rBot = recipe.coreRadiusBottom ?? GRIP_RADIUS_BOT;
@@ -339,6 +341,7 @@ export function Grip({ ash, hide, binding, raisedCord, estocWrap, greatGrip, rou
       for (let i = 0; i < p.count; i++) wire.setY(i, .5 + p.getY(i) / len);
       shaped.setAttribute('_wire', wire);
       shaped.computeTangents();
+      if (shaved) return shaveTimber(shaped, shaved);
     }
     if (archetype === 'longsword' || archetype === 'bastardSword') return shaped;
     if (slimBar || footScale < 1) {
@@ -386,7 +389,7 @@ export function Grip({ ash, hide, binding, raisedCord, estocWrap, greatGrip, rou
       }
     }
     return shaped;
-  }, [ash, stock, core, horn, roundSeat, slimNeck, wheelSeat, tailSeat, straightFoot, hide, raisedCord, len, rBot, rTop, material, shape, archetype, narrowSeat, silver, slender, slimBar, footScale, capInset, smallNeck, arming, great, greatGrip, north, rolled]);
+  }, [ash, shaved, stock, core, horn, roundSeat, slimNeck, wheelSeat, tailSeat, straightFoot, hide, raisedCord, len, rBot, rTop, material, shape, archetype, narrowSeat, silver, slender, slimBar, footScale, capInset, smallNeck, arming, great, greatGrip, north, rolled]);
   useEffect(() => () => { if (geo !== hide) geo.dispose(); }, [geo, hide]);
   // Each wrap reads its helix from the grip's uv (u around, v along in metres): strip, cord or wire.
   const fitting = core && material !== 'leather' ? undefined : hide && (greatGrip ?? binding ?? estocWrap ?? (archetype === 'vikingSword' ? 'binding' : bastard ? 'waist' : 'grip'));

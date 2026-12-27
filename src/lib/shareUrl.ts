@@ -8,7 +8,7 @@ import { offersPatternWelded } from '../presets/finishCharacter';
 import { HILT_OPTIONS, silverWire } from './hilt';
 import { applyForm, currentForm, currentProfile, formsOf, profileBlade } from './forms';
 import { bladeSpec, halfWidths, profileSpec } from './bladeSpec';
-import { falchionParts } from './falchion';
+import { carryEngraving, falchionParts } from './falchion';
 import { greatParts } from './greatsword';
 import { estocParts } from './estoc';
 import { vikingBinding, vikingCap, vikingGuard } from './vikingHilt';
@@ -363,6 +363,16 @@ if (import.meta.env.DEV) {
           const parts = back && falchionParts(back);
           if (!parts || keys.some(k => (parts[k] !== original[k]) !== (k === changed)))
             console.error('[shareUrl] the falchion lost a fitting', form.id, edit);
+        }
+        // Another cross and pommel, shared, then the Form's own again: decorated as they were, or plain as the user left them.
+        const bare = { ...c, guard: { ...c.guard, engraved: undefined }, pommel: { ...c.pommel, engraved: undefined, enamel: undefined } };
+        for (const from of [c, bare]) {
+          const away = carryEngraving(from, { ...from, guard: { ...from.guard, terminal: 'knob' }, pommel: { ...from.pommel, style: 'wheel' } });
+          const sent = decodeSwordHash(encodeSwordHash(away))?.config ?? away;
+          const back = carryEngraving(sent, { ...sent, guard: { ...sent.guard, terminal: from.guard.terminal }, pommel: { ...sent.pommel, style: from.pommel.style } });
+          if (away.guard.engraved || away.pommel.engraved || !!back.guard.engraved !== !!from.guard.engraved
+            || !!back.pommel.engraved !== !!from.pommel.engraved || back.pommel.enamel !== from.pommel.enamel)
+            console.error('[shareUrl] the falchion changed its engraving', form.id);
         }
       }
       if (a === 'greatsword') {

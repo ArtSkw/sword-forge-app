@@ -92,6 +92,7 @@ export const GRIP_SHAPE_OFFERED: ArchetypeKey[] = ['longsword', 'bastardSword', 
 export const HILT_NOTE = {
   wood: 'A knife hilt: wooden scales riveted to a flat tang, a lug (Nagel) on the cross to guard the knuckles, and a metal cap over the end.',
   leather: 'A knife hilt: a flat tang between two wooden scales under the leather, a lug (Nagel) on the cross to guard the knuckles, and a metal cap over the end.',
+  bound: 'A knife hilt: a flat tang between two wooden scales under the binding, a lug (Nagel) on the cross to guard the knuckles, and a metal cap over the end.',
 };
 export const MESSER_CAPS: { id: MesserCap; name: string; era: string; years: [number, number]; note: string }[] = [
   { id: 'beak', name: 'Bird’s beak', era: '15th–16th c.', years: [1400, 1600], note: 'A metal cap over the grip’s end, bent sideways into a beak toward the edge.' },

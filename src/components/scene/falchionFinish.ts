@@ -86,20 +86,21 @@ export const falchionMetal = (knife?: boolean) => /* glsl */ `
             hRough = .035 - .077 * polish - .18 * filing - .046 * line + .18 * cavity
                    + .038 * hBlack + .049 * hScale + .077 * vWire.z + .08 * hFrost;${knife ? `
             if (uFalchion == 3.) {
-              // Stoned cap. Keep the striations in the polish, off the normal.
-              diffuseColor.rgb = stock * (.46 + .14 * filing - .24 * cavity);
-              hRough = .002 + .093 * cavity - .021 * filing;
+              // A hair-thin shadow in the crease inside the rolled lip.
+              float crease = abs(vSurfPos.y - .01236), pixel = fwidth(vSurfPos.y);
+              diffuseColor.rgb *= 1. - .84 * (1. - smoothstep(.00012, .00024 + pixel, crease)) * min(1., .00034 / max(pixel, .00001));
             }
             if (uFalchion == 4.) {
-              diffuseColor.rgb *= .78 + .19 * polish;
-              hRough = -.036 + .146 * cavity - .07 * filing;
+              // The flutes turn away from the light the bar faces. A softer polish keeps them the same bright steel.
+              diffuseColor.rgb *= 1.24;
+              hRough += .05;
             }` : ''}
           }`;
 
 export const falchionGlass = /* glsl */ `
       if (uFalchion == 4. && diffuse.b >= diffuse.r) {
         // The leather screens the warm grazing reflection under the lug.
-        float shelter = 1. - smoothstep(.015, .019, vSurfPos.z);
+        float shelter = 1. - smoothstep(.009, .0135, vSurfPos.z);
         vec3 light = reflectedLight.indirectSpecular;
         reflectedLight.indirectSpecular = mix(light, vec3(light.g) * .55, shelter);
         vec3 key = reflectedLight.directSpecular;
@@ -148,6 +149,8 @@ export const falchionGrip = /* glsl */ `
           cavity = .078 * pores + .53 * (1. - smoothstep(.001, .008, end));
           vec3 timber = uFalchion == 2. ? diffuse : diffuse * vec3(.092, .053, .028);
           diffuseColor.rgb = timber * vec3(1.53, 1.58, 1.06) * max(.18, figure) * (1. - .54 * oil);
+          // Only timber shaved to enter a free cross runs past 1: a thin shadow where it meets the metal.
+          diffuseColor.rgb *= 1. - .62 * smoothstep(1.002, 1.012, vWire.y);
           hand = (.12 + .66 * oil + .18 * palm - .22 * pores) * (1. - aPatina);
           woodHeight = .23 * ray + .34 * fleck - .34 * pores - .17 * visible * check;
         } else {
@@ -166,8 +169,11 @@ export const falchionGrip = /* glsl */ `
 // keeps its pitch through the belly and the return to the point.
 export const falchionSatin = /* glsl */ `      float across = vSurfZone.x;
       float station = vSurfPos.y + uFinLen * .5;
-      float resolveCut = vSurfZone.z < 0. ? 1. - smoothstep(.22, .58, fwidth(vSurfPos.x) * 1000.) : 1.;
-      float channelDepth = vSurfRecess * resolveCut;
+      // Below a pixel the walls and the floor of a groove become one even dark line, or it breaks into dots.
+      float resolveCut = vSurfZone.z < 0. ? 1. - smoothstep(.5, .9, fwidth(vSurfPos.x) * 1000.) : 1.;
+      float cutWall = vSurfZone.z < 0. ? vSurfZone.z + 1. : 0.;
+      float farCut = (1. - resolveCut) * smoothstep(0., .06, vSurfRecess);
+      float channelDepth = vSurfRecess * resolveCut + .3 * farCut;
       #define vSurfRecess channelDepth
       vec4 fT2 = texture2D(uFinMap, fp / vec2(.185, .071));
       vec3 tool = texture2D(uHeroMap, fp / vec2(.126, .023)).rgb;
@@ -179,11 +185,15 @@ export const falchionStone = /* glsl */ `      float figure = 0.;
       float pressure = .23 * (tool.b - .5);
       float scuff = texture2D(uBladeScratches, vec2(station / .508, .5 + fp.y / .064)).r;
       float fRough = (.014 - .046 * fGrind + .032 * floorMask - .05 * scuff + .04 * pressure) * finKeep + .1 * uFinD.w;
-      diffuseColor.rgb *= (.81 - .17 * vSurfEdge + .19 * scuff + .08 * pressure) * (1. - .27 * floorMask);`;
+      diffuseColor.rgb *= (.81 - .17 * vSurfEdge + .19 * scuff + .08 * pressure) * (1. - .27 * floorMask) * (1. - .42 * farCut);`;
 
 export const falchionPolish = /* glsl */ `
-    // Resolve the Norwich groove into the table normal below a pixel.
-    if (vSurfZone.z < 0.) normal = normalize(normal - widthAxis * resolveCut * (1. + vSurfZone.z));
+    // Resolve the groove into the table normal below a pixel.
+    #ifdef USE_ANISOTROPY
+      // The brushed reflection leans with the wall.
+      tbn[0] += normal * dot(tbn[0], widthAxis) * resolveCut * cutWall;
+    #endif
+    normal = normalize(normal - widthAxis * resolveCut * cutWall);
     rock = 0.;
     honing = .042 * honing + .012 * fGrind * (1. - .68 * vSurfEdge);`;
 

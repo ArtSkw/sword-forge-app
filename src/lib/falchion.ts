@@ -41,7 +41,7 @@ export function falchionParts(c: SwordConfig) {
 
 /**
  * A Form's engraving and enamel belong to its own cross and pommel. A part chosen in their place arrives plain, and they
- * come back with the Form's part. What the user set differs from the Form's own, so it stays.
+ * come back with the Form's part: `engraved: false` marks one left behind here, as opposed to a face the user made plain.
  */
 export function carryEngraving(before: SwordConfig, after: SwordConfig): SwordConfig {
   const form = currentForm(after);
@@ -49,13 +49,13 @@ export function carryEngraving(before: SwordConfig, after: SwordConfig): SwordCo
   let { guard, pommel } = after;
   const bar = keepsGuard(after, form), disc = pommel.style === form.pommel;
   if (bar !== keepsGuard(before, form)) {
-    if (bar) guard = { ...guard, engraved: guard.engraved || form.engravedGuard };
-    else if (!!guard.engraved === !!form.engravedGuard) guard = { ...guard, engraved: undefined };
+    if (bar) guard = guard.engraved === false ? { ...guard, engraved: form.engravedGuard } : guard;
+    else if (!!guard.engraved === !!form.engravedGuard) guard = { ...guard, engraved: false };
   }
   if (disc !== (before.pommel.style === form.pommel)) {
     const face = { engraved: !!form.enamel || form.engravedPommel, enamel: form.enamel };
-    if (disc) pommel = pommel.engraved ? pommel : { ...pommel, ...face };
-    else if (!!pommel.engraved === !!face.engraved && pommel.enamel === face.enamel) pommel = { ...pommel, engraved: undefined, enamel: undefined };
+    if (disc) pommel = pommel.engraved === false ? { ...pommel, ...face } : pommel;
+    else if (!!pommel.engraved === !!face.engraved && pommel.enamel === face.enamel) pommel = { ...pommel, engraved: false, enamel: undefined };
   }
   return { ...after, guard, pommel };
 }
