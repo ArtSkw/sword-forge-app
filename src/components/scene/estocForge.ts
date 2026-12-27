@@ -207,9 +207,17 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
           const dx = Math.round((x - 92.5 - radius * Math.sin(angle)) / 5.65);
           const dy = Math.round((y + radius * Math.cos(angle)) / 5.65);
           if (dx || dy) {
-            advance = (12.5 + 6.32 * dx + .862 * (x - 92.5 - 5.65 * dx)) * scale;
-            h = (6.32 * dy + .862 * (y - 5.65 * dy)) * scale;
-            w *= .862;
+            // The hand-and-a-half's leaves are broad, low domes that meet at their sides.
+            const reach = hand ? 6.9 : 6.32, size = hand ? 1.09 : .862, dome = hand ? .74 : .862;
+            advance = (12.5 + reach * dx + size * (x - 92.5 - 5.65 * dx)) * scale;
+            h = (reach * dy + size * (y - 5.65 * dy)) * scale;
+            w *= dome;
+            if (hand) for (const attr of [n, t]) {
+              temp.fromBufferAttribute(attr, i);
+              temp.z *= attr === n ? size / dome : dome / size;
+              temp.normalize();
+              attr.setXYZ(i, temp.x, temp.y, temp.z);
+            }
           }
         } else {
           advance *= stem;
