@@ -116,6 +116,7 @@ export function armFace(bar: BufferGeometry, foot: number) {
   };
 }
 
+const LEAN = .4;
 export function seatBow(blank: BufferGeometry, bar: BufferGeometry, style: GuardStyle) {
   const geo = blank.clone(), p = geo.getAttribute('position');
   // Keep the feet inboard of the terminal even on a shortened cross.
@@ -125,7 +126,9 @@ export function seatBow(blank: BufferGeometry, bar: BufferGeometry, style: Guard
   for (let i=0; i<p.count; i++) {
     const z=p.getZ(i), weight=1-smooth(z,.008,.024);
     const x=p.getX(i) - (.057-foot)*MathUtils.clamp(p.getX(i)/.051,-1,1);
-    const y=p.getY(i)+lift+weight*(greatLift(style,Math.abs(x))-lift);
+    // The bow leans towards the point: seen from the front it opens instead of hiding on the bar.
+    const out=Math.max(0,z-.008);
+    const y=p.getY(i)+lift+weight*(greatLift(style,Math.abs(x))-lift)+LEAN*out*out/(out+.006);
     p.setXY(i,x,y);
     if (!weight) continue;
     const hit = sample(x,y);
