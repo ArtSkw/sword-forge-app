@@ -125,6 +125,8 @@ export function useStationChoices(station: StationId | null): StationChoices | n
   if (station === 'grip') {
     // A Messer's grip is wooden scales, bare or leather-covered.
     const gripArt = (material: typeof config.finish.gripMaterial) => {
+      // These Forms' own grips differ in colour from the type's picture of the material.
+      if (form && material === form.grip && ['norman', 'castillon', 'gothicStiff'].includes(form.id)) return `grip-${arch}-${form.id}`;
       if (arch === 'armingSword') return material === 'leather' ? 'grip-leather' : `grip-armingSword-${material}`;
       if (arch === 'longsword' || arch === 'bastardSword' || arch === 'estoc') return `grip-${arch}-${material}`;
       if (material === 'leather') {
