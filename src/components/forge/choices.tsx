@@ -8,6 +8,7 @@ import { bladeSpec, profileSpec } from '../../lib/bladeSpec';
 import { POMMEL_FORM } from '../../presets/pommelProfiles';
 import { GUARDS_BY_TYPE } from '../../presets/guardShapes';
 import { HILT_OPTIONS, defaultTerminal, hiltSpec, wearsModelledLongBar } from '../../lib/hilt';
+import { estocParts } from '../../lib/estoc';
 import { PartArt } from './PartArt';
 import { offersPatternWelded } from '../../presets/finishCharacter';
 import { ENGRAVED_FACE_NOTE, GUARD_ENGRAVINGS } from '../../presets/engravings';
@@ -68,7 +69,9 @@ export function useStationChoices(station: StationId | null): StationChoices | n
     if (opts.terminals) {
       rows.push({ label: 'Ends', kind: 'chips', items: TERMINALS.map((t) => ({ id: t.id, name: t.name, selected: h.terminal === t.id, off: off(t, own?.terminal),
         apply: () => update('guard', { terminal: t.id === base ? undefined : t.id }) })) });
-      if (h.terminal !== base) extraNote = TERMINALS.find((t) => t.id === h.terminal)?.note ?? '';
+      // The Saddle's own cross curls its two tips opposite ways, unlike the hooked bar of a free choice.
+      if (h.terminal !== base) extraNote = estocParts(config).bar === 'hooks' ? 'The tips curl in opposite directions, one toward the rider and one away.'
+        : TERMINALS.find((t) => t.id === h.terminal)?.note ?? '';
     }
     if (opts.ecusson) {
       rows.push({ label: 'Écusson', kind: 'chips', items: [false, true].map((v) => ({ id: String(v), name: v ? 'Leaf' : 'None', selected: h.ecusson === v, off: v ? off({ id: 'true', years: ECUSSON_YEARS }, String(own?.ecusson)) : null, apply: () => update('guard', { ecusson: v || undefined }) })) });
@@ -112,7 +115,7 @@ export function useStationChoices(station: StationId | null): StationChoices | n
     }
     const pommelArt = (style: typeof config.pommel.style) => {
       if (arch === 'armingSword') return style === 'wheel' ? 'pommel-wheel' : `pommel-armingSword-${style}`;
-      if (arch === 'longsword') return `pommel-longsword-${style}`;
+      if (arch === 'longsword' || arch === 'estoc') return `pommel-${arch}-${style}`;
       if (style === 'wheel') return 'pommel-wheel-turned';
       if (arch !== 'vikingSword' && ['brazilNut', 'disc', 'pyramid', 'lobed3', 'lobed5'].includes(style)) return `pommel-${style}-plain`;
       if (arch === 'bastardSword' && style === 'writhen') return 'pommel-bastardSword-writhen';
@@ -124,7 +127,7 @@ export function useStationChoices(station: StationId | null): StationChoices | n
     // A Messer's grip is wooden scales, bare or leather-covered.
     const gripArt = (material: typeof config.finish.gripMaterial) => {
       if (arch === 'armingSword') return material === 'leather' ? 'grip-leather' : `grip-armingSword-${material}`;
-      if (arch === 'longsword') return `grip-longsword-${material}`;
+      if (arch === 'longsword' || arch === 'estoc') return `grip-${arch}-${material}`;
       if (material === 'leather') {
         if (arch === 'vikingSword' || arch === 'bastardSword') return `grip-${arch}-leather`;
         return 'grip-leather-strip';

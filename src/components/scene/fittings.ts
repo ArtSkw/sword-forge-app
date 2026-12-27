@@ -4,9 +4,12 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { armingBar, armingCap, fittedCap, longswordBar } from '../../lib/hilt';
 import { LOW_TIER } from '../../lib/tier';
 import type { ArchetypeKey, SwordConfig } from '../../store/configStore';
+import { estocBraid, smoothCasting } from './estocForge';
+import { estocChoice, estocCounters, estocFiles, type EstocPart } from '../../lib/estoc';
 
 const longBars = { longBar: 'longsword-bar', longArc: 'longsword-arc', longReverse: 'longsword-reverse' };
 const files = {
+  ...estocFiles,
   ...longBars,
   longWheel: 'longsword-wheel', longDisc: 'longsword-disc', longOrnate: 'longsword-ornate',
   longNut: 'longsword-nut', longSpiral: 'longsword-spiral',
@@ -20,6 +23,7 @@ const files = {
   bar: 'viking-bar', pyramid: 'viking-pyramid', lobed5: 'pommel-lobed5', binding: 'viking-binding',
 };
 export type Fitting = keyof typeof files;
+export const isEstocFitting = (part: Fitting) => files[part].startsWith('estoc-');
 export const tooling = Object.fromEntries(Object.keys(files).map((part) => [part, { value: null }])) as Record<Fitting, { value: Texture | null }>;
 const listeners = new Set<() => void>();
 function subscribe(notify: () => void) {
@@ -48,8 +52,10 @@ async function readPart(part: Fitting) {
   if (!(mesh instanceof Mesh) || !['uv', 'normal', 'tangent', '_wire'].every(k => mesh.geometry.hasAttribute(k))) throw Error('Incomplete fitting');
   tooling[part].value = relief;
   const geo: BufferGeometry = mesh.geometry;
+  if (LOW_TIER && (part === 'three' || part === 'five' || part === 'tail' || part === 'ring')) smoothCasting(geo);
+  if (part === 'estocOrnate') estocBraid(geo, LOW_TIER);
   geo.computeBoundingBox();
-  if (part in longBars || part === 'castillonBar' || part === 'milaneseBar' || part === 'normanBar' || part === 'imperialBar' || part === 'cross' || part === 'bar' || part === 'quillons') {
+  if (part in longBars || part === 'castillonBar' || part === 'milaneseBar' || part === 'hooks' || part === 'square' || part === 'dragons' || part === 'normanBar' || part === 'imperialBar' || part === 'cross' || part === 'bar' || part === 'quillons') {
     const pos = geo.getAttribute('position');
     const chart = new Float32BufferAttribute(new Float32Array(pos.count * 2), 2);
     for (let i = 0; i < pos.count; i++) chart.setXY(i, pos.getX(i), pos.getY(i));
@@ -73,6 +79,8 @@ export function fitMouth(cross: BufferGeometry, halfWidth: number) {
   geo.computeBoundingSphere();
   return geo;
 }
+
+type Assembly = { request(retry?: boolean): Promise<void>; read(): Partial<Record<Fitting, BufferGeometry>> | undefined };
 
 // Swap the seats and the binding together. A failed transfer leaves the original assembly intact, until the part is chosen again.
 function assembly<T extends Fitting>(...parts: T[]) {
@@ -109,10 +117,11 @@ const extraCaps = {
   fishtail: assembly('fishtail'), lobed3: assembly('lobed3'), pyramid: assembly('armingPyramid'),
   lobed5: lobes, writhen: assembly('writhen'),
 };
+const choices = Object.fromEntries((Object.keys(estocFiles) as EstocPart[]).map(id => [id, assembly(id)])) as Record<EstocPart, ReturnType<typeof assembly<EstocPart>>>;
 const setOf = (type: ArchetypeKey) => type === 'armingSword' ? arming : type === 'vikingSword' ? viking : type === 'bastardSword' ? swiss : undefined;
 
-function selection({ form, guard, pommel, finish }: SwordConfig) {
-  return `${form}|${guard.style}|${guard.terminal}|${pommel.style}|${finish.gripMaterial}|${finish.hardwareTone}`;
+function selection({ form, guard, pommel, grip, finish }: SwordConfig) {
+  return `${form}|${guard.style}|${guard.terminal}|${guard.ecusson}|${guard.rings}|${pommel.style}|${grip.shape}|${finish.gripMaterial}|${finish.hardwareTone}`;
 }
 
 export function useFittings(config: SwordConfig) {
@@ -121,7 +130,11 @@ export function useFittings(config: SwordConfig) {
   return useSyncExternalStore(subscribe, () => set?.read());
 }
 
-function earlySets(config: SwordConfig) {
+function earlySets(config: SwordConfig): (Assembly | undefined)[] {
+  if (config.archetype === 'estoc') {
+    const { bar, stock, cap, counter, wrap, ring, leaf } = estocChoice(config);
+    return [bar ?? stock, cap ?? counter, wrap, ring, leaf].map(part => part && choices[part]);
+  }
   if (config.archetype === 'longsword') {
     const cap = fittedCap(config);
     const round = longswordBar(config);
@@ -130,7 +143,7 @@ function earlySets(config: SwordConfig) {
       cap === 'milaneseTail' || round === 'milaneseBar' ? milanese : undefined,
       round && round !== 'castillonBar' && round !== 'milaneseBar' ? bars[round] : undefined,
       cap && cap !== 'castillonTail' && cap !== 'milaneseTail' && cap !== 'imperialCap' && cap !== 'normanCap' ? caps[cap] : undefined,
-    ] as const;
+    ];
   }
   const cap = armingCap(config);
   const bar = armingBar(config);
@@ -140,11 +153,11 @@ function earlySets(config: SwordConfig) {
     cap === 'imperialCap' || bar === 'imperialBar' ? imperial : undefined,
     bar === 'bowBlank' || bar === 'barBlank' ? blanks[bar] : undefined,
     bar && style !== 'wheel' && style !== 'brazilNut' ? extraCaps[style] : undefined,
-  ] as const;
+  ];
 }
 
 // Retry a failed transfer on a new hilt choice. Scrubbing age keeps the current request.
-function useSelection(set: { request: (retry?: boolean) => unknown } | undefined, choice: string) {
+function useSelection(set: Assembly | undefined, choice: string) {
   useEffect(() => { set?.request(true); }, [set, choice]);
 }
 
@@ -153,12 +166,13 @@ function useSelection(set: { request: (retry?: boolean) => unknown } | undefined
 export function useEarlyHilts(wanted: SwordConfig) {
   const [{ target, config }, show] = useState({ target: wanted, config: wanted });
   const sets = earlySets(wanted);
-  const [a, b, c, d] = sets;
+  const [a, b, c, d, e] = sets;
   const choice = selection(wanted);
   useSelection(a, choice);
   useSelection(b, choice);
   useSelection(c, choice);
   useSelection(d, choice);
+  useSelection(e, choice);
   if (target !== wanted) {
     const previous = earlySets(target);
     const cold = sets.some((set, i) => set && set !== previous[i] && !set.read());
@@ -169,15 +183,16 @@ export function useEarlyHilts(wanted: SwordConfig) {
     let active = true;
     const reveal = () => { if (active) show({ target: wanted, config: wanted }); };
     const timer = setTimeout(reveal, 1800);
-    Promise.all([a?.request(), b?.request(), c?.request(), d?.request()]).then(reveal);
+    Promise.all([a?.request(), b?.request(), c?.request(), d?.request(), e?.request()]).then(reveal);
     return () => { active = false; clearTimeout(timer); };
-  }, [a, b, c, d, config, wanted]);
-  const [first, second, stock, pommel] = earlySets(config);
-  const iron = useSyncExternalStore<Partial<Record<Fitting, BufferGeometry>> | undefined>(subscribe, () => first?.read());
-  const gilt = useSyncExternalStore<Partial<Record<Fitting, BufferGeometry>> | undefined>(subscribe, () => second?.read());
-  const blank = useSyncExternalStore<Partial<Record<Fitting, BufferGeometry>> | undefined>(subscribe, () => stock?.read());
-  const cap = useSyncExternalStore<Partial<Record<Fitting, BufferGeometry>> | undefined>(subscribe, () => pommel?.read());
-  return { config, early: { ...iron, ...gilt, ...blank, ...cap } };
+  }, [a, b, c, d, e, config, wanted]);
+  const [first, second, stock, pommel, extra] = earlySets(config);
+  const iron = useSyncExternalStore(subscribe, () => first?.read());
+  const gilt = useSyncExternalStore(subscribe, () => second?.read());
+  const blank = useSyncExternalStore(subscribe, () => stock?.read());
+  const cap = useSyncExternalStore(subscribe, () => pommel?.read());
+  const furniture = useSyncExternalStore(subscribe, () => extra?.read());
+  return { config, early: { ...iron, ...gilt, ...blank, ...cap, ...furniture } };
 }
 
 /** Warm both pairs when the Form list or a station offering them opens. */
@@ -189,7 +204,15 @@ export function prepareLongParts(gl: WebGLRenderer, station?: 'guard' | 'pommel'
   warmSets(gl, station === 'guard' ? Object.values(bars) : station === 'pommel' ? Object.values(caps) : [castillon, milanese]);
 }
 
-function warmSets(gl: WebGLRenderer, sets: { request(): Promise<void>; read(): Partial<Record<Fitting, BufferGeometry>> | undefined }[]) {
+/** The hilts of the estoc's Forms once the first sword has appeared, and the parts a station offers when it opens. */
+export function prepareEstoc(gl: WebGLRenderer, station?: 'guard' | 'pommel' | 'grip') {
+  const parts: EstocPart[] = station === 'guard' ? ['plain', 'flared', 'hooked', 'knob', 'finial', 'quatrefoil', 'ring', 'leaf']
+    : station === 'pommel' ? Object.values(estocCounters) : station === 'grip' ? ['core']
+    : ['hooks', 'trumpet', 'saddleHide', 'square', 'cone', 'gothicHide', 'dragons', 'pear', 'sleeve'];
+  warmSets(gl, parts.map(part => choices[part]));
+}
+
+function warmSets(gl: WebGLRenderer, sets: Assembly[]) {
   for (const set of sets) {
     set.request().then(() => {
       if (gl.getContext().isContextLost()) return;

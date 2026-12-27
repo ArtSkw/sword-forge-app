@@ -141,7 +141,8 @@ export const PEEN_FLATS = /* glsl */ `
 export const HORN = /* glsl */ `
   float polish = 0., fibre = 0.;
   float joint = max(0., vSurfRecess - 1.);
-  if (vSurfRecess >= .99) {
+  bool horn = vSurfRecess >= .99 && !uEstocType;
+  if (horn) {
     polish = (1. - smoothstep(.013, .054, abs(vSurfPos.y - .008))) * (1. - joint);
     // Short, fine striations follow the length of the horn. Lose the fine
     // scratches before they become narrower than a pixel.
@@ -155,7 +156,7 @@ export const HORN = /* glsl */ `
   }`;
 
 export const HORN_GLOSS = /* glsl */ `
-  if (vSurfRecess >= .99) {
+  if (horn) {
     float facing = clamp(dot(normal, normalize(vViewPosition)), 0., 1.);
     float gloss = mix(.078, .39 + .085 * polish, smoothstep(.08, .86, facing)) * (1. - .67 * joint - .53 * fibre);
     reflectedLight.indirectDiffuse += vec3(.023, .009, .002) * pow(1. - facing, 2.) * (1. - joint);
