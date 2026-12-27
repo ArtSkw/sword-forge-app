@@ -21,9 +21,33 @@ const triangular = (faceZ: (x: number) => number): ProfilePoint[] => [
   ...X15.map((x): ProfilePoint => [x, TRI_BASE + (1 - TRI_BASE) * faceZ(x) - TRI_MID]),
   ...X15.slice(1, -1).reverse().map((x): ProfilePoint => [x, TRI_BASE + 0.08 * (1 - x * x) - TRI_MID]),
 ];
-const TRIANGULAR = triangular(hollowZ);
+// All three faces are hollowed. A narrow land at each outer arris catches
+// a second reflection without softening the line where the planes meet.
+const estocX = [-1, -.918, -.8, -.64, -.48, -.32, -.16, 0, .16, .32, .48, .64, .8, .918, 1];
+// A fine channel along the middle of each hollow grind, with a bright
+// land either side. Keep the three outer arrises sharp.
+const triangleX = [-1, -.918, -.74, -.547, -.485, -.423, -.18, 0, .18, .423, .485, .547, .74, .918, 1];
+const ESTOC_TRIANGULAR: ProfilePoint[] = [
+  ...triangleX.map((x): ProfilePoint => {
+    const u = Math.abs(x);
+    const channel = u === .485 ? .077 : 0;
+    return [x, .86 - 1.72 * u - .75 * u * (1 - u) + (u === .918 ? .068 : 0) - channel];
+  }),
+  ...estocX.slice(1, -1).reverse().map((x): ProfilePoint => [x, -.86 + .225 * (1 - x * x)]),
+];
+const ESTOC_DIAMOND = buildFullProfile(estocX.map(x => {
+  const u = Math.abs(x);
+  return [x, 1 - u - .104 * u * (1 - u) + (u > .91 && u < 1 ? .058 : 0)];
+}));
+// Equal diagonals and four identical shallow hollows, including the lands at the arrises.
+const squareX = [-1, -.918, -.78, -.6, -.4, -.22, -.082, 0, .082, .22, .4, .6, .78, .918, 1];
+const ESTOC_SQUARE = buildFullProfile(squareX.map(x => {
+  const u = Math.abs(x), cut = u > .09 && u < .91 ? .096 * (u - .082) * (.918 - u) : 0;
+  return [Math.sign(x) * (u - cut), 1 - u - cut];
+}));
 // The hollows run out before the hilt: the forte is ground with flat faces (same points, so the blade blends from
 // one to the other), so the blade meets the cross along straight lines, not a curved cut to a sharp ridge.
+const TRIANGULAR = triangular(hollowZ);
 const TRIANGULAR_FLAT = triangular((x) => 1 - Math.abs(x));
 
 /** The section at the hilt, where it differs from the blade's own (the estoc's flat forte); else null. */
@@ -82,13 +106,15 @@ export function sectionPerimeter(section: Section, fuller: FullerStyle, archetyp
     case 'lenticular':
       return buildFullProfile(archetype === 'vikingSword' && fuller === 'single' ? VIKING_LENTICULAR_SINGLE : PROFILE_FAMILIES.lenticular[fuller]);
     case 'diamond': {
+      if (archetype === 'estoc' && fuller === 'none') return ESTOC_DIAMOND;
       const points = PROFILE_FAMILIES.diamond[fuller];
       if (archetype !== 'longsword') return buildFullProfile(points);
       return buildFullProfile(LONG_DIAMOND.map((p, i) => fuller !== 'none' && i >= 4 && i <= 10 ? points[i] : p));
     }
     case 'hexagonal': return buildFullProfile(PROFILE_FAMILIES.hexagonal[fuller]);
-    case 'hollow': case 'square': return HOLLOW;
-    case 'triangular': return TRIANGULAR;
+    case 'hollow': return HOLLOW;
+    case 'square': return archetype === 'estoc' ? ESTOC_SQUARE : HOLLOW;
+    case 'triangular': return archetype === 'estoc' ? ESTOC_TRIANGULAR : TRIANGULAR;
     case 'wedge':
       if (grooveAt !== undefined) return buildFullProfile(wedgeAt(grooveAt, fuller !== 'none'));
       return fuller === 'none' ? WEDGE : WEDGE_GROOVE;

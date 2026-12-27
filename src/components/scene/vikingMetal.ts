@@ -2,8 +2,8 @@ import type { Fitting } from './fittings';
 
 // The same programs dress every northern hilt. Zero keeps the earlier iron finish.
 const marks: Partial<Record<Fitting, number>> = {
-  kent: 1, lobed3: 2, disc: 3, gicelin: 4, curved: 5, long: 6, brazilNut: 7,
-  northernWheel: 8, ornate: 9, pear: 10, scentStopper: 11, fishtail: 12,
+  vikingKent: 1, vikingThree: 2, vikingDisc: 3, vikingGicelin: 4, vikingCurved: 5, vikingLong: 6, vikingNut: 7,
+  vikingWheel: 8, vikingOrnate: 9, vikingPear: 10, vikingStopper: 11, vikingTail: 12,
 };
 export const northernMark = (part?: Fitting) => part ? marks[part] ?? 0 : 0;
 

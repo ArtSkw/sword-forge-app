@@ -39,18 +39,49 @@ function materials(first: ArchetypeKey): THREE.Material[] {
     standard(surface('leather', undefined, undefined, { fitting: 'grip' })),
   ];
   const viking = () => [
-    standard(surface('iron', undefined, 'guard', { fitting: 'bar' })), standard(surface('iron', undefined, 'pommel', { fitting: 'lobed5' })),
-    standard(surface('leather', undefined, undefined, { fitting: 'binding' })),
-    standard(surface('iron', undefined, undefined, { fitting: 'lobed5' })), standard(surface('copper', undefined, undefined, { fitting: 'lobed5' })),
+    standard(surface('iron', undefined, undefined, { fitting: 'bar', north: true })), standard(surface('copper', undefined, undefined, { fitting: 'bar', north: true })),
+    standard(surface('leather', undefined, undefined, { fitting: 'binding', north: true })),
+    standard(surface('iron', undefined, 'guard', { fitting: 'bar', north: true })), standard(surface('iron', undefined, 'pommel', { fitting: 'lobed5', north: true })),
+    standard(surface('leather', undefined, undefined, { wrap: 'cord', hero: true, north: true })),
+    standard(surface('wood', undefined, undefined, { north: true }), { map: MAP_STAND_IN }),
+    standard(surface('iron', undefined, undefined, { wrap: 'wire', north: true })), standard(surface('copper', undefined, undefined, { wrap: 'wire', north: true })),
   ];
-  const own = first === 'longsword' ? long : first === 'vikingSword' ? viking : fitted;
+  const estoc = () => [
+    standard(surface('iron', undefined, undefined, { fitting: 'hooks' })), standard(surface('copper', undefined, undefined, { fitting: 'hooks' })),
+    standard(surface('leather', undefined, undefined, { fitting: 'saddleHide' })),
+    standard(surface('leather', undefined, undefined, { wrap: 'cord', hero: true, estoc: true })),
+    standard(surface('wood', undefined, undefined, { estoc: true }), { map: MAP_STAND_IN }),
+    standard(surface('iron', undefined, undefined, { wrap: 'wire', estoc: true })), standard(surface('copper', undefined, undefined, { wrap: 'wire', estoc: true })),
+  ];
+  const bastard = () => [
+    standard(surface('iron', undefined, undefined, { fitting: 'longBar', bastard: true })), standard(surface('copper', undefined, undefined, { fitting: 'longBar', bastard: true })),
+    standard(surface('leather', undefined, undefined, { fitting: 'waist', bastard: true })),
+    standard(surface('iron', undefined, undefined, { hero: true, bastard: true })), standard(surface('copper', undefined, undefined, { hero: true, bastard: true })),
+    standard(surface('leather', undefined, undefined, { wrap: 'cord', hero: true, bastard: true })), standard(surface('leather', undefined, undefined, { wrap: 'strip', bastard: true })),
+    standard(surface('wood', undefined, undefined, { bastard: true }), { map: MAP_STAND_IN }),
+    standard(surface('iron', undefined, undefined, { wrap: 'wire', bastard: true })), standard(surface('copper', undefined, undefined, { wrap: 'wire', bastard: true })),
+  ];
+  const great = () => [
+    standard(surface('iron', undefined, undefined, { fitting: 'toledoBar' })), standard(surface('copper', undefined, undefined, { fitting: 'toledoBar' })),
+    standard(surface('leather', undefined, undefined, { fitting: 'toledoHide' })),
+    standard(surface('iron', undefined, undefined, { hero: true, great: true })), standard(surface('copper', undefined, undefined, { hero: true, great: true })),
+    standard(surface('wood', undefined, undefined, { great: true }), { map: MAP_STAND_IN }),
+    standard(surface('iron', undefined, undefined, { wrap: 'wire', great: true })), standard(surface('copper', undefined, undefined, { wrap: 'wire', great: true })),
+  ];
+  const falchion = () => [
+    standard(surface('iron', undefined, undefined, { fitting: 'conyers' })), standard(surface('copper', undefined, undefined, { fitting: 'conyers' })),
+    standard(surface('leather', undefined, undefined, { fitting: 'ash' })),
+  ];
+  const own = first === 'longsword' ? long : first === 'vikingSword' ? viking : first === 'estoc' ? estoc : first === 'bastardSword' ? bastard : first === 'greatsword' ? great : first === 'falchion' ? falchion : fitted;
   // The sword on screen first (its modelled fittings may still be on their way), then roughly in the order people
   // reach the rest: tones and finishes, then grips, then the rarer parts.
   return [
     ...own(), ...emberMaterials(),
     standard(surface('iron')), standard(surface('copper')),
     standard(surface('iron', undefined, undefined, { quiet: true })), standard(surface('copper', undefined, undefined, { quiet: true })),
-    ...unmadeSteels(first), ...[long, fitted, viking].filter((set) => set !== own).flatMap((set) => set()),
+    ...unmadeSteels(first), ...[long, fitted, viking, estoc, bastard, great, falchion].filter((set) => set !== own).flatMap((set) => set()),
+    // The five lobes of the Longsword and the Arming Sword.
+    standard(surface('iron', undefined, undefined, { fitting: 'lobed5' })), standard(surface('copper', undefined, undefined, { fitting: 'lobed5' })),
     standard(surface('leather', undefined, undefined, { wrap: 'strip' })), standard(surface('leather', undefined, undefined, { wrap: 'cord' })),
     standard(surface('wood'), { map: MAP_STAND_IN }),
     standard(surface('iron', undefined, undefined, { wrap: 'wire' })), standard(surface('copper', undefined, undefined, { wrap: 'wire' })),

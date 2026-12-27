@@ -66,37 +66,37 @@ export const BLADE_PROFILES: Record<ArchetypeKey, BladeProfile[]> = {
       story: 'The German hand-and-a-half blade of the sixteenth century: broad, with a single central fuller that stops well short of the point. Smiths often struck their marks inside the fuller.' },
   ],
   greatsword: [
-    { id: 'gothic', name: 'Gothic', era: c('1400–1460'), length: 'long', width: 'wide', cm: 117, widthCm: 5.8, fuller: 'none', section: 'diamond', shape: { bodyTaperEnd: 0.88, bodyTaperMidWidth: 0.6 },
+    { id: 'gothic', name: 'Gothic', era: c('1400–1460'), length: 'long', width: 'wide', cm: 117, widthCm: 6, fuller: 'none', section: 'diamond', shape: { bodyTaperEnd: 0.88, bodyTaperMidWidth: 0.6 },
       note: 'Broad, of flattened-diamond section, running straight from the cross with no ricasso.',
       story: 'The two-hander before the Landsknechts: a broad blade of flattened-diamond section with no ricasso and no hooks. Wallace A474 has a blade of 117 cm, and the whole sword weighs 2.9 kg.' },
     { id: 'zweihander', name: 'Zweihänder', era: c('1500–1600'), length: 'extraLong', width: 'standard', cm: 126, widthCm: 5.0, fuller: 'none', section: 'hexagonal',
       ricasso: { cm: 30, cover: 'leather', hooks: 'crescent' }, shape: { bodyTaperEnd: 0.84, bodyTaperMidWidth: 0.55 },  // Cleveland 1919.70: ricasso 34.7 cm; Wallace A468: leather over wood
       note: 'The full Landsknecht blade, 118–150 cm, with a long unsharpened ricasso below the cross.',
       story: 'The sixteenth-century two-hander blade, flattened-diamond or hexagonal in section, with a ricasso of 11 to 43 cm that could be held as a second grip. War swords of this size weigh about 2.5 to 3.8 kg.' },
-    { id: 'montante', name: 'Montante', era: c('1540–1600'), length: 'extraLong', width: 'narrow', cm: 122, widthCm: 4.8, fuller: 'none', section: 'diamond',
-      ricasso: { cm: 19, cover: 'bare', hooks: 'lugs' }, shape: { bodyTaperEnd: 0.9, bodyTaperMidWidth: 0.65 },  // Cleveland 1916.1509: ricasso 20.3 cm, small lugs
+    { id: 'montante', name: 'Montante', era: c('1540–1600'), length: 'extraLong', width: 'narrow', cm: 126.4, widthCm: 3.2, fuller: 'none', section: 'diamond',
+      ricasso: { cm: 20.3, cover: 'bare', hooks: 'lugs' }, shape: { bodyTaperEnd: 0.9, bodyTaperMidWidth: 0.65 },  // Cleveland 1916.1509: ricasso 20.3 cm, small lugs
       note: 'Very long and straight, with a short ricasso: the Iberian two-hander.',
       story: 'The Toledo two-hander of the later sixteenth century: a very long, straight blade with a short ricasso of about 17 to 20 cm.' },
   ],
   falchion: [
     // Measured on the Conyers falchion (Hodges 1892, Archaeologia Aeliana 2/XV, and the Durham
     // photograph): 74 cm, ~3.8 cm at the hilt widening almost straight to 10.8 cm at 0.8 of the
-    // length (10.85 before its corner is rounded), then one convex sweep to a point on the straight back; an incised
+    // length, then one convex sweep to a point on the straight back; an incised
     // groove from the cross to nine tenths of the length, 1.8 cm from the back at the hilt running out to 2.5 cm
     // (about 1 in, Hodges) by mid-blade, as measured on the photograph.
     { id: 'cleaver', name: 'Cleaver', era: c('1250–1350'), length: 'medium', width: 'wide', cm: 74, widthCm: 3.8, fuller: 'single', clip: 0.8, fullerSpan: [0, 0.9],
       backPoint: { widestCm: 10.85, backCm: 3.1, grooveCm: 2.5, grooveHiltCm: 1.8 }, shape: { bodyTaperEnd: 0.78, bodyTaperMidWidth: 0.92, tipShoulderRound: 0.04 },  // 'single' = the groove near the back
       note: 'A straight back to the point and an edge that widens toward a broad, rounded end.',
       story: 'The Conyers type: a thin, light blade whose edge widens from about 4 cm at the hilt to 11 cm near the end, then curves round in one sweep to a point on the straight back. In place of a fuller it has a narrow groove about 25 mm from the back.' },
-    { id: 'narrow', name: 'Narrow', era: c('1275–1350'), length: 'medium', width: 'narrow', cm: 80, widthCm: 4.8, fuller: 'single', swell: 0.33, clip: 0.85, shape: { bodyTaperEnd: 0.82, bodyTaperMidWidth: 0.85, tipShoulderRound: 0 },  // Thorpe: 48 → 56 mm; its fuller is on one face only, shown here as a groove
+    { id: 'narrow', name: 'Narrow', era: c('1275–1350'), length: 'medium', width: 'narrow', cm: 80, widthCm: 4.8, fuller: 'single', swell: 0.33, clip: 0.69, fullerSpan: [0, .69], shape: { bodyTaperEnd: 0.82, bodyTaperMidWidth: 0.85, tipShoulderRound: 0 },  // Thorpe: 48 → 56 mm, short hooked groove on the left face
       note: 'Narrow, widening only slightly toward a clipped point.',
       story: 'The Thorpe type of the late thirteenth and early fourteenth centuries: 48 mm wide at the hilt and 56 mm at its widest, with a false edge bevelled like the true one.' },
     { id: 'short', name: 'Short broad', era: c('1250'), length: 'short', width: 'wide', cm: 64, widthCm: 5.5, fuller: 'none', swell: 1.6, clip: 0.76, shape: { bodyTaperEnd: 0.72, bodyTaperMidWidth: 0.95, tipShoulderRound: 0.05 },
       note: 'Short and broad, swelling to the tip, as painted in thirteenth-century manuscripts.',
       story: 'Known mostly from pictures: the Maciejowski Bible of about 1250 shows short, broad falchions swelling toward the tip. Surviving falchion blades run from 62 to 80 cm; this is the short end.' },
-    { id: 'messer', name: 'Messer', era: c('1500'), length: 'long', width: 'standard', cm: 101, widthCm: 4.4, fuller: 'none', swell: 0.04, clip: 0.9, shape: { bodyTaperEnd: 0.9, bodyTaperMidWidth: 0.95, tipShoulderRound: 0 },
-      note: 'Dead straight and parallel, the back cut off at a steep angle near the point.',
-      story: 'The blade of a Grosses Messer of about 1500: straight, parallel and single-edged, with plain flat faces and the back cut off steeply near the point, a chisel-like clip.' },
+    { id: 'messer', name: 'Messer', era: c('1500'), length: 'long', width: 'standard', cm: 101, widthCm: 4.4, fuller: 'none', swell: 0, clip: 0.9, shape: { bodyTaperEnd: 0.9, bodyTaperMidWidth: 0.95, tipShoulderRound: 0 },
+      note: 'A straight back with a short clip and an edge that widens slightly before curving up to meet it.',
+      story: 'The blade of a Grosses Messer of about 1500: single-edged, with broad flats and a short diagonal cut across the back near the point.' },
   ],
   estoc: [
     { id: 'gothicStiff', name: 'Gothic stiff', era: c('1375–1400'), length: 'long', width: 'narrow', cm: 88, widthCm: 3.4, fuller: 'none', section: 'diamond', shape: { bodyTaperEnd: 0.8, bodyTaperMidWidth: 0.45 },
@@ -170,14 +170,14 @@ export const FORMS: Record<ArchetypeKey, Form[]> = {
       anchor: 'After Wallace Collection A475',
       anchorUrl: wallace(60968),
       note: 'A long fish-tail pommel over a round cross ending in knobs, on a blackened hilt.',
-      story: 'A blackened hilt with a straight cross, round in section, ending in knobs, and a small leaf-shaped projection over the blade. The pommel is a long fish-tail, and a fleur-de-lys mark sits 24 cm below the guard. The Wallace compares it with a two-hander from Castillon in the Royal Armouries; its records give dates from about 1450 to 1520.',
-      blade: 'xviiia', guard: 'roundCross', pommel: 'fishtail', grip: 'cord', steel: 'satin', fittings: 'darkIron', ecusson: true },
+      story: 'A blackened hilt with a straight cross, round in section, ending in knobs, and a small leaf-shaped projection over the blade. The pommel is a long fish-tail, and a fleur-de-lys mark sits 24 cm below the guard. The Wallace Collection compares it with a two-hander from Castillon in the Royal Armouries.',
+      blade: 'xviiia', guard: 'roundCross', pommel: 'fishtail', grip: 'cord', steel: 'satin', gripColor: '#2b211c', fittings: 'darkIron', ecusson: true, guardCm: 20, gripCm: 20.2 },
     { id: 'milanese', name: 'Milanese court', era: c('1460'), years: [1450, 1470],
       anchor: 'After Wallace Collection A466',
       anchorUrl: wallace(60959),
       note: 'A gilt-bronze Italian fish-tail pommel and a black horn grip on a slim, acute blade.',
-      story: 'An Italian longsword of about 1460 with what the Wallace calls an authentic medieval fish-tail pommel of gilt bronze. The grip is black horn. The catalogue notes a Visconti sword at the Cluny with the same kind of pommel.',
-      blade: 'xv', guard: 'roundCross', pommel: 'fishtail', grip: 'wood', gripColor: '#1f1b18', steel: 'polished', fittings: 'gilt', terminal: 'finial' },
+      story: 'The gilt-bronze pommel dates to about 1460. A fine ridge divides its two wings, with a notch cut into each outer edge. The black horn grip and the gilt copper cross with its half-round ends are later additions.',
+      blade: 'xv', guard: 'roundCross', pommel: 'fishtail', grip: 'wood', gripColor: '#1f1b18', steel: 'polished', fittings: 'gilt', terminal: 'finial', guardCm: 17.5, gripCm: 10.3 },
   ],
   bastardSword: [
     // The writhen pommel is the bastard sword's instant tell (research), so this Form leads.
@@ -190,41 +190,41 @@ export const FORMS: Record<ArchetypeKey, Form[]> = {
     { id: 'blued', name: 'Blued hilt', era: c('1550'), years: [1540, 1560],
       anchor: 'After Cleveland Museum of Art 1916.1506',
       anchorUrl: 'https://clevelandart.org/art/1916.1506',
-      note: 'A straight cross, a faceted pear pommel and a long fuller.',
-      story: 'A German hand-and-a-half sword of about 1550, 123.9 cm long with a 30.5 cm grip. The plain straight cross and the faceted pear pommel with its button are blued. The museum blade bears three marks in its long fuller.',
-      blade: 'fullered', guard: 'longBar', pommel: 'scentStopper', grip: 'leather', steel: 'satin', fittings: 'darkIron', gripCm: 30.5 },
+      note: 'Blue-black steel on a straight cross and a faceted pear pommel with a small button.',
+      story: 'On this German sword of about 1550, the blue of the steel wears thin at the corners of the pommel. The cross spans 24.8 cm. The museum sword measures 123.9 cm overall and bears three unidentified marks in the long fuller of its 92.3 cm blade.',
+      blade: 'fullered', guard: 'longBar', pommel: 'scentStopper', grip: 'leather', steel: 'satin', fittings: 'darkIron', gripCm: 23.04, guardCm: 24.8 },
     { id: 'raisedWheel', name: 'Raised wheel', era: '15th c.', years: [1400, 1500],
       anchor: 'After the Met 14.25.1196',
       anchorUrl: 'https://www.metmuseum.org/art/collection/search/35888',
       note: 'A wheel pommel with a raised centre over a straight cross that widens at the tips.',
-      story: 'A fifteenth-century hand-and-a-half sword, European or possibly British. Its straight cross, 25.4 cm across, widens toward the ends from a cross-shaped centre block, and the wheel pommel has a raised centre.',
-      blade: 'xviiib', guard: 'flatBroad', pommel: 'wheel', grip: 'cord', steel: 'satin', fittings: 'steel', guardCm: 25.4 },
+      story: 'The arms of this 25.4 cm cross narrow before flaring at the ends. Two slender tongues run along the grip and blade on each face. The Met’s fifteenth-century sword has a broad wheel and a partly exposed tang. Here the wheel has a low raised centre and cord covers the grip.',
+      blade: 'xviiib', guard: 'flatBroad', pommel: 'wheel', grip: 'cord', steel: 'satin', fittings: 'steel', gripCm: 21.2, guardCm: 25.4 },
     { id: 'hookedCross', name: 'Hooked cross', era: 'early 15th c.', years: [1400, 1430],
       anchor: 'After the Met 1973.27.1',
       anchorUrl: 'https://www.metmuseum.org/art/collection/search/27311',
       note: 'A cross with tips turned toward the blade, a wheel pommel and a sharply ridged blade.',
-      story: 'An early fifteenth-century sword, probably French, 124.9 cm long. The straight arms of the cross end in short hooks turned toward the blade, and the wheel pommel is set with an enamel boss. Silver, gold and enamel are all listed among its materials.',
-      blade: 'xva', guard: 'longBar', pommel: 'wheel', grip: 'leather', steel: 'polished', fittings: 'steel', terminal: 'hooked' },
+      story: 'A ridge runs down the 103.8 cm blade of this early fifteenth-century sword, probably French. Each arm curves towards the point. Ivy runs along the cross and around a sprig on the pommel. The original measures 124.9 cm and has leaves picked out in green enamel. Here the medallion starts in bare metal.',
+      blade: 'xva', guard: 'longBar', pommel: 'wheel', grip: 'leather', steel: 'polished', fittings: 'steel', terminal: 'hooked', gripCm: 13.52, guardCm: 22.9 },
   ],
   greatsword: [
     { id: 'montante', name: 'Montante', era: c('1550–1600'), years: [1550, 1600],
       anchor: 'After Cleveland Museum of Art 1916.1509',
       anchorUrl: 'https://clevelandart.org/art/1916.1509',
       note: 'A plain straight cross, small lugs, a fluted pommel and a very long blade.',
-      story: 'A two-hander made in Toledo, 168.3 cm long. A simple straight cross with small terminals and a single oval side ring sits over a short ricasso of 20.3 cm with small lugs, and the pommel is fluted.',
-      blade: 'montante', guard: 'longQuillons', pommel: 'scentStopper', grip: 'leather', gripColor: '#1f1b18', steel: 'polished', fittings: 'steel', rings: 1, gripCm: 38, guardCm: 40 },
+      story: 'A two-hander made in Toledo, 168.3 cm long. Two oval rings arc out from the straight cross, one on each face. Two small lugs project halfway along the 20.3 cm ricasso. The long leather grip narrows towards a fluted pommel.',
+      blade: 'montante', guard: 'longQuillons', pommel: 'scentStopper', grip: 'leather', gripColor: '#1f1b18', steel: 'polished', fittings: 'steel', rings: 2, gripCm: 38, guardCm: 35.2 },
     { id: 'gothic', name: 'Gothic', era: c('1450'), years: [1440, 1460],
       anchor: 'After Wallace Collection A474',
       anchorUrl: wallace(60967),
-      note: 'A long fish-tail pommel, a straight cross with ball ends, a cord grip and a blackened hilt.',
-      story: 'Possibly English, about 1450, and one of very few two-handed swords that date from before the sixteenth century. The straight cross ends in spheres and the pommel is a long fish-tail. The blade is 117 cm, and the sword weighs 2.9 kg.',
-      blade: 'gothic', guard: 'roundCross', pommel: 'fishtail', grip: 'cord', steel: 'satin', fittings: 'darkIron', ecusson: true, gripCm: 28 },
+      note: 'A polished steel pommel, a cord grip and a blackened cross with a small lobed leaf.',
+      story: 'Possibly English, about 1450, and one of very few two-handed swords that date from before the sixteenth century. A ridge divides the cheeks of the pommel and runs down its long neck. The ends of the straight cross swell into spheres. The blade is 117 cm, and the sword weighs 2.9 kg.',
+      blade: 'gothic', guard: 'roundCross', pommel: 'fishtail', grip: 'cord', gripColor: '#1f1b18', steel: 'satin', fittings: 'darkIron', ecusson: true, gripCm: 22.5, guardCm: 27.9 },
     { id: 'earlyTwoHander', name: 'Early two-hander', era: c('1400–1450'), years: [1400, 1450],
       anchor: 'After the Met 2023.580.1',
       anchorUrl: 'https://www.metmuseum.org/art/collection/search/35388',
-      note: 'A knobbed straight cross and a long fish-tail over a broad blade that tapers late.',
-      story: 'A two-handed sword of about 1400–50, British or western European, 146.1 cm long with a 109.9 cm blade. Like Wallace A474 it pairs a straight cross ending in knobs with a long fish-tail pommel. The blade is broad at the shoulders and tapers quickly near the point.',
-      blade: 'gothic', guard: 'roundCross', pommel: 'fishtail', grip: 'leather', steel: 'polished', fittings: 'steel', gripCm: 27 },
+      note: 'A broad central facet and sloping shoulders distinguish the pommel. The cross ends in rounded bulbs.',
+      story: 'A two-handed sword of about 1400–50, British or western European, 146.1 cm long with a 109.9 cm blade. A sharp ridge runs from the cross to the point. The leather grip shown here is a reconstruction. Only the bare tang survives between the cross and the faceted pommel.',
+      blade: 'gothic', guard: 'roundCross', pommel: 'fishtail', grip: 'leather', gripColor: '#5a3c20', steel: 'polished', fittings: 'steel', gripCm: 25.7, guardCm: 29.2 },
   ],
   falchion: [
     { id: 'conyers', name: 'Conyers', era: c('1260'), years: [1250, 1272],
@@ -232,22 +232,22 @@ export const FORMS: Record<ArchetypeKey, Form[]> = {
       anchorUrl: 'https://www.durhamcathedral.co.uk/explore/treasures-collections/our-most-famous-items/the-conyers-falchion',
       note: 'A straight bronze cross with down-turned tips, a bronze disc pommel and a broad cleaver blade.',
       story: 'Made before 1272 and kept at Durham Cathedral, where it was presented to each new Bishop of Durham. The straight bronze cross is engraved with winged dragons, and its tips turn down toward the blade. The bronze disc pommel shows the arms of England in red enamel on one face and a black eagle on the other.',
-      blade: 'cleaver', guard: 'longBar', pommel: 'disc', grip: 'wood', steel: 'satin', fittings: 'bronze', terminal: 'hooked', guardCm: 16.8,
+      engravedGuard: true, enamel: 'gules', blade: 'cleaver', guard: 'longBar', pommel: 'disc', grip: 'wood', steel: 'satin', fittings: 'bronze', terminal: 'hooked', guardCm: 16.8,
       // Hodges 1892: ¾ in high at the centre widening to 1 in toward the ends, ¾ in thick round the blade thinning to
       // ¼ in; the turned-down ends taper to points (pl. XXI–XXII); the grip meets the cross with no collar.
       guardMm: { high: [19, 25], deep: [19, 6], point: 6, holdsGrip: true } },
     { id: 'thorpe', name: 'Thorpe', era: c('1320'), years: [1300, 1340],
       anchor: 'After the Thorpe falchion, Norwich Castle Museum',
-      anchorUrl: 'https://nhe.esdm.co.uk/Monument/MNF9645',
-      note: 'A narrow clipped blade, a straight pierced cross and engraved brass fittings.',
-      story: 'The Thorpe falchion in Norwich Castle Museum is dated about 1320 by its straight cross, pierced with a cruciform hole. The blade is 80 cm long and narrow, with a fuller on one face only and a small brass crown inlaid. The brass pommel is engraved with animals and monsters.',
-      blade: 'narrow', guard: 'longBar', pommel: 'disc', grip: 'leather', steel: 'satin', fittings: 'brass' },
+      anchorUrl: 'https://norwichcastle.wordpress.com/2020/07/13/the-thorpe-falchion/',
+      note: 'A narrow clipped blade, a pierced iron cross and a brass pommel with a raised medallion.',
+      story: 'The Thorpe falchion in Norwich Castle Museum is dated about 1320 by its cross, pierced with a cruciform hole at each end. The blade is 80 cm long and narrow, with a short groove that hooks inwards near the cross on one face and a small inlaid brass crown. The brass pommel is engraved with animals and monsters.',
+      engravedPommel: true, blade: 'narrow', guard: 'longBar', pommel: 'disc', grip: 'leather', steel: 'satin', fittings: 'brass' },
     { id: 'grossesMesser', name: 'Grosses Messer', era: c('1500'), years: [1480, 1530],
       anchor: 'After Kunsthistorisches Museum A 173',
       anchorUrl: 'https://www.khm.at/en/object/372127/',
-      note: 'A straight knife-hilted blade with a steep clip, a lug on the cross and a plain end cap.',
-      story: 'The German Messer was the falchion’s knife-hilted cousin of the fifteenth and sixteenth centuries: a flat tang between riveted wooden grip plates, a lug (Nagel) on the cross to guard the knuckles, and a metal cap over the end. This Grosses Messer in Vienna, of about 1500 and 135 cm long, has a dead-straight blade cut off at a steep angle near the point, a small lug at the centre of the cross, a plain flat-topped cap, and a grip long enough for one and a half hands.',
-      blade: 'messer', guard: 'roundCross', pommel: 'disc', grip: 'leather', steel: 'satin', fittings: 'darkIron', gripLength: 'long', hilt: 'messer', cap: 'cylinder', terminal: 'plain', gripCm: 27 },
+      note: 'A long knife hilt in tooled leather with a bright steel cross, fluted side guard and plain cap.',
+      story: 'The German Messer has a flat tang between two grip plates. A side guard called a Nagel protects the knuckles. On this 135 cm example in Vienna, the polished steel cross widens towards square ends. A feather pattern runs the length of the dark leather grip, up to a plain steel cap.',
+      blade: 'messer', guard: 'roundCross', pommel: 'disc', grip: 'leather', steel: 'satin', fittings: 'steel', gripLength: 'long', hilt: 'messer', cap: 'cylinder', terminal: 'plain', gripCm: 27 },
   ],
   estoc: [
     // The saddle estoc leads: its triangular hollow-ground blade is the most documented estoc section.
@@ -255,20 +255,21 @@ export const FORMS: Record<ArchetypeKey, Form[]> = {
       anchor: 'After Cleveland Museum of Art 1916.686',
       anchorUrl: 'https://clevelandart.org/art/1916.686',
       note: 'A very long rigid blade, a 30 cm grip, a cross curled at the tips and a small cap pommel.',
-      story: 'A German estoc of the early 1500s with a blade of 125.3 cm, three-sided for strength, and a grip 30 cm long. The long cross curls down at its ends into small hooks. Cleveland notes that such swords were sometimes carried from the saddle.',
-      blade: 'saddle', guard: 'longBar', pommel: 'disc', grip: 'leather', steel: 'satin', fittings: 'darkIron', terminal: 'hooked', gripCm: 30, guardCm: 26.2, ecusson: true },
+      story: 'A German estoc of the early 1500s with a blade of 125.3 cm, three-sided for strength, and a grip 30 cm long. The ends of the cross curl in opposite directions, one towards the rider and one away. Cleveland notes that such swords were sometimes carried from the saddle.',
+      // Cleveland's 30 cm runs from the cross to the crown, including the 5.2 cm cap.
+      blade: 'saddle', guard: 'longBar', pommel: 'scentStopper', grip: 'leather', steel: 'satin', fittings: 'darkIron', terminal: 'hooked', gripCm: 24.8, guardCm: 26.2 },
     { id: 'gothicStiff', name: 'Gothic stiff sword', era: 'late 14th c.', years: [1375, 1400],
       anchor: 'After Kunsthistorisches Museum A 2058',
       anchorUrl: 'https://www.khm.at/en/artworks/gotisches-stossschwert-zu-anderthalb-hand-539422',
       note: 'A plain straight cross, a flat-topped cone pommel and a ridged blade with a needle point.',
       story: 'A late fourteenth-century thrusting sword for one and a half hands, 111 cm long, now in Vienna. It has a plain straight cross of thin square bar and a truncated-cone pommel, and it survives in excavated condition.',
-      blade: 'gothicStiff', guard: 'longBar', pommel: 'scentStopper', grip: 'leather', steel: 'satin', fittings: 'darkIron', gripCm: 19 },
+      blade: 'gothicStiff', guard: 'longBar', pommel: 'scentStopper', grip: 'leather', steel: 'satin', fittings: 'darkIron', gripCm: 16.6, guardCm: 20.7 },
     { id: 'hungarian', name: 'Hungarian Panzerstecher', era: c('1550'), years: [1540, 1560],
       anchor: 'After Kunsthistorisches Museum C 104',
       anchorUrl: 'https://www.khm.at/en/artworks/panzerstecher-373635-1',
-      note: 'An all-gilt hilt: a short arched cross, a pear pommel and a sheathed grip.',
-      story: 'A Hungarian thrusting sword of about 1550, now in Vienna. The hilt is fire-gilt silver with granulation: a short arched cross, a pear-shaped pommel and a metal-sheathed grip. Its wooden scabbard is covered in what may be fish leather.',
-      blade: 'panzerstecher', guard: 'arched', pommel: 'scentStopper', grip: 'wire', steel: 'polished', fittings: 'gilt', ecusson: true },
+      note: 'Two dragons face one another beneath a short grip sheathed in gilt silver.',
+      story: 'A Hungarian thrusting sword of about 1550, now in Vienna. The ends of the short cross curve towards the blade and open into dragons’ jaws. Bands of fire-gilt silver enclose fields of tiny silver grains on the grip and pear-shaped pommel. Its wooden scabbard is covered in what may be fish leather.',
+      blade: 'panzerstecher', guard: 'arched', pommel: 'scentStopper', grip: 'wire', steel: 'polished', fittings: 'gilt', gripCm: 8.3, guardCm: 11.5 },
   ],
 };
 
@@ -325,7 +326,7 @@ export const FORMS: Record<ArchetypeKey, Form[]> = {
  *   (the knife hilt and beak cap now exist; A 123 is a two-handed Kriegsmesser, kept out by design).
  * - Medici · Wallace A710 · gilt lion's-head pommel; etched and gilt blade.
  * - Venetian · Met 1984.73 · knuckle bow and S-quillons; spiked disc pommel.
- * - All falchions: single-edged wedge section with a back groove.
+ * - Falchions: single-edged wedge section. Only the Conyers and Thorpe blades are grooved.
  *
  * Estoc
  * - Crutch pommel · AIC 1982.2120 · crutch (T-bar) pommel.

@@ -32,7 +32,7 @@ const r = (grind: number, cross: number, cloud: number, skin: number, skinZone: 
 // mid-grey) and leans the marks dark, so these numbers read stronger than they would in a plain mix.
 const BLADE: Record<ArchetypeKey, TypeRows> = {
   vikingSword: {
-    // Three rods fill the broad fuller (§1.4); the arming sword's core is narrower and quieter: an old blade in a newer hilt.
+    // Three rods fill the broad fuller (§1.4).
     pattern: { pattern: 0.20, core: 0.46 },
     tint: { satin: [0.975, 0.995, 1.03], polished: [0.97, 0.96, 0.95], patternWelded: [0.96, 0.96, 0.95] }, tileA: 0.26, tileB: 0.52,
     rows: {
@@ -42,7 +42,6 @@ const BLADE: Record<ArchetypeKey, TypeRows> = {
     },
   },
   armingSword: {
-    pattern: { pattern: 0.16, core: 0.38 },
     tint: { satin: [1, 1, 1], polished: [1, 1, 1], patternWelded: [0.98, 0.98, 0.98] }, tileA: 0.22, tileB: 0.46,
     rows: {
       satin: r(0.25, 0.06, 0.08, 0.08, 'fuller', 0.20, 0.20, 0, 0.30, 0.14, 0.60),
@@ -65,13 +64,13 @@ const BLADE: Record<ArchetypeKey, TypeRows> = {
     },
   },
   greatsword: {
-    forteEnd: 0.45,   // the forte reads above the leather-wrapped ricasso and the parrying hooks
-    tint: { satin: [0.92, 0.93, 0.94], polished: [0.95, 0.96, 0.97] }, tileA: 0.30, tileB: 0.60,
+    forteEnd: 0.35, calm: 1,
+    tint: { satin: [.795, .805, .815], polished: [.75, .76, .77] }, tileA: 0.30, tileB: 0.60,
     rows: {
       // A dark, rough forte fading within the first ~20 %, no forge-skin islands (they read as a black
       // splotch at the ricasso) and no wheel barring along the whole blade.
-      satin: r(0.20, 0.05, 0.04, 0, 'forte', 0.22, 0.16, 0.16, 0.36, 0.17, 0.55, 0.42),
-      polished: r(0.07, 0.04, 0.16, 0, 'forte', 0.14, 0.12, 0.10, 0.07, 0.09, 0.20, 0.18),
+      satin: r(.102, .024, .023, 0, 'forte', .22, .09, .1, .344, .068, .47, .24),
+      polished: r(.052, .017, .024, 0, 'forte', .14, .06, .08, .279, .043, .31, .315),
     },
   },
   falchion: {
@@ -93,8 +92,8 @@ const BLADE: Record<ArchetypeKey, TypeRows> = {
     tint: { satin: [0.93, 0.96, 1.00], polished: [0.96, 0.98, 1.00] }, tileA: 0.16, tileB: 0.36,
     rows: {
       // No forge-skin islands at the forte (author, 2026-11-18): on a new blade they read as soot, as on the greatsword.
-      satin: r(0.18, 0, 0.03, 0, 'forte', 0, 0, 0.20, 0.31, 0.10, 0.80, 0.12),
-      polished: r(0.05, 0, 0.05, 0, 'forte', 0, 0, 0.14, 0.07, 0.04, 0.25, 0.05),
+      satin: r(0.09, 0, 0.012, 0, 'forte', 0, 0.12, 0.17, 0.295, 0.06, 0.64, 0.06),
+      polished: r(0.047, 0, 0.008, 0, 'forte', 0, 0.08, 0.13, 0.19, 0.038, 0.36, 0.04),
     },
   },
 };
@@ -110,7 +109,7 @@ export function bladeFinish(archetype: ArchetypeKey, steel: SteelFinish): BladeF
 }
 
 /** Pattern-welding ran c. 3rd–10th c.: offered on the Viking sword, and on the arming sword with an "earlier" badge. */
-export const offersPatternWelded = (archetype: ArchetypeKey) => !!BLADE[archetype].pattern;
+export const offersPatternWelded = (archetype: ArchetypeKey) => !!BLADE[archetype].rows.patternWelded;
 
 // Ranges every value must stay inside (a typo here would make a blade white, black or mirror-flat). Tile A stays near
 // the first draft's 16–30 cm: a coarser grind tile magnifies its texels when a broad blade is zoomed and reads low-res.
@@ -173,7 +172,7 @@ const TWIST: Record<ArchetypeKey, TypeTwist> = {
   armingSword: { tile: 7, amp: 1.00, black: 0, hammer: 0, rough: 0, leather: 0.48, mottle: 1.0, turnVar: 1.0 },
   longsword: { tile: 5, amp: 0.35, black: 0, hammer: 0, rough: -0.04, leather: 0.42, mottle: 0.7, turnVar: 0.8 },
   bastardSword: { tile: 6, amp: 0.85, black: 0, hammer: 0, rough: -0.02, leather: 0.505, mottle: 0.75, turnVar: 1.0 },
-  greatsword: { tile: 11, amp: 1.25, black: 0, hammer: 0.6, rough: 0.03, leather: 0.52, mottle: 1.2, turnVar: 1.4 },
+  greatsword: { tile: 6, amp: .24, black: 0, hammer: .22, rough: -.023, leather: .399, mottle: .038, turnVar: .82 },
   falchion: { tile: 8, amp: 1.20, black: 0, hammer: 0, rough: 0.04, leather: 0.54, mottle: 1.2, turnVar: 1.4 },
   estoc: { tile: 6, amp: 0.90, black: 0, hammer: 0, rough: -0.02, leather: 0.42, mottle: 0.7, turnVar: 0.8 },
 };
