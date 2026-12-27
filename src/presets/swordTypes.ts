@@ -17,10 +17,6 @@ export type SwordPreset = {
   tipShoulderRound: number;
   // Cross-section (presets/bladeSections.ts); a blade profile or the user may choose another.
   section: Section;
-  // Single-edged blades only ('wedge'): how far the edge swells toward the clip, as a multiple of
-  // half-width (0 = parallel), and where the back starts to drop to the point (1 = no clip).
-  swell: number;
-  clipT: number;
   // Optional fuller span along blade length. Defaults live in lib/bladeSpec.ts.
   fullerStart?: number;
   fullerEnd?: number;
@@ -51,8 +47,6 @@ export const SWORD_TYPES: Record<ArchetypeKey, SwordPreset> = {
     bodyTaperMidWidth: 0.42,
     tipShoulderRound: 0,
     section: 'lenticular',
-    swell: 0,
-    clipT: 1,
     fullerStart: 0.075,
     fullerEnd: 0.76,
     gripCm: 10.5,
@@ -72,8 +66,6 @@ export const SWORD_TYPES: Record<ArchetypeKey, SwordPreset> = {
     bodyTaperMidWidth: 0.44,
     tipShoulderRound: 0,
     section: 'diamond',
-    swell: 0,
-    clipT: 1,
     fullerStart: 0.080,
     fullerEnd: 0.735,
     gripCm: 23,
@@ -93,8 +85,6 @@ export const SWORD_TYPES: Record<ArchetypeKey, SwordPreset> = {
     bodyTaperMidWidth: 0.34,
     tipShoulderRound: 0,
     section: 'diamond',
-    swell: 0,
-    clipT: 1,
     fullerStart: 0.070,
     fullerEnd: 0.800,
     gripCm: 24,
@@ -114,8 +104,6 @@ export const SWORD_TYPES: Record<ArchetypeKey, SwordPreset> = {
     bodyTaperMidWidth: 0.88, // Viking blades retain almost full width along the body
     tipShoulderRound: 0.07,  // round the shoulder for the soft, blunted Viking tip
     section: 'lenticular',
-    swell: 0,
-    clipT: 1,
     fullerStart: 0,
     fullerEnd: 0.924,
     gripCm: 9.5,
@@ -135,8 +123,6 @@ export const SWORD_TYPES: Record<ArchetypeKey, SwordPreset> = {
     bodyTaperMidWidth: 0.50,
     tipShoulderRound: 0.035,
     section: 'wedge',
-    swell: 1.1,        // the edge widens toward the clip (Conyers: about twice as wide there as at the guard)
-    clipT: 0.8,        // the back drops over the last fifth to the point
     fullerStart: 0.120,
     fullerEnd: 0.690,
     gripCm: 10.5,
@@ -156,8 +142,6 @@ export const SWORD_TYPES: Record<ArchetypeKey, SwordPreset> = {
     bodyTaperMidWidth: 0.34,
     tipShoulderRound: 0,
     section: 'triangular',
-    swell: 0,
-    clipT: 1,
     gripCm: 28,
     defaults: {
       blade: { length: 'extraLong', width: 'narrow', fuller: 'none' },
@@ -175,8 +159,6 @@ export const SWORD_TYPES: Record<ArchetypeKey, SwordPreset> = {
     bodyTaperMidWidth: 0.46,
     tipShoulderRound: 0,
     section: 'hexagonal',
-    swell: 0,
-    clipT: 1,
     fullerStart: 0.085,
     fullerEnd: 0.650,
     gripCm: 40,

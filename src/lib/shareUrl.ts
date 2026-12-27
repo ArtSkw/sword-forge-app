@@ -6,8 +6,8 @@ import {
 import { GUARDS_BY_TYPE } from '../presets/guardShapes';
 import { offersPatternWelded } from '../presets/finishCharacter';
 import { HILT_OPTIONS, silverWire } from './hilt';
-import { applyForm, currentForm, currentProfile, formsOf } from './forms';
-import { bladeSpec, profileSpec } from './bladeSpec';
+import { applyForm, currentForm, currentProfile, formsOf, profileBlade } from './forms';
+import { bladeSpec, halfWidths, profileSpec } from './bladeSpec';
 import { falchionParts } from './falchion';
 import { greatParts } from './greatsword';
 import { estocParts } from './estoc';
@@ -21,7 +21,7 @@ import type { ArchetypeKey, SwordConfig } from '../store/configStore';
 const HASH_PREFIX = 's=';
 const MAX_NAME_LEN = 40;
 // The version each type writes in its links, 3 where none is given. Bump it when a Form of the type changes.
-const LINK_VERSION: Partial<Record<ArchetypeKey, number>> = { longsword: 5, bastardSword: 4, estoc: 4, greatsword: 5 };
+const LINK_VERSION: Partial<Record<ArchetypeKey, number>> = { longsword: 5, bastardSword: 4, estoc: 4, greatsword: 5, falchion: 4 };
 
 type Group = 'blade' | 'guard' | 'grip' | 'pommel' | 'finish';
 
@@ -128,7 +128,7 @@ const SCHEMA: Record<Group, Record<string, Field>> = {
     section: { check: oneOf((a) => (SECTION_CHOICES[a] ? uniq([...SECTION_CHOICES[a]!, SWORD_TYPES[a].section, ...profiles(a).map((p) => p.section)]) : [])) },
     ricasso: { check: oneOf((a) => (a === 'greatsword' ? RICASSO_CHOICES.map((r) => r.id) : [])) },
     flame: { check: flag((a) => a === 'greatsword') },
-    legacySize: { check: oneOf((a) => (a === 'greatsword' ? [true] : [])) },
+    legacySize: { check: oneOf((a) => (a === 'greatsword' || a === 'falchion' ? [true] : [])) },
   },
   guard: {
     style: { required: true, check: oneOf((a) => GUARDS_BY_TYPE[a]) },
@@ -269,6 +269,8 @@ export function decodeSwordHash(hashIn: string): { config: SwordConfig; bladeNam
         if (!(isRecord(data.x) && 'gripColor' in data.x)) config.finish = { ...config.finish, gripColor: '#4A1118' };
       }
     }
+    // The falchions' blades were measured again: an older link keeps the outline it was made with.
+    if (version < 4 && arch === 'falchion') config.blade = { ...config.blade, legacySize: true };
     // Older hand-and-a-half swords used the type's standard span and grip
     // except for the long Cleveland grip and the measured Met cross.
     if (version < 4 && arch === 'bastardSword' && config.form !== 'swiss') {
@@ -430,6 +432,22 @@ if (import.meta.env.DEV) {
     const again = saved && decodeSwordHash(encodeSwordHash(saved))?.config;
     if (!saved || size(saved) !== canon(profile ? [122, 4.8, own[2], own[3]] : own) || canon(again) !== canon(saved)
       || bladeSpec(applyForm(saved, currentForm(saved)!)).length !== bladeSpec(baseFor('greatsword', f)).length) console.error('[shareUrl] a two-hander shared earlier changed size', f, v, profile);
+  }
+  // Each released falchion blade on every Form: length, width at the hilt and at the widest, in cm. A new link carries the new one.
+  const blades = { cleaver: [[74, 3.8, 10.8], [74, 3.8, 10.85]], narrow: [[80, 4.8, 5.59], [80, 4.8, 5.6]], short: [[64, 5.5, 9.89], [64, 5.5, 9.89]], messer: [[101, 4.4, 4.49], [101, 4.4, 5.43]] };
+  const measure = (c: SwordConfig) => {
+    const s = bladeSpec(c), widths = Array.from({ length: 101 }, (_, i) => { const w = halfWidths(s, i / 100); return w.spine + w.edge; });
+    return canon([s.length, widths[0], Math.max(...widths)].map((m) => Math.round(m * 1e4) / 100));
+  };
+  for (const { id } of FORMS.falchion) for (const [profile, [first, now]] of Object.entries(blades)) {
+    for (const v of [1, 2, 3]) {
+      const saved = decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v, a: 'falchion', f: id, b: { profile } })))?.config;
+      const again = saved && decodeSwordHash(encodeSwordHash(saved))?.config;
+      if (!saved || measure(saved) !== canon(first) || canon(again) !== canon(saved)) console.error('[shareUrl] a falchion shared earlier changed its blade', id, v, profile);
+    }
+    const sword = baseFor('falchion', id), fresh = { ...sword, blade: { ...sword.blade, ...profileBlade(BLADE_PROFILES.falchion!.find((p) => p.id === profile)!) } };
+    const back = decodeSwordHash(encodeSwordHash(fresh))?.config;
+    if (!back || back.blade.legacySize || measure(back) !== canon(now)) console.error('[shareUrl] a new falchion lost its blade', id, profile);
   }
   const hostile = toBase64Url('{"v":1,"a":"armingSword","g":{"cm":1e9,"style":"nope","mm":{},"__proto__":{"x":1}},"x":{"gripColor":1,"age":1e999},"b":{"length":"huge"}}');
   const got = decodeSwordHash(`s=${hostile}`)?.config, def = baseFor('armingSword');

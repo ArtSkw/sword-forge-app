@@ -117,7 +117,7 @@ export function bladeSection(s: BladeSpec, grooved: boolean) {
     const tip = [.756, .745, .721, .688];
     return buildFullProfile(VIKING_LENTICULAR_SINGLE.map(([x, z], i) => [x, tip[Math.abs(7 - i)] ?? z]));
   }
-  const perimeter = sectionPerimeter(s.section, grooved ? s.fuller : 'none', s.archetype, s.grooveAt);
+  const perimeter = sectionPerimeter(s.section, grooved ? s.fuller : 'none', s.archetype);
   if (s.archetype !== 'bastardSword' || s.swiss || s.section !== 'diamond') return perimeter;
   // A shallow crown on either side of the arris. Leave enough stock at
   // the last land for a distinct, continuous cutting bevel.
@@ -167,6 +167,19 @@ export function fullerBlend(t: number, s: BladeSpec, x = 0): number {
   return Math.max(0, Math.min(1, (t - s.fullerStart) / FULLER_BLEND, (s.fullerEnd - t) / FULLER_BLEND));
 }
 
+// The section of a double-edged blade as its own rings draw it, the z of face `side` counted outward.
+function ringAt(s: BladeSpec, t: number, side: 1 | -1) {
+  const plain = withHilt(bladeSection(s, false), sectionAtHilt(s.section), hiltBlend(t, s)), fullered = bladeSection(s, true);
+  const { spine, edge, ricasso, shift } = halfWidths(s, t), thick = bladeHalfThickness(s, t);
+  return plain.map(([px, pz], j) => {
+    const ft = fullerBlend(t, s, px);
+    const nx = px + (fullered[j][0] - px) * ft;
+    let nz = pz + (fullered[j][1] - pz) * ft;
+    if (ricasso > 0 && nz !== 0) nz += ricasso * Math.sign(nz) * Math.max(0, BLUNT - Math.abs(nz));
+    return [shift + nx * (nx >= 0 ? spine : edge), nz * thick * side] as const;
+  });
+}
+
 /**
  * The blade's front face (z ≥ 0) across its width at t, as z at x (sword space, metres): what a plate laid
  * on the blade (the écusson) is bent to. Same section, fuller and ricasso as the blade's own rings.
@@ -175,15 +188,7 @@ export function fullerBlend(t: number, s: BladeSpec, x = 0): number {
  * estoc's triangle, whose faces run down to arrises behind its centre).
  */
 export function bladeFaceAt(s: BladeSpec, t: number, side: 1 | -1 = 1, whole = false): (x: number) => number {
-  const plain = withHilt(bladeSection(s, false), sectionAtHilt(s.section), hiltBlend(t, s)), fullered = bladeSection(s, true);
-  const { spine, edge, ricasso, shift } = halfWidths(s, t), thick = bladeHalfThickness(s, t);
-  const pts = s.archetype === 'falchion' && s.singleEdged ? wedgeFace(s, t, side).map(p => [p.x, p.z * side] as const) : plain.map(([px, pz], j) => {
-    const ft = fullerBlend(t, s, px);
-    const nx = px + (fullered[j][0] - px) * ft;
-    let nz = pz + (fullered[j][1] - pz) * ft;
-    if (ricasso > 0 && nz !== 0) nz += ricasso * Math.sign(nz) * Math.max(0, BLUNT - Math.abs(nz));
-    return [shift + nx * (nx >= 0 ? spine : edge), nz * thick * side] as const;
-  }).filter(([, z], j) => (whole ? (side > 0 ? j <= 14 : j === 0 || j >= 14) : z > 0)).sort((a, b) => a[0] - b[0]);
+  const pts = (s.singleEdged ? wedgeFace(s, t, side).map(p => [p.x, p.z * side] as const) : ringAt(s, t, side)).filter(([, z], j) => (whole ? (side > 0 ? j <= 14 : j === 0 || j >= 14) : z > 0)).sort((a, b) => a[0] - b[0]);
   return (x) => {
     if (!pts.length || x <= pts[0][0] || x >= pts[pts.length - 1][0]) return 0;
     let k = 1;

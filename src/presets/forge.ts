@@ -34,8 +34,8 @@ export type BladeProfile = {
   section?: Section;            // omitted = the sword type's section
   swell?: number;               // single-edged blades: how much the edge widens toward the clip (× half-width)
   clip?: number;                // single-edged blades: where the back starts to drop to the point (0–1)
-  // Single-edged blades whose back runs straight to the point (the Conyers cleaver): the widest the blade gets (at
-  // `clip`), the section's back half (back to the tang's line), and the groove's distance from the back, all in cm;
+  // Single-edged blades whose back runs straight to the point (the Conyers cleaver): the widest the blade
+  // gets, the section's back half (back to the tang's line), and the groove's distance from the back, all in cm;
   // grooveHiltCm: nearer the back at the hilt, the groove running out to grooveCm by mid-blade.
   backPoint?: { widestCm: number; backCm: number; grooveCm: number; grooveHiltCm?: number };
   fullerSpan?: [number, number];  // fuller start and end along the blade (0–1); omitted = the type's
@@ -89,7 +89,10 @@ export const DEFAULT_GRIP_SHAPE: Record<ArchetypeKey, GripShape> = {
 };
 export const GRIP_SHAPE_OFFERED: ArchetypeKey[] = ['longsword', 'bastardSword', 'estoc', 'greatsword'];
 // The Messer: the German knife-hilted cousin of the falchion (research: falchion-estoc).
-export const HILT_NOTE = { sword: '', messer: 'A knife hilt: wooden scales riveted to a flat tang, a lug (Nagel) on the cross to guard the knuckles, and a metal cap over the end.' };
+export const HILT_NOTE = {
+  wood: 'A knife hilt: wooden scales riveted to a flat tang, a lug (Nagel) on the cross to guard the knuckles, and a metal cap over the end.',
+  leather: 'A knife hilt: a flat tang between two wooden scales under the leather, a lug (Nagel) on the cross to guard the knuckles, and a metal cap over the end.',
+};
 export const MESSER_CAPS: { id: MesserCap; name: string; era: string; years: [number, number]; note: string }[] = [
   { id: 'beak', name: 'Bird’s beak', era: '15th–16th c.', years: [1400, 1600], note: 'A metal cap over the grip’s end, bent sideways into a beak toward the edge.' },
   { id: 'cylinder', name: 'Plain cap', era: 'c. 1500', years: [1480, 1530], note: 'A short, flat-topped metal cap over the grip’s end.' },
@@ -199,6 +202,13 @@ export const GREAT_NOTES: Partial<Record<GuardStyle | PommelStyle, string>> = {
 export const GREAT_ENDS: Partial<Record<GuardTerminal, string>> = {
   hooked: 'The tips sweep round toward the blade, drawn out thin.',
   quatrefoil: 'Four equal loops form an open quatrefoil at the end of each arm.',
+};
+// The falchions' own crosses and the Messer's tooled grip, where they differ from the shared profiles.
+export const FALCHION_NOTES = {
+  conyers: { note: 'A straight bar that deepens toward the ends, where the tips turn down toward the blade.' },
+  pierced: { note: 'A nearly straight bar with broad ends, each pierced with a small cross.' },
+  messer: { name: 'Straight cross', note: 'A straight, faceted bar that broadens a little toward its square ends.' },
+  scales: { note: 'Leather over the wooden scales, tooled with a feather pattern along the whole grip.' },
 };
 export const GRIPS: Variant<GripMaterial>[] = [
   { id: 'wood', name: 'Wood', years: [700, 1600], note: 'Two halves of wood around the tang, planed and oiled; the grain shows.' },

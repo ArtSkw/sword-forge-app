@@ -9,7 +9,7 @@ import { fitSkin, wheelNeck } from './bastardFit';
 import { Grip } from './Grip';
 import { woodTexture } from './gripTextures';
 import { hiltSpec } from '../../lib/hilt';
-import type { falchionFiles, FalchionDisc } from '../../lib/falchion';
+import { falchionParts, type falchionFiles, type FalchionDisc } from '../../lib/falchion';
 import { bendBar, seatGrip } from './falchionBar';
 
 type Parts = Partial<Record<keyof typeof falchionFiles, BufferGeometry>>;
@@ -24,7 +24,8 @@ function setCutMap(eng: ReturnType<typeof engraveUniforms>, cuts: Texture) {
 
 export function FalchionMetal({ part, geo, config, materials, x = 0, y, z = 0, lengthScale = 1 }: Assembly & Placement & { part: Metal; geo: BufferGeometry }) {
   const tone = config.finish.hardwareTone;
-  const norwich = part === 'pierced' && tone === 'brass' && config.pommel.style === 'disc' && !config.grip.hilt;
+  // The pierced bar is iron beside the Norwich brass, whatever pommel the sword takes. A knife hilt's lug is forged onto it.
+  const norwich = tone === 'brass' && (part === 'pierced' || part === 'nagel' && falchionParts(config).cross === 'pierced');
   const copper = tone === 'bronze' || (tone === 'brass' && !norwich);
   const wheel = part === 'estocWheel' || part === 'ornateCap' || part === 'estocDisc';
   const face = wheel || part === 'arms' || part === 'beasts';
@@ -59,7 +60,6 @@ export function FalchionMetal({ part, geo, config, materials, x = 0, y, z = 0, l
   }, [eng, engraved, guard, stock, face, wheel, enamel, part, tone, style]);
   const finish = surface(copper ? 'copper' : 'iron', eng, undefined, { fitting: part, falchion: true });
   const { color, roughness } = materials.hardware;
-  // The pierced bar is iron, even with the Norwich brass pommel.
   const metal = norwich ? '#92969a' : color;
   const polish = norwich ? .054 : tone === 'steel' && isFalchionFitting(part) ? .139 : .06;
   return (

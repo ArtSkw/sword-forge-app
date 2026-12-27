@@ -70,7 +70,7 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
   // A short measured span still needs the full blade seat. Compress
   // only the stock beyond it, including the end, to keep the span.
   const span = great ? Math.max(half, end + (round ? 56 : 50)) : half;
-  const run = span - end / Math.hypot(1, 2 * bend / half);
+  let run = span - end / Math.hypot(1, 2 * bend / half);
   const mix = MathUtils.lerp;
   // A shallow crown at the seat, falling into a progressively tighter arc.
   // Continue the tangent through the rigid end to the specified tip height.
@@ -78,6 +78,12 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
   // The single-edged blade is broad at the shoulder. Keep the centre
   // level across its full width, including on the shortest arch.
   const seat = falchion ? 28 / lengthScale : reverse ? Math.min(23, run * .6) : 0;
+  // A hook past the steep arch turns back over the arm: its bend lies outermost, not its tip. Let the arm out until
+  // the bend reaches the span.
+  if (falchion && hook && style === 'arched') for (let i = 0; i < 4; i++) {
+    const lean = Math.atan(2.56 * bend / (run - seat + 2.56 * (half - run)));
+    run = span - end + 12.6 * scale * Math.sin(lean);   // the bend turns about a point 12.6 mm above the arm
+  }
   const arc = run - seat;
   const fraction = (at: number) => reverse || falchion ? Math.max(0, at - seat) / arc : at / run;
   const lift = bend * arc / (arc + 2.56 * (half - run));

@@ -84,17 +84,17 @@ export const BLADE_PROFILES: Record<ArchetypeKey, BladeProfile[]> = {
     // length, then one convex sweep to a point on the straight back; an incised
     // groove from the cross to nine tenths of the length, 1.8 cm from the back at the hilt running out to 2.5 cm
     // (about 1 in, Hodges) by mid-blade, as measured on the photograph.
-    { id: 'cleaver', name: 'Cleaver', era: c('1250–1350'), length: 'medium', width: 'wide', cm: 74, widthCm: 3.8, fuller: 'single', clip: 0.8, fullerSpan: [0, 0.9],
+    { id: 'cleaver', name: 'Cleaver', era: c('1250–1350'), length: 'medium', width: 'wide', cm: 74, widthCm: 3.8, fuller: 'single', fullerSpan: [0, 0.9],
       backPoint: { widestCm: 10.85, backCm: 3.1, grooveCm: 2.5, grooveHiltCm: 1.8 }, shape: { bodyTaperEnd: 0.78, bodyTaperMidWidth: 0.92, tipShoulderRound: 0.04 },  // 'single' = the groove near the back
       note: 'A straight back to the point and an edge that widens toward a broad, rounded end.',
-      story: 'The Conyers type: a thin, light blade whose edge widens from about 4 cm at the hilt to 11 cm near the end, then curves round in one sweep to a point on the straight back. In place of a fuller it has a narrow groove about 25 mm from the back.' },
-    { id: 'narrow', name: 'Narrow', era: c('1275–1350'), length: 'medium', width: 'narrow', cm: 80, widthCm: 4.8, fuller: 'single', swell: 0.33, clip: 0.69, fullerSpan: [0, .69], shape: { bodyTaperEnd: 0.82, bodyTaperMidWidth: 0.85, tipShoulderRound: 0 },  // Thorpe: 48 → 56 mm, short hooked groove on the left face
+      story: 'The Conyers type: a thin blade, light for its width, whose edge widens from about 4 cm at the hilt to 11 cm near the end, then curves round in one sweep to a point on the straight back. In place of a fuller it has a narrow groove about 25 mm from the back.' },
+    { id: 'narrow', name: 'Narrow', era: c('1275–1350'), length: 'medium', width: 'narrow', cm: 80, widthCm: 4.8, fuller: 'single', shape: { bodyTaperEnd: 0.82, bodyTaperMidWidth: 0.85, tipShoulderRound: 0 },  // Thorpe: 48 → 56 mm, short hooked groove on the left face
       note: 'Narrow, widening only slightly toward a clipped point.',
       story: 'The Thorpe type of the late thirteenth and early fourteenth centuries: 48 mm wide at the hilt and 56 mm at its widest, with a false edge bevelled like the true one.' },
     { id: 'short', name: 'Short broad', era: c('1250'), length: 'short', width: 'wide', cm: 64, widthCm: 5.5, fuller: 'none', swell: 1.6, clip: 0.76, shape: { bodyTaperEnd: 0.72, bodyTaperMidWidth: 0.95, tipShoulderRound: 0.05 },
       note: 'Short and broad, swelling to the tip, as painted in thirteenth-century manuscripts.',
       story: 'Known mostly from pictures: the Maciejowski Bible of about 1250 shows short, broad falchions swelling toward the tip. Surviving falchion blades run from 62 to 80 cm; this is the short end.' },
-    { id: 'messer', name: 'Messer', era: c('1500'), length: 'long', width: 'standard', cm: 101, widthCm: 4.4, fuller: 'none', swell: 0, clip: 0.9, shape: { bodyTaperEnd: 0.9, bodyTaperMidWidth: 0.95, tipShoulderRound: 0 },
+    { id: 'messer', name: 'Messer', era: c('1500'), length: 'long', width: 'standard', cm: 101, widthCm: 4.4, fuller: 'none', clip: 0.9, shape: { bodyTaperEnd: 0.9, bodyTaperMidWidth: 0.95, tipShoulderRound: 0 },
       note: 'A straight back with a short clip and an edge that widens slightly before curving up to meet it.',
       story: 'The blade of a Grosses Messer of about 1500: single-edged, with broad flats and a short diagonal cut across the back near the point.' },
   ],
@@ -246,7 +246,7 @@ export const FORMS: Record<ArchetypeKey, Form[]> = {
       anchor: 'After Kunsthistorisches Museum A 173',
       anchorUrl: 'https://www.khm.at/en/object/372127/',
       note: 'A long knife hilt in tooled leather with a bright steel cross, fluted side guard and plain cap.',
-      story: 'The German Messer has a flat tang between two grip plates. A side guard called a Nagel protects the knuckles. On this 135 cm example in Vienna, the polished steel cross widens towards square ends. A feather pattern runs the length of the dark leather grip, up to a plain steel cap.',
+      story: 'The German Messer has a flat tang between two grip plates. A side guard called a Nagel protects the knuckles. This example in Vienna is 135 cm long and weighs 3.95 kg. Its polished steel cross widens towards square ends. A feather pattern runs the length of the dark leather grip, up to a plain steel cap.',
       blade: 'messer', guard: 'roundCross', pommel: 'disc', grip: 'leather', steel: 'satin', fittings: 'steel', gripLength: 'long', hilt: 'messer', cap: 'cylinder', terminal: 'plain', gripCm: 27 },
   ],
   estoc: [

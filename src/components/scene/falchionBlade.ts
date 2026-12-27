@@ -18,7 +18,7 @@ export function wedgeFace(s: BladeSpec, t: number, side: number) {
   const centre = width - Math.min(width * .55, offset);
   const radius = Math.min(.058 * width, thorpe ? .00036 + .00074 * runout : .00083);
   const channel = s.fuller === 'none' || (thorpe && side > 0) ? 0 : runout;
-  const clip = s.backPoint ? 0 : thorpe ? smooth(t, .68, .84) : smooth(t, s.clipT - .028, s.clipT + .036);
+  const clip = s.backPoint ? 0 : thorpe && !s.legacy ? smooth(t, .68, .84) : smooth(t, s.clipT - .028, s.clipT + .036);
   const land = Math.min(.0019, .044 * width);
   const corner = Math.min(.00032, .012 * width);
   const grind = messer ? .0061 : .0034;

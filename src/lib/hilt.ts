@@ -1,5 +1,6 @@
 import type { ArchetypeKey, GuardStyle, GuardTerminal, SwordConfig } from '../store/configStore';
 import { GUARD_DEFS } from '../presets/guardShapes';
+import { POMMEL_FORM } from '../presets/pommelProfiles';
 
 // The guard's ends, écusson and side rings: what a guard style brings by default, and what the sword has.
 
@@ -60,6 +61,10 @@ export function longswordBar(config: SwordConfig) {
     case 'flatBroad': return terminal === 'plain' ? undefined : 'longBar';
   }
 }
+
+/** Enamel fills the engraved face of a wheel, disc or ornate pommel. A knife hilt has a cap instead. */
+export const showsEnamel = ({ grip, pommel }: SwordConfig) =>
+  !!pommel.engraved && !!pommel.enamel && grip.hilt !== 'messer' && POMMEL_FORM[pommel.style].axis === 'z';
 
 export const silverWire = ({ archetype, finish }: SwordConfig) =>
   archetype === 'armingSword' && finish.hardwareTone === 'gilt' && finish.gripMaterial === 'wire' && !finish.legacyGoldWire;
