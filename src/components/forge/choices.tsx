@@ -130,8 +130,12 @@ export function useStationChoices(station: StationId | null): StationChoices | n
     if (engraved !== null) engraving('guard', engraved);
     const motif = engraved ? GUARD_ENGRAVINGS[arch] : null;
     if (motif) extraNote = `${extraNote} ${falchionParts(config).cross === 'conyers' ? CONYERS_CROSS_NOTE : motif.note}`.trim();
-    const guardArt = (style: typeof config.guard.style) =>
-      `guard-${arch}-${style}${arch === 'armingSword' && style === 'longBar' && wearsModelledLongBar(config, style) !== 'cross' ? '-plain' : ''}`;
+    const guardArt = (style: typeof config.guard.style) => {
+      if (arch === 'greatsword' && form?.guard === style && isFormBar(greatParts({ ...config, guard: { ...config.guard, style } })!.bar)) {
+        return `guard-greatsword-${form.id}`;
+      }
+      return `guard-${arch}-${style}${arch === 'armingSword' && style === 'longBar' && wearsModelledLongBar(config, style) !== 'cross' ? '-plain' : ''}`;
+    };
     // A measured section belongs to the form's own cross: another style drops it, the form's style brings it back.
     cards = GUARDS.filter((g) => GUARDS_BY_TYPE[arch].includes(g.id)).sort((a, b) => GUARDS_BY_TYPE[arch].indexOf(a.id) - GUARDS_BY_TYPE[arch].indexOf(b.id)).map((g) => ({ ...g, period: ofForm(g, form?.guard), off: off(g, form?.guard), selected: config.guard.style === g.id, art: <PartArt name={guardArt(g.id)} bleed />, apply: () => update('guard', { style: g.id, mm: g.id === form?.guard ? form.guardMm : undefined }) }));
     // With an inlay or an engraving chosen, the inspector's "After …" names its own source, as its note does.
@@ -153,6 +157,7 @@ export function useStationChoices(station: StationId | null): StationChoices | n
       if (p.engraved) extraNote = own ? own[p.enamel ? 'enamel' : 'engraved'] : p.enamel ? ENAMEL_NOTE : ENGRAVED_FACE_NOTE;
     }
     const pommelArt = (style: typeof config.pommel.style) => {
+      if (arch === 'greatsword') return `pommel-greatsword-${form && form.id === config.form && form.pommel === style ? form.id : style}`;
       if (arch === 'armingSword') return style === 'wheel' ? 'pommel-wheel' : `pommel-armingSword-${style}`;
       if (arch === 'longsword' || arch === 'bastardSword' || arch === 'estoc') return `pommel-${arch}-${style}`;
       if (style === 'wheel') return 'pommel-wheel-turned';
@@ -164,8 +169,10 @@ export function useStationChoices(station: StationId | null): StationChoices | n
   if (station === 'grip') {
     // A Messer's grip is wooden scales, bare or leather-covered.
     const gripArt = (material: typeof config.finish.gripMaterial) => {
+      // These Forms have a grip colour of their own, unlike the type's picture of the material.
+      if (form && material === form.grip && ['whittlesea', 'italianGothic', 'gothicStiff', 'earlyTwoHander'].includes(form.id)) return `grip-${arch}-${form.id}`;
       if (arch === 'armingSword') return material === 'leather' ? 'grip-leather' : `grip-armingSword-${material}`;
-      if (arch === 'longsword' || arch === 'bastardSword' || arch === 'estoc') return `grip-${arch}-${material}`;
+      if (arch === 'longsword' || arch === 'bastardSword' || arch === 'estoc' || arch === 'greatsword') return `grip-${arch}-${material}`;
       if (material === 'leather') {
         if (arch === 'vikingSword') return `grip-${arch}-leather`;
         return 'grip-leather-strip';

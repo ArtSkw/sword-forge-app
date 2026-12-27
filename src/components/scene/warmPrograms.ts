@@ -59,6 +59,7 @@ function materials(first: ArchetypeKey): THREE.Material[] {
     standard(surface('iron', undefined, undefined, { wrap: 'wire', bastard: true })), standard(surface('copper', undefined, undefined, { wrap: 'wire', bastard: true })),
   ];
   const great = () => [
+    standard(surface('iron', undefined, undefined, { fitting: 'plain', bastard: true, great: true })),
     standard(surface('iron', undefined, undefined, { fitting: 'toledoBar' })), standard(surface('copper', undefined, undefined, { fitting: 'toledoBar' })),
     standard(surface('leather', undefined, undefined, { fitting: 'toledoHide' })),
     standard(surface('iron', undefined, undefined, { hero: true, great: true })), standard(surface('copper', undefined, undefined, { hero: true, great: true })),

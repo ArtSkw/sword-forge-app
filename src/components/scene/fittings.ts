@@ -78,7 +78,7 @@ async function readPart(part: Fitting) {
   if (LOW_TIER && (part === 'three' || part === 'five' || part === 'threeCap' || part === 'fiveCap' || part === 'tail' || part === 'ring')) smoothCasting(geo);
   if (part === 'estocOrnate') estocBraid(geo, LOW_TIER);
   geo.computeBoundingBox();
-  if (part === 'pierced' || part === 'messer' || part.endsWith('Cross') || part.endsWith('Bar') || part in longBars || part === 'hooks' || part === 'square' || part === 'dragons' || part === 'cross' || part === 'bar' || part === 'quillons') {
+  if (part === 'pierced' || part === 'messer' || part.endsWith('Cross') || part.endsWith('Bar') || part in longBars || part === 'hooks' || part === 'square' || part === 'dragons' || part === 'cross' || part === 'bar' || part === 'quillons' || part === 'piercing') {
     const pos = geo.getAttribute('position');
     const chart = new Float32BufferAttribute(new Float32Array(pos.count * 2), 2);
     for (let i = 0; i < pos.count; i++) chart.setXY(i, pos.getX(i), pos.getY(i));

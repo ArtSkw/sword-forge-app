@@ -47,7 +47,7 @@ export function Pommel({ fitted, cap, archetype, tone, engraved, enamel, inlaid,
   const fitting = fitted && archetype === 'armingSword' && style === 'pyramid' ? 'armingPyramid' : fitted && cap ? cap : fitted && style !== 'brazilNut' ? style : undefined;
   const wire = viking && inlaid ? 'pommel' : undefined;
   const stock = archetype === 'greatsword' && fitting && !isGreatFitting(fitting);
-  const body = surface(metal, wire ? undefined : eng, wire, { hero: !fitting && !wire && finerMetal(archetype), fitting, bastard: archetype === 'bastardSword' || !!stock && metal === 'iron', great: !!stock && metal === 'copper' });
+  const body = surface(metal, wire ? undefined : eng, wire, { hero: !fitting && !wire && finerMetal(archetype), fitting, bastard: archetype === 'bastardSword' || !!stock && metal === 'iron', great: archetype === 'greatsword' && !!fitting });
 
   // Only the procedural geometries belong to this mount. The loaded mesh is shared.
   const geo = useMemo(() => {

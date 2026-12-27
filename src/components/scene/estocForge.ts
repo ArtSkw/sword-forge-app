@@ -1,7 +1,7 @@
 import { Float32BufferAttribute, MathUtils, Vector3, type BufferGeometry } from 'three';
 import type { GuardStyle, GuardTerminal } from '../../store/configStore';
 import type { GuardDef } from '../../presets/guardShapes';
-import { smoothCharts } from './greatBar';
+import { roundSeat, smoothCharts } from './greatBar';
 import { LOW_TIER } from '../../lib/tier';
 
 const smooth = MathUtils.smoothstep;
@@ -39,12 +39,14 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
   const lengthScale = hand && !great ? Math.min(1, d.width / .185) : 1;
   if (hand) {
     const steps = lengthScale < 1 ? 7 : style === 'roundCross' ? 5 : great && style === 'flatBroad' ? 4 : 3;
-    drawStations(geo, LOW_TIER && steps > 3 ? steps - 1 : steps, open ? .110 : .080);
+    const finial = great && style === 'roundCross' && terminal === 'finial';
+    drawStations(geo, (LOW_TIER || finial) && steps > 3 ? steps - 1 : steps, open ? .110 : .080);
   }
   const p = geo.getAttribute('position'), n = geo.getAttribute('normal'), t = geo.getAttribute('tangent');
   const uv = geo.getAttribute('uv');
   const chart = new Float32BufferAttribute(new Float32Array(p.count * 2), 2);
   const broad = style === 'flatBroad', round = style === 'roundCross', flare = terminal === 'flared';
+  const blank = LOW_TIER && great && round ? p.clone() : undefined;
   const flat = terminal === 'plain' || flare;
   const reverse = hand && style === 'recurved';
   const section = round ? 2 : hand ? 32 : broad || style === 'longBar' ? 8 : 3.2;
@@ -129,6 +131,7 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
   const shorten = (x: number) => 34 + (x - 34) * (half - 34) / (span - 34);
   let direction = 1;
   function point(x: number, a: number, out: Vector3) {
+    if (great && round && x < 44) return roundSeat(x, a, block, y0, z0, arm, out);
     const at = station(x), u = fraction(at);
     let sy, sz, power;
     if (hand) {
@@ -193,6 +196,7 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
     let at = station(x), across = y;
     if (x <= 80.001) {
       point(x,a,pos);
+      if (great && round) at = pos.x;
       point(x+.001,a,along).sub(point(x-.001,a,temp));
       point(x,a+.0001,around).sub(point(x,a-.0001,temp)).normalize();
       along.crossVectors(around,along).normalize();
@@ -344,7 +348,12 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
   }
   geo.setAttribute('engraveUv',chart);
   if (lengthScale < 1) geo.scale(lengthScale, 1, 1);
-  if (great && (hook || open || span > half)) smoothCharts(geo);
+  if (great && (hook || open || span > half)) smoothCharts(geo, () => {
+    // Area weighting across the end face would soften the shoulder.
+    if (round) for (let i = 0; i < p.count; i++) {
+      if (Math.abs(p.getX(i)) < (block + 1) / 1000) geo.attributes.normal.setXYZ(i, n.getX(i), n.getY(i), n.getZ(i));
+    }
+  });
   else if (great && flare && !round) {
     // Take the slope of the flare from the finished surface, and the turn
     // over its edges from the drawn section, so they run on from the arm.
@@ -358,7 +367,20 @@ export function estocBar(stock: BufferGeometry, style: GuardStyle, terminal: Gua
       }
     });
   }
-  if (LOW_TIER && (hand || !straight)) smoothCasting(geo);
+  if (blank) {
+    // At the narrow return an interpolated tangent plane can pass through
+    // the arm. Evaluate each new midpoint on the same die as its neighbours.
+    smoothCasting(geo, 0, (a, b, mid) => {
+      const x = Math.abs(blank.getX(a) + blank.getX(b)) * (open ? 40000 / 110 : 500);
+      if (x >= 44) return;
+      const side = Math.sign(mid.x);
+      const angle = open ? Math.atan2(blank.getZ(a) + blank.getZ(b), blank.getY(a) + blank.getY(b))
+        : (uv.getX(a) + uv.getX(b) - .5) * Math.PI;
+      roundSeat(x, angle, block, y0, z0, arm, mid);
+      mid.x = side * (span > half && mid.x > 34 ? shorten(mid.x) : mid.x);
+      mid.multiplyScalar(.001);
+    });
+  } else if (LOW_TIER && (hand || !straight)) smoothCasting(geo);
   // The two-hander's balls and buds are large enough to show their facets.
   else if (great && bead) smoothCasting(geo, (span > half ? shorten(run) : run) / 1000 - .000001);
   geo.computeBoundingBox();
@@ -453,7 +475,7 @@ export function drawStations(geo: BufferGeometry, steps: number, reach: number) 
 /** Reconstruct the curve between the stations of a light casting from
  * its two tangent planes. Split every edge once, including UV seams.
  * On a long bar, `from` leaves the arms inside that distance as they are. */
-export function smoothCasting(geo: BufferGeometry, from = 0) {
+export function smoothCasting(geo: BufferGeometry, from = 0, project?: (a: number, b: number, mid: Vector3) => void) {
   const edges = new Map<number, number>(), pairs: number[] = [], faces: number[] = [], arms: number[] = [];
   const count = geo.attributes.position.count, idx = geo.index!.array;
   const reach = (i: number) => Math.abs(geo.attributes.position.getX(i));
@@ -501,6 +523,7 @@ export function smoothCasting(geo: BufferGeometry, from = 0) {
     normal.setXYZ(i, v.x, v.y, v.z);
     const offset = MathUtils.clamp(dp.dot(dn) / 8, -.00018, .00018);
     w.fromBufferAttribute(position, i).addScaledVector(v, offset);
+    project?.(a, b, w);
     position.setXYZ(i, w.x, w.y, w.z);
     w.fromBufferAttribute(tangent, i);
     w.addScaledVector(v,-w.dot(v)).normalize();

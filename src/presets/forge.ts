@@ -131,6 +131,9 @@ export type Form = {
   years: [number, number];     // for period-harmony checks
   anchor: string;              // "After Wallace Collection A456"
   anchorUrl?: string;
+  // Where the grip departs from the original (lost, replaced, or a colour we chose), told after the story. A pair: as
+  // the Form opens, and once the grip's material or dye has been changed.
+  gripNote?: string | [asMade: string, changed: string];
   note: string;                // one line (≤ ~100 chars): switcher list and inspector
   story: string;               // a short paragraph for the historical account
   blade: string;               // BladeProfile id of this type
@@ -249,11 +252,17 @@ export function ageLabel(raw: number): { stop: (typeof AGE_STOPS)[number]; betwe
 export const DYES: { id: string; name: string; color: string | null; formOnly?: true }[] = [
   { id: 'natural', name: 'Natural', color: null },
   { id: 'oxblood', name: 'Oxblood', color: '#6b1e19' },
+  { id: 'darkRed', name: 'Dark red', color: '#351310', formOnly: true },
+  // `darkRed1` and `darkGreen1` are the shades first released: only a sword whose link carries one shows it.
+  { id: 'darkRed1', name: 'Dark red', color: '#561813', formOnly: true },
   { id: 'black', name: 'Black', color: '#1f1b18' },
   { id: 'darkBrown', name: 'Dark brown', color: '#2b211c', formOnly: true },
   { id: 'tan', name: 'Tan', color: '#8c6a45' },
+  { id: 'deepTan', name: 'Deep tan', color: '#80603c', formOnly: true },
   { id: 'umber', name: 'Umber', color: '#5a3c20' },
   { id: 'bottle', name: 'Bottle green', color: '#22442b' },
+  { id: 'darkGreen', name: 'Dark green', color: '#1a251d', formOnly: true },
+  { id: 'darkGreen1', name: 'Dark green', color: '#233528', formOnly: true },
 ];
 // A dye this close to the type's own colour (CIELAB ΔE76 of the swatches) would look the same on the grip: not offered.
 const DYE_MIN_DE = 17;
@@ -278,10 +287,15 @@ export function dyeSwatch(hex: string): string {
 export const colourDistance = (a: string, b: string) => { const p = hexLab(a), q = hexLab(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
 /**
  * The dyes offered on a type whose own (natural) grip colour is `natural`: those that would look like it, or like the
- * Form's own colour, are left out. The Form's colour and the one now on the grip are always there.
+ * Form's own colour, are left out. The one now on the grip is always there, and so is the Form's colour, unless an
+ * earlier link brought a dye that looks like it: that dye then stands in its place.
  */
-export const dyesFor = (natural: string, form?: string, current?: string) => DYES.filter((d) => !d.color || d.color === form || d.color === current?.toLowerCase()
-  || !d.formOnly && colourDistance(d.color, natural) >= DYE_MIN_DE && (!form || colourDistance(d.color, form) >= DYE_MIN_DE));
+export function dyesFor(natural: string, form?: string, current?: string) {
+  const worn = DYES.find((d) => d.color && d.color === current?.toLowerCase())?.color;
+  const own = form && worn && colourDistance(worn, form) < DYE_MIN_DE ? worn : form;
+  return DYES.filter((d) => !d.color || d.color === own || d.color === worn
+    || !d.formOnly && colourDistance(d.color, natural) >= DYE_MIN_DE && (!own || colourDistance(d.color, own) >= DYE_MIN_DE));
+}
 if (import.meta.env.DEV) {
   for (const a of DYES) for (const b of DYES) if (a.color && b.color && a !== b && !a.formOnly && !b.formOnly && colourDistance(a.color, b.color) < 18) console.error(`forge: dyes ${a.id} and ${b.id} are too alike`);
 }
