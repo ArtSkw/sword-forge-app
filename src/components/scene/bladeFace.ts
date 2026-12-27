@@ -12,6 +12,11 @@ export function bladeHalfThickness(s: BladeSpec, t: number) {
   // Carry enough stock along the spine to keep the dihedral angle
   // readable even at the last third of a broad blade.
   if (s.acutePoint) return s.halfThick * (.54 * (1 - t) + .46 * halfWidths(s, t).spine / s.halfWidth);
+  if (s.archetype === 'estoc') {
+    // A thrusting point keeps its arrises all the way to the end of the taper.
+    const { edge } = halfWidths(s, t);
+    return s.section === 'square' ? edge : s.halfThick * (.26 * (1 - t) + .74 * edge / s.halfWidth);
+  }
   // A thrusting diamond carries its spine almost to the end of the point.
   const scale = 1 - t * (1 - (s.diamondCrown !== undefined && s.section === 'diamond' ? .24 : TIP_THICK_T));
   if (s.archetype === 'bastardSword') return s.halfThick * scale * (1 - Math.max(0, 1 - (1 - t) / .04) ** 2);
@@ -33,7 +38,7 @@ const HILT_FROM = 0.015, HILT_TO = 0.06;
 
 /** How much of the hilt's section the blade has at t (1 at the hilt, 0 past HILT_TO; 0 for sections without one). */
 export function hiltBlend(t: number, s: BladeSpec): number {
-  if (!sectionAtHilt(s.section)) return 0;
+  if (s.archetype === 'estoc' || !sectionAtHilt(s.section)) return 0;
   const u = Math.max(0, Math.min(1, (t * s.length - HILT_FROM) / (HILT_TO - HILT_FROM)));
   return 1 - u * u * (3 - 2 * u);
 }

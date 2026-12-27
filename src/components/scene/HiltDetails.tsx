@@ -83,7 +83,7 @@ export function HiltDetails({ ferrules = true, topFerrule = true, bottomFerrule 
   // Turned parts are cleaner than the forged guard: the tone's marks at × 0.7.
   const hero = archetype === 'longsword';
   const metal = tone === 'brass' || tone === 'bronze' ? 'copper' : 'iron';
-  const fit = surface(metal, undefined, undefined, finerMetal(archetype) ? { hero: true } : { quiet: true });
+  const fit = surface(metal, undefined, undefined, finerMetal(archetype) ? { hero: true, bastard: archetype === 'bastardSword' } : { quiet: true });
   const r = HILT_DETAIL_RECIPES[archetype], h = ferruleHalfHeight(archetype);
   const b = guardBlock(archetype, guard);
   // Oval like the grip, and as broad as the grip across the blade's plane (the Viking grip).

@@ -7,6 +7,7 @@ import { GUARDS_BY_TYPE } from '../presets/guardShapes';
 import { offersPatternWelded } from '../presets/finishCharacter';
 import { HILT_OPTIONS, silverWire } from './hilt';
 import { applyForm, formsOf } from './forms';
+import { estocParts } from './estoc';
 import type { ArchetypeKey, SwordConfig } from '../store/configStore';
 
 // Stateless sword sharing: the sword is 100% parametric, so its full diff against its archetype's
@@ -16,7 +17,7 @@ import type { ArchetypeKey, SwordConfig } from '../store/configStore';
 const HASH_PREFIX = 's=';
 const MAX_NAME_LEN = 40;
 // The version each type writes in its links, 3 where none is given. Bump it when a Form of the type changes.
-const LINK_VERSION: Partial<Record<ArchetypeKey, number>> = { longsword: 5, bastardSword: 4 };
+const LINK_VERSION: Partial<Record<ArchetypeKey, number>> = { longsword: 5, bastardSword: 4, estoc: 4 };
 
 type Group = 'blade' | 'guard' | 'grip' | 'pommel' | 'finish';
 
@@ -246,6 +247,14 @@ export function decodeSwordHash(hashIn: string): { config: SwordConfig; bladeNam
       if (!(isRecord(data.r) && 'cm' in data.r)) config.grip = { ...config.grip, cm: config.form === 'blued' ? 30.5 : undefined };
       if (config.form !== 'raisedWheel' && !(isRecord(data.g) && 'cm' in data.g)) config.guard = { ...config.guard, cm: undefined };
     }
+    // Earlier estocs measured the wood alone and carried different crosses.
+    if (version < 4 && arch === 'estoc') {
+      const saddle = config.form === 'saddle', gothic = config.form === 'gothicStiff';
+      if (saddle && !(isRecord(data.p) && 'style' in data.p)) config.pommel = { ...config.pommel, style: 'disc' };
+      if (!gothic && !(isRecord(data.g) && 'ecusson' in data.g)) config.guard = { ...config.guard, ecusson: true };
+      if (!saddle && !(isRecord(data.g) && 'cm' in data.g)) config.guard = { ...config.guard, cm: undefined };
+      if (!(isRecord(data.r) && 'cm' in data.r)) config.grip = { ...config.grip, cm: saddle ? 30 : gothic ? 19 : undefined };
+    }
     // Keep a pre-v3 gilt winding even when the sword is shared again.
     if (version < 3 && silverWire(config)) config.finish = { ...config.finish, legacyGoldWire: true };
     // Earlier fish-tail Forms used the type's standard grip and cross lengths.
@@ -307,6 +316,9 @@ if (import.meta.env.DEV) {
     if (!earlier || earlier.grip.cm || earlier.guard.cm || earlier.pommel.style !== 'fishtail' || f === 'castillon' && earlier.finish.gripColor !== SWORD_TYPES.longsword.defaults.finish.gripColor
       || canon(decodeSwordHash(encodeSwordHash(earlier))?.config) !== canon(earlier)) console.error('[shareUrl] the fish-tail hilt changed length');
   }
+  const estoc = (f: string, g?: object) => decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v: 3, a: 'estoc', f, g })))!.config;
+  if (estoc('saddle').grip.cm !== 30 || estoc('saddle').pommel.style !== 'disc' || !estoc('saddle').guard.ecusson || estoc('saddle', { ecusson: null }).guard.ecusson
+    || estoc('gothicStiff').grip.cm !== 19 || estoc('hungarian').guard.cm || estoc('hungarian').grip.cm || estocParts(estoc('hungarian')).wrap) console.error('[shareUrl] an earlier estoc changed');
   const hostile = toBase64Url('{"v":1,"a":"armingSword","g":{"cm":1e9,"style":"nope","mm":{},"__proto__":{"x":1}},"x":{"gripColor":1,"age":1e999},"b":{"length":"huge"}}');
   const got = decodeSwordHash(`s=${hostile}`)?.config, def = baseFor('armingSword');
   if (!got || got.guard.cm !== GUARD_CM[1] || got.guard.style !== def.guard.style || got.guard.mm !== def.guard.mm || got.finish.gripColor !== def.finish.gripColor

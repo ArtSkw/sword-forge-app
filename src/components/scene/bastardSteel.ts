@@ -2,7 +2,7 @@
 // The fuller has a duller floor and a narrow, bright lip.
 export const BLADE_REFLECTION = /* glsl */ `
           #ifdef SURF_HERO
-            if (uHandAndHalf) {
+            if (uBastardType) {
               float floorMask = smoothstep(.04, .72, vSurfRecess);
               float grind = .047 * fGrind + .041 * (pressure - .5);
               float start = .31 + .055 * uFinD.w - .09 * fFacet - .088 * floorMask;
@@ -20,7 +20,7 @@ export const BLADE_REFLECTION = /* glsl */ `
 // Follow the turning of a wheel, the length of a quillon or the long facets
 // of the pear. Break up the file marks where the next pass overtook them.
 export const FILING = /* glsl */ `
-        if (uBlued || uRaised || uChased || (uEarly < -.5 && uHiltB.w > .5)) {
+        if (uBlued || uRaised || uChased || (uEarly < -.5 && uBastardType)) {
           vec2 pos = vSurfPos.xy;
           vec2 path = pos + vSurfPos.z * vec2(.15, .41);
           float radius = length(pos);

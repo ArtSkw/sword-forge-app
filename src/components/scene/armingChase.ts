@@ -2,7 +2,11 @@
 // in millimetres and its gradient in the drawing plane, on both tiers.
 export const chaseTools = /* glsl */ `
 #ifdef SURF_FITTED
+#if defined(SURF_ESTOC) || defined(SURF_BASTARD)
+const bool uBandedWheel = false, uBow = false, uImperialBar = false, uFishtail = false;
+#else
 uniform bool uBandedWheel, uBow, uImperialBar, uFishtail;
+#endif
 #ifdef SURF_ENGRAVE
 vec3 circleCut(vec2 p, float r) {
   float len = length(p);

@@ -1,5 +1,6 @@
 import { fittingsReady, useEarlyHilts, useFittings, useLobes } from './fittings';
 import { bastardBinding, bastardCap, bastardCross, BASTARD_CAP } from '../../lib/bastardHilt';
+import { estocChoice } from '../../lib/estoc';
 import { useLayoutEffect } from 'react';
 import { useConfigStore } from '../../store/configStore';
 import { getSwordLayout } from './swordLayout';
@@ -39,6 +40,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const gripBottomY = gripY - gripLen / 2;
   const fittings = useFittings(config);
   const lateBar = bastardCross(config), lateCap = bastardCap(config), binding = bastardBinding(config);
+  const estoc = estocChoice(config), estocCross = estoc.bar ?? estoc.stock;
   const arming = fittings && 'wheel' in fittings ? fittings : undefined;
   const viking = fittings && 'bar' in fittings ? fittings : undefined;
   const swiss = fittings && 'quillons' in fittings ? fittings : undefined;
@@ -47,15 +49,15 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
     && !hilt.rings && !hilt.ecusson ? swiss?.quillons : undefined;
   const armingCross = armingBar(config);
   const bar = armingCross ?? longswordBar(config);
-  const capName = fittedCap(config);
-  const cross = lateBar ? early[lateBar] : viking && config.guard.style === 'vikingBar' && hilt.terminal === 'plain' ? viking?.bar
+  const capName = estoc.cap ?? estoc.counter ?? fittedCap(config);
+  const cross = lateBar ? early[lateBar] : estocCross ? early[estocCross] : viking && config.guard.style === 'vikingBar' && hilt.terminal === 'plain' ? viking?.bar
     : bar === 'cross' ? arming?.cross : bar ? early[bar] : round;
   const style = config.pommel.style;
   const cap = lateCap ? early[lateCap] : capName ? early[capName] : armingCross && style !== 'wheel' && style !== 'brazilNut' ? early[style === 'pyramid' ? 'armingPyramid' : style]
     : style === 'writhen' ? swiss?.writhen : style === 'pyramid' ? viking?.pyramid : style === 'lobed5' && viking ? lobed5 : undefined;
   const wheel = style === 'wheel' ? arming?.wheel : undefined;
   const shape = config.grip.shape ?? DEFAULT_GRIP_SHAPE[config.archetype];
-  const hide = binding ? early[binding] : config.finish.gripMaterial !== 'leather' ? undefined
+  const hide = binding ? early[binding] : estoc.wrap ? early[estoc.wrap] : config.finish.gripMaterial !== 'leather' ? undefined
     : shape === 'waisted' ? swiss?.waist : shape === 'straight' ? viking?.binding : shape === 'swell' ? arming?.grip : undefined;
   // The grip's ends sit inside the ferrules, clear of their chamfered outer faces (no edge lies flush with one).
   // A grip with no collar at the top runs on into the cross, halfway to its centre line, so it seats with no seam.
@@ -63,14 +65,17 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const bareTop = !only && !messer && !!config.guard.mm?.holdsGrip;
   // …and the cross's centre covers that grip end as it covers the blade (fitToBlade): the most the grip reaches there.
   const gripEnd = bareTop ? { x: gripEndReach(config.archetype, 'top') * (getGripDetailRecipe(config.archetype).sectionX ?? 1), z: gripEndReach(config.archetype, 'top') * GRIP_FLATTEN } : undefined;
-  const gripTop = cross ? gripTopY + (only ? 0 : bar === 'bowBlank' ? .0014 : .00055) : bareTop ? (gripTopY + guardY) / 2 : gripTopY - gripInset;
+  const tucked = estoc.stock && config.finish.gripMaterial === 'leather' && (config.guard.style === 'curvedDown' || config.guard.style === 'arched');
+  const gripTop = cross ? gripTopY + (only ? 0 : tucked ? .003 : bar === 'bowBlank' ? .0014 : .00055) : bareTop ? (gripTopY + guardY) / 2 : gripTopY - gripInset;
   // The uncollared wheel curves away under the wider wooden and wire grips.
   const sink = hide ? 0.001 : .0028;
   const wheelSeat = lateCap === 'longWheel' || lateCap === 'longDisc' || lateCap === 'ornateCap' || capName === 'longDisc' || capName === 'longOrnate' || capName === 'longWheel';
+  // The saddle of the estoc's round pommels sits outside the rim.
+  const saddled = estoc.counter && (style === 'wheel' || style === 'disc' || style === 'ornate');
   const capInset = lateCap === 'raisedCap' || lateCap === 'nutCap' ? .0034
     : lateCap === 'longDisc' || lateCap === 'ornateCap' || lateCap === 'longWheel' ? .0024
     : lateCap === 'longSpiral' ? .0016
-    : style === 'writhen' ? .00025 : capName === 'longDisc' ? .0014
+    : saddled ? -.00185 : style === 'writhen' ? .00025 : capName === 'longDisc' ? .0014
     : capName === 'longOrnate' && config.finish.gripMaterial === 'wood' ? .0054 : wheelSeat ? .0022
     : armingCross && capName ? .0024 : armingCross && (style === 'disc' || style === 'ornate') ? .0038 : .0016;
   const gripBottom = cap && !only ? gripBottomY - capInset : wheel && !only ? gripBottomY - sink : gripBottomY + gripInset;
@@ -105,8 +110,10 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
         cross={cross}
         bar={bar}
         lateBar={lateBar}
+        estocBar={estoc.bar}
         bow={cross && early.halfRing}
-        leaf={cross && early.halfLeaf}
+        leaf={early.leaf ?? (cross && early.halfLeaf)}
+        ring={early.ring}
         cm={config.guard.cm}
         mm={config.guard.mm}
         inlaid={inlaid}
@@ -158,6 +165,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
         hide={hide}
         binding={binding}
         bearing={lateBar}
+        estocWrap={estoc.wrap}
         horn={horn}
         wheelSeat={!!cap && wheelSeat}
         tailSeat={!!cap && capName === 'castillonTail'}

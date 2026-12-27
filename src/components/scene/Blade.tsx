@@ -149,14 +149,17 @@ function ringStations(s: BladeSpec, base: number, nicks: number): number[] {
 }
 
 function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
-  const stations = ringStations(s, s.flame ? 360 : 240, nicks), segments = stations.length - 1;
+  const estoc = s.archetype === 'estoc';
+  const stations = ringStations(s, estoc ? 84 : s.flame ? 360 : 240, nicks), segments = stations.length - 1;
   const hard = sectionCreases(s.section, takesFuller(s.section) ? s.fuller : 'none', s.grooveAt);
+  if (estoc && s.section === 'square') for (const j of [6, 8, 20, 22]) hard.add(j);
+  if (estoc && s.section === 'triangular') for (const j of [3, 5, 9, 11]) hard.add(j);
   if (s.longRunout && (s.fuller === 'double' || s.typeXI || s.typeXIV)) { hard.add(7); hard.add(21); }
   const steps = s.acutePoint ? 3 : 4;
   const plainR = refine(bladeSection(s, false), hard, steps), fullerR = refine(bladeSection(s, true), hard, steps);
   const acute = s.archetype === 'bastardSword';
   const pointed = s.acutePoint || s.typeXX || acute;
-  const collapsedTip = pointed || s.longRunout;
+  const collapsedTip = pointed || s.longRunout || estoc;
   const plain = plainR.pts, fullered = fullerR.pts, crease = plainR.crease;
   const hiltPer = sectionAtHilt(s.section), hilt = hiltPer ? refine(hiltPer, hard, steps).pts : null;
   const N = plain.length;
@@ -167,8 +170,8 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   const convex = s.archetype === 'falchion' && s.section === 'wedge', hollowTo = s.grooveAt === undefined ? undefined : s.grooveAt - 0.065;
   // For the age shader: how near each point is to a cutting edge, and how deep it sits in a fuller.
   const arming = s.archetype === 'armingSword';
-  const bevel = s.acutePoint ? LONG_BEVEL : s.section === 'lenticular' && (s.longRunout || s.fuller === 'single' || s.fuller === 'none') ? LENS_BEVEL : 0.951;
-  const narrowLand = s.acutePoint || acute || arming || (s.archetype === 'vikingSword' && s.fuller === 'single' && s.section === 'lenticular');
+  const bevel = estoc ? .918 : s.acutePoint ? LONG_BEVEL : s.section === 'lenticular' && (s.longRunout || s.fuller === 'single' || s.fuller === 'none') ? LENS_BEVEL : 0.951;
+  const narrowLand = estoc || s.acutePoint || acute || arming || (s.archetype === 'vikingSword' && s.fuller === 'single' && s.section === 'lenticular');
   const ground = s.archetype === 'longsword' && s.section === 'diamond';
   const edgeness = plain.map(([px]) => (s.singleEdged && px > 0 ? 0 : Math.min(1, Math.max(0, (Math.abs(px) - 0.8) / 0.17))));
   const recesses: number[][] = [];
@@ -197,7 +200,9 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
         const ridge = THREE.MathUtils.smoothstep(t, s.typeXI ? .8 : .53, s.typeXI ? .94 : .8);
         nz = THREE.MathUtils.lerp(nz, Math.sign(nz) * (1 - Math.abs(nx)), .82 * ridge * (1 - ft));
       }
-      recess.push(shelter * Math.min(1, Math.max(0, ((Math.abs(pz) - Math.abs(nz)) / Math.max(Math.abs(pz), 0.05)) * 1.5)));
+      const groove = estoc && s.section === 'triangular' && j <= 14 * steps;
+      recess.push(groove ? 1 - THREE.MathUtils.smoothstep(Math.abs(Math.abs(px) - .485), .017, .062)
+        : shelter * Math.min(1, Math.max(0, ((Math.abs(pz) - Math.abs(nz)) / Math.max(Math.abs(pz), 0.05)) * 1.5)));
       if (ricasso > 0 && nz !== 0) nz += ricasso * Math.sign(nz) * Math.max(0, BLUNT - Math.abs(nz));
       // Keep the small chips inside the cutting bevel.
       const cut = nick && nx * nick > 0 ? nick * Math.max(0, (Math.abs(nx) - 0.965) / 0.035) : 0;
@@ -246,7 +251,11 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
           nrm.setX(nrm.x + (lean + drift) * (1 - fullerAt[i])).normalize();
         }
         if (convex) nrm.setX(nrm.x + crownLean(x, hollowTo)).normalize();
-        const side = ridged && !table && Math.abs(nrm.x) > 0.02 ? Math.sign(nrm.x) * Math.sign(nrm.z) * (1 - fullerAt[i]) : 0;
+        // At the needle point the whole ring collapses. Continue each face's
+        // normal from the last open ring so the arrises run right to the point.
+        if (estoc && i === segments) nrm.fromArray(normals, normals.length - M * 3);
+        const back = estoc && s.section === 'triangular' && nrm.z < 0;
+        const side = !back && ridged && !table && Math.abs(nrm.x) > 0.02 ? Math.sign(nrm.x) * Math.sign(nrm.z) * (1 - fullerAt[i]) : 0;
         positions.push(v.x, v.y, v.z); normals.push(nrm.x, nrm.y, nrm.z); uvs.push(j / N, stations[i]); edgeAttr.push(narrowLand ? +(Math.abs(x) > bevel) : ground ? +(Math.abs(x) > 0.93) : edgeness[j]); recessAttr.push(recesses[i][j]); zoneAttr.push(plain[j][0], stations[i], side);
       };
       if (crease[j]) {
@@ -347,7 +356,7 @@ export function Blade({ spec, color, steelFinish, age, ecusson = false }: BladeP
   const key = JSON.stringify(spec);
   // Nicks are geometry: rebuilt only when their depth changes by a step, so scrubbing the age stays smooth
   // (and a sword younger than Carried never rebuilds at all).
-  const nicks = Math.round(nickDepth(age) * 500) / 500;
+  const nicks = spec.archetype === 'estoc' ? 0 : Math.round(nickDepth(age) * 500) / 500;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const geo = useMemo(() => buildBladeGeometry(spec, nicks), [key, nicks]);
   useEffect(() => () => geo.dispose(), [geo]);

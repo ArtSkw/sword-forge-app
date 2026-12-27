@@ -1,4 +1,5 @@
 import type { BASTARD_CAP } from '../../lib/bastardHilt';
+import type { estocCaps, EstocCounter } from '../../lib/estoc';
 import type { BufferGeometry } from 'three';
 import type { CAP_HALF } from '../../lib/hilt';
 import { figPommel } from './heroPommel';
@@ -14,7 +15,7 @@ export { POMMEL_HALF_HEIGHTS };
 
 type PommelProps = {
   fitted?: BufferGeometry;
-  cap?: keyof typeof BASTARD_CAP | keyof typeof CAP_HALF;
+  cap?: keyof typeof BASTARD_CAP | keyof typeof estocCaps | EstocCounter | keyof typeof CAP_HALF;
   archetype: ArchetypeKey;
   tone: HardwareTone;
   engraved?: boolean;
@@ -42,7 +43,7 @@ export function Pommel({ fitted, cap, archetype, tone, engraved, enamel, inlaid,
   const hero = archetype === 'longsword' && style === 'scentStopper';
   const fitting = fitted && archetype === 'armingSword' && style === 'pyramid' ? 'armingPyramid' : fitted && cap ? cap : fitted && style !== 'brazilNut' ? style : undefined;
   const wire = viking && inlaid ? 'pommel' : undefined;
-  const body = surface(metal, wire ? undefined : eng, wire, { hero: !fitting && !wire && finerMetal(archetype), fitting });
+  const body = surface(metal, wire ? undefined : eng, wire, { hero: !fitting && !wire && finerMetal(archetype), fitting, bastard: archetype === 'bastardSword' });
 
   // Only the procedural geometries belong to this mount. The loaded mesh is shared.
   const geo = useMemo(() => fitted ?? (hero ? figPommel() : pommelGeometry(style)), [fitted, hero, style]);
