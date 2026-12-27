@@ -448,9 +448,12 @@ const THIN_FACETS = /* glsl */ `
     float thin = smoothstep(1.5, 1.9, span * vBroad.z);   // a mesh without the attribute has none
     float reach = min(.5, .65 * span);
     float to = min(1., abs(vSurfZone.x) + reach), from = max(0., min(abs(vSurfZone.x), 1.) - reach);
-    float vSurfEdge = vSurfEdge * (1. - thin);
-    float vSurfRecess = mix(vSurfRecess, 1.5 * vBroad.w, thin);   // its dark floor weighs more once the bright lips clip
-    vec3 vSurfNormal = mix(vSurfNormal, vec3(vBroad.x, vSurfNormal.y, vBroad.y), thin);`;
+    float easedEdge = vSurfEdge * (1. - thin);
+    float easedRecess = mix(vSurfRecess, 1.5 * vBroad.w, thin);   // its dark floor weighs more once the bright lips clip
+    vec3 easedNormal = mix(vSurfNormal, vec3(vBroad.x, vSurfNormal.y, vBroad.y), thin);
+    #define vSurfEdge easedEdge
+    #define vSurfRecess easedRecess
+    #define vSurfNormal easedNormal`;
 const THIN_NORMAL = /* glsl */ `
     if (thin > 0.) {
       normal = normalize(normalMatrix * vSurfNormal);
