@@ -1,7 +1,6 @@
 import type { SwordConfig } from '../store/configStore';
 import { currentForm, matchesForm, periodNote } from './forms';
-import { hiltSpec } from './hilt';
-import { POMMEL_FORM } from '../presets/pommelProfiles';
+import { hiltSpec, showsEnamel } from './hilt';
 import { ECUSSON_YEARS, GRIPS, GUARDS, inlayOffered, MESSER_CAPS, POMMELS, RING_CHOICES, STEELS, TERMINALS } from '../presets/forge';
 
 // Master Gustav's word on the sword, for the Armory Card. One voice: a working smith, first person, dry, concrete,
@@ -42,8 +41,6 @@ export function smithVerdict(config: SwordConfig): SmithVerdict {
   const earthFound = config.finish.age >= 0.8;
 
   const wire = inlayOffered(config) && config.guard.wire;
-  const enamel = config.pommel.enamel && (config.archetype !== 'vikingSword'
-    || (config.pommel.engraved && POMMEL_FORM[config.pommel.style].axis === 'z'));
   const cord = config.pommel.style === 'pyramid' || config.pommel.style === 'lobed5';
   const inlay = cord ? 'Silver and copper wire, hammered in cold.'
     : wire === 'lozenge' ? 'Silver wire burnished around dark lozenges.' : 'Silver wire hammered into the iron.';
@@ -54,14 +51,14 @@ export function smithVerdict(config: SwordConfig): SmithVerdict {
       ? 'A waved edge, because you asked.'
       : wire
         ? inlay
-        : enamel
+        : showsEnamel(config)
           ? 'Champlevé on the pommel. Meant to be seen.'
           : config.finish.steelFinish === 'patternWelded'
             ? 'Twisted rods, welded and ground back.'
             : config.finish.hardwareTone === 'gilt'
               ? 'Fire-gilt fittings. A sword for the hall.'
               : faithful
-                ? 'Made as the original was made.'
+                ? 'As near the original as I could make it.'
                 : !form
                   ? 'Made to your order.'
                   : off === 0

@@ -50,6 +50,15 @@ export const GUARD_ENGRAVINGS: Record<ArchetypeKey, GuardEngraving> = {
 export const MEDALLION_RADIUS = { wheel: 0.0100, ornate: 0.0090, disc: 0.0180 } as const;
 export const ENGRAVED_FACE_NOTE = 'A cross flory in a ring, cut into the face and filled: black on bright metal, bright on dark iron.';
 
+// The falchion Forms' own cross and pommels carry the figures of the originals instead.
+export const CONYERS_CROSS_NOTE = 'A dragon’s head at each tip, its body running back along the bar as a leafy scroll.';
+export const FALCHION_FACES = {
+  arms: { engraved: 'A shield on each face within a ring of leaves: the three lions of England on one side, an eagle on the other.',
+    enamel: 'A shield on each face within a ring of leaves: the three lions of England on a ground of enamel, and a black eagle on the other side.' },
+  beasts: { engraved: 'A beast in a round medallion on each face, with birds’ heads and leaves around it.',
+    enamel: 'A beast in a round medallion on each face, on a ground of enamel, with birds’ heads and leaves around it.' },
+};
+
 // The motif is cut with lines no finer than this (m): about two device pixels in the guard's own shot.
 export const ENGRAVE_MIN_LINE = 0.0006;
 

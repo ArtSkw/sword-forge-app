@@ -80,7 +80,7 @@ async function readPart(part: Fitting) {
   if (LOW_TIER && (part === 'three' || part === 'five' || part === 'threeCap' || part === 'fiveCap' || part === 'vikingLobes' || part === 'tail' || part === 'ring')) smoothCasting(geo);
   if (part === 'estocOrnate') estocBraid(geo, LOW_TIER);
   geo.computeBoundingBox();
-  if (part in VIKING_HALF || part === 'pierced' || part === 'messer' || part.endsWith('Cross') || part.endsWith('Bar') || part in longBars || part === 'hooks' || part === 'square' || part === 'dragons' || part === 'cross' || part === 'bar' || part === 'quillons') {
+  if (part in VIKING_HALF || part === 'pierced' || part === 'messer' || part.endsWith('Cross') || part.endsWith('Bar') || part in longBars || part === 'hooks' || part === 'square' || part === 'dragons' || part === 'cross' || part === 'bar' || part === 'quillons' || part === 'piercing') {
     const pos = geo.getAttribute('position');
     const chart = new Float32BufferAttribute(new Float32Array(pos.count * 2), 2);
     const wire = geo.getAttribute('_wire');
@@ -325,7 +325,7 @@ export function prepareGreatHilts(gl: WebGLRenderer, station?: string | null) {
 
 /** The hilts of the Falchion's Forms, once the first sword has appeared. */
 export function prepareFalchion(gl: WebGLRenderer, station?: string) {
-  if (station === 'guard') return warmSets(gl, [choices.plain, choices.knob, choices.finial, choices.flared, choices.hooked, choices.quatrefoil]);
+  if (station === 'guard') return warmSets(gl, [choices.plain, choices.knob, choices.finial, choices.flared, choices.hooked]);
   if (station === 'pommel') return warmSets(gl, [...Object.values(falchionCaps).map(part => choices[part]), choices.beak, choices.cylinder]);
   if (station === 'grip') return warmSets(gl, [knife, knifeWood, choices.beak, choices.estocDisc]);
   if (station) return;

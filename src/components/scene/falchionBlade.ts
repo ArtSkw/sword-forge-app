@@ -10,15 +10,14 @@ export function wedgeFace(s: BladeSpec, t: number, side: number) {
   const width = t === 1 ? 0 : spine + edge;
   const thorpe = s.outline === 'narrow';
   const messer = s.outline === 'messer';
-  // The cut turns in from the back and the graver lifts out gradually.
-  // Keep the steel under it independent of the path of the cut.
-  const curl = smooth(t, .049, .096);
-  const runout = thorpe ? 1 - smooth(t, .047, .094) : 1 - smooth(t, s.fullerEnd - .102, s.fullerEnd);
-  const offset = s.backPoint ? spine * (1 - s.grooveAt!) : thorpe ? .006 + .0064 * curl ** 2 : .009;
+  // The Norwich cut holds its distance from the back. Its run-out
+  // before the clip is reconstructed. Only the depth dies away.
+  const runout = thorpe ? 1 - smooth(t, .47, .66) : 1 - smooth(t, s.fullerEnd - .102, s.fullerEnd);
+  const offset = s.backPoint ? spine * (1 - s.grooveAt!) : thorpe ? .0064 : .009;
   const centre = width - Math.min(width * .55, offset);
-  const radius = Math.min(.058 * width, thorpe ? .00036 + .00074 * runout : .00083);
+  const radius = Math.min(.058 * width, thorpe ? .00108 : .00083);
   const channel = s.fuller === 'none' || (thorpe && side > 0) ? 0 : runout;
-  const clip = s.backPoint ? 0 : thorpe ? smooth(t, .68, .84) : smooth(t, s.clipT - .028, s.clipT + .036);
+  const clip = s.backPoint ? 0 : thorpe && !s.legacy ? smooth(t, .68, .84) : smooth(t, s.clipT - .028, s.clipT + .036);
   const land = Math.min(.0019, .044 * width);
   const corner = Math.min(.00032, .012 * width);
   const grind = messer ? .0061 : .0034;
@@ -52,12 +51,10 @@ export function wedgeFace(s: BladeSpec, t: number, side: number) {
 export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number, spine: boolean) => number) {
   const positions: number[] = [], uv: number[] = [], index: number[] = [], zone: number[] = [];
   const edge: number[] = [], recess: number[] = [], lean: number[] = [];
-  if (s.outline === 'narrow') {
-    for (let i = 0; i < 26; i++) stations.push(.049 + i * .00182);
-  } else if (s.backPoint) {
-    for (let i = 1; i < 19; i++) stations.push(1 - .02 * (i / 19) ** 2);
+  if (s.backPoint) {
+    for (let i = 1; i < 9; i++) stations.push(1 - .02 * (i / 9) ** 2);
+    stations.sort((a, b) => a - b);
   }
-  stations.sort((a, b) => a - b);
   // Seat the root inside even the shallow outer shoulders of a bowed cross.
   stations.unshift(-.0063 / s.length);
   for (const side of [1, -1]) {

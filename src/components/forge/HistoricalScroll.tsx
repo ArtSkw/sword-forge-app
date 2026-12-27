@@ -3,12 +3,12 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import { Cancel01Icon } from '@hugeicons/core-free-icons';
 import { useConfigStore } from '../../store/configStore';
 import { SWORD_TYPES } from '../../presets/swordTypes';
-import { ACCOUNT, ageLabel, DYES, FITTINGS, GRIPS, GUARDS, POMMELS, STEELS } from '../../presets/forge';
-import { currentForm, currentProfile } from '../../lib/forms';
+import { ACCOUNT, ageLabel, DYES, FITTINGS, GRIPS, GUARDS, MESSER_CAPS, POMMELS, STEELS } from '../../presets/forge';
+import { currentForm, currentProfile, gripAsMade } from '../../lib/forms';
 import { swordPhysics } from '../../lib/physics';
 import { playScroll } from '../../lib/audio';
 import { sanitizeBladeName } from '../../lib/shareUrl';
-import { greatWords } from './choices';
+import { partWords } from './choices';
 
 const UNROLL_MS = 750;
 const ROLL_MS = 380;
@@ -72,14 +72,18 @@ export function HistoricalScroll() {
     const pattern = currentProfile(config), form = currentForm(config);
     const ph = swordPhysics(config);
     const feel = ph.balanceCm < 11 ? 'lively in the hand, quick to recover after a blow' : ph.balanceCm < 15 ? 'well balanced, neither sluggish nor flighty' : pattern?.id === 'xva' ? 'blade-heavy, with its weight far forward' : 'blade-heavy, made for strong cuts';
-    const dye = DYES.find((d) => d.color && d.color.toLowerCase() === config.finish.gripColor.toLowerCase());
-    return { acc, preset, pattern, form, ph, feel, dye };
+    const asMade = !!form && gripAsMade(config, form), { gripMaterial, gripColor } = config.finish;
+    // Wire and bare wood show no dye, except the wood a Form colours itself.
+    const dye = gripMaterial === 'leather' || gripMaterial === 'cord' || asMade ? DYES.find((d) => d.color && d.color === gripColor.toLowerCase()) : undefined;
+    const gripNote = typeof form?.gripNote === 'string' ? form.gripNote : form?.gripNote?.[asMade ? 0 : 1];
+    return { acc, preset, pattern, form, ph, feel, dye, gripNote };
   }, [config]);
 
-  const { acc, pattern, form, ph, feel, dye } = content;
+  const { acc, pattern, form, ph, feel, dye, gripNote } = content;
   const name = (list: { id: string; name: string }[], id: string) => list.find((x) => x.id === id)?.name ?? id;
   const note = (list: { id: string; note: string }[], id: string) => list.find((x) => x.id === id)?.note ?? '';
-  const guard = greatWords(config, 'guard', config.guard.style), pommel = greatWords(config, 'pommel', config.pommel.style);
+  const guard = partWords(config, 'guard', config.guard.style), pommel = partWords(config, 'pommel', config.pommel.style), grip = partWords(config, 'grip', config.finish.gripMaterial);
+  const cap = config.grip.hilt === 'messer' ? MESSER_CAPS.find((c) => c.id === (config.grip.cap ?? 'beak')) : undefined;   // a knife hilt has a cap instead of a pommel
   return (
     <>
     <div className="scroll-veil" aria-hidden="true" onClick={() => setReading(false)} />
@@ -93,7 +97,7 @@ export function HistoricalScroll() {
         <div className="era">{sanitizeBladeName(bladeName) ? `${acc.title} · ` : ''}{form ? `${form.name} · ${form.era}` : content.preset.description}</div>
         <div className="orn"><i /></div>
         <p className="lead">{acc.lead}</p>
-        {form && <><h3>This form</h3><p>{form.story}</p>
+        {form && <><h3>This form</h3><p>{form.story}{gripNote && ` ${gripNote}`}</p>
           <p className="after">{form.anchorUrl ? <a href={form.anchorUrl} target="_blank" rel="noreferrer">{form.anchor}</a> : form.anchor}</p></>}
         {pattern && <><h3>This blade · {pattern.name}</h3><p>{pattern.story}</p></>}
         <h3>In the hand</h3>
@@ -102,9 +106,9 @@ export function HistoricalScroll() {
         <p>{acc.fighting}</p>
         <h3>Its fittings</h3>
         <dl>
-          <dt>Guard</dt><dd>{name(GUARDS, config.guard.style)}. {guard?.note ?? note(GUARDS, config.guard.style)}</dd>
-          <dt>Grip</dt><dd>{name(GRIPS, config.finish.gripMaterial)}{dye ? `, dyed ${dye.name.toLowerCase()}` : ''}. {note(GRIPS, config.finish.gripMaterial)}</dd>
-          <dt>Pommel</dt><dd>{pommel?.name ?? name(POMMELS, config.pommel.style)}. {pommel?.note ?? note(POMMELS, config.pommel.style)}</dd>
+          <dt>Guard</dt><dd>{guard?.name ?? name(GUARDS, config.guard.style)}. {guard?.note ?? note(GUARDS, config.guard.style)}</dd>
+          <dt>Grip</dt><dd>{name(GRIPS, config.finish.gripMaterial)}{dye ? `, dyed ${dye.name.toLowerCase()}` : ''}. {grip?.note ?? note(GRIPS, config.finish.gripMaterial)}</dd>
+          <dt>{cap ? 'Cap' : 'Pommel'}</dt><dd>{cap?.name ?? pommel?.name ?? name(POMMELS, config.pommel.style)}. {cap?.note ?? pommel?.note ?? note(POMMELS, config.pommel.style)}</dd>
           <dt>Steel</dt><dd>{name(STEELS, config.finish.steelFinish)}, {name(FITTINGS, config.finish.hardwareTone).toLowerCase()} fittings, {ageLabel(config.finish.age).stop.name.toLowerCase()}. {note(STEELS, config.finish.steelFinish)}</dd>
         </dl>
         <div className="foot">Weight and balance are estimates, reckoned from this sword’s model.</div>

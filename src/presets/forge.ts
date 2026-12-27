@@ -34,8 +34,8 @@ export type BladeProfile = {
   section?: Section;            // omitted = the sword type's section
   swell?: number;               // single-edged blades: how much the edge widens toward the clip (× half-width)
   clip?: number;                // single-edged blades: where the back starts to drop to the point (0–1)
-  // Single-edged blades whose back runs straight to the point (the Conyers cleaver): the widest the blade gets (at
-  // `clip`), the section's back half (back to the tang's line), and the groove's distance from the back, all in cm;
+  // Single-edged blades whose back runs straight to the point (the Conyers cleaver): the widest the blade
+  // gets, the section's back half (back to the tang's line), and the groove's distance from the back, all in cm;
   // grooveHiltCm: nearer the back at the hilt, the groove running out to grooveCm by mid-blade.
   backPoint?: { widestCm: number; backCm: number; grooveCm: number; grooveHiltCm?: number };
   fullerSpan?: [number, number];  // fuller start and end along the blade (0–1); omitted = the type's
@@ -89,7 +89,10 @@ export const DEFAULT_GRIP_SHAPE: Record<ArchetypeKey, GripShape> = {
 };
 export const GRIP_SHAPE_OFFERED: ArchetypeKey[] = ['longsword', 'bastardSword', 'estoc', 'greatsword'];
 // The Messer: the German knife-hilted cousin of the falchion (research: falchion-estoc).
-export const HILT_NOTE = { sword: '', messer: 'A knife hilt: wooden scales riveted to a flat tang, a lug (Nagel) on the cross to guard the knuckles, and a metal cap over the end.' };
+export const HILT_NOTE = {
+  wood: 'A knife hilt: wooden scales riveted to a flat tang, a lug (Nagel) on the cross to guard the knuckles, and a metal cap over the end.',
+  leather: 'A knife hilt: a flat tang between two wooden scales under the leather, a lug (Nagel) on the cross to guard the knuckles, and a metal cap over the end.',
+};
 export const MESSER_CAPS: { id: MesserCap; name: string; era: string; years: [number, number]; note: string }[] = [
   { id: 'beak', name: 'Bird’s beak', era: '15th–16th c.', years: [1400, 1600], note: 'A metal cap over the grip’s end, bent sideways into a beak toward the edge.' },
   { id: 'cylinder', name: 'Plain cap', era: 'c. 1500', years: [1480, 1530], note: 'A short, flat-topped metal cap over the grip’s end.' },
@@ -128,6 +131,9 @@ export type Form = {
   years: [number, number];     // for period-harmony checks
   anchor: string;              // "After Wallace Collection A456"
   anchorUrl?: string;
+  // Where the grip departs from the original (lost, replaced, or a colour we chose), told after the story. A pair: as
+  // the Form opens, and once the grip's material or dye has been changed.
+  gripNote?: string | [asMade: string, changed: string];
   note: string;                // one line (≤ ~100 chars): switcher list and inspector
   story: string;               // a short paragraph for the historical account
   blade: string;               // BladeProfile id of this type
@@ -200,6 +206,13 @@ export const GREAT_ENDS: Partial<Record<GuardTerminal, string>> = {
   hooked: 'The tips sweep round toward the blade, drawn out thin.',
   quatrefoil: 'Four equal loops form an open quatrefoil at the end of each arm.',
 };
+// The falchions' own crosses and the Messer's tooled grip, where they differ from the shared profiles.
+export const FALCHION_NOTES = {
+  conyers: { note: 'A straight bar that deepens toward the ends, where the tips turn down toward the blade.' },
+  pierced: { note: 'A nearly straight bar with broad ends, each pierced with a small cross.' },
+  messer: { name: 'Straight cross', note: 'A straight, faceted bar that broadens a little toward its square ends.' },
+  scales: { note: 'Leather over the wooden scales, tooled with a feather pattern along the whole grip.' },
+};
 export const GRIPS: Variant<GripMaterial>[] = [
   { id: 'wood', name: 'Wood', years: [700, 1600], note: 'Two halves of wood around the tang, planed and oiled; the grain shows.' },
   { id: 'leather', name: 'Leather', years: [700, 1600], note: 'Leather over a wooden core, wound on as a strip or sewn as one skin. It darkens with handling.' },
@@ -239,11 +252,17 @@ export function ageLabel(raw: number): { stop: (typeof AGE_STOPS)[number]; betwe
 export const DYES: { id: string; name: string; color: string | null; formOnly?: true }[] = [
   { id: 'natural', name: 'Natural', color: null },
   { id: 'oxblood', name: 'Oxblood', color: '#6b1e19' },
+  { id: 'darkRed', name: 'Dark red', color: '#351310', formOnly: true },
+  // `darkRed1` and `darkGreen1` are the shades first released: only a sword whose link carries one shows it.
+  { id: 'darkRed1', name: 'Dark red', color: '#561813', formOnly: true },
   { id: 'black', name: 'Black', color: '#1f1b18' },
   { id: 'darkBrown', name: 'Dark brown', color: '#2b211c', formOnly: true },
   { id: 'tan', name: 'Tan', color: '#8c6a45' },
+  { id: 'deepTan', name: 'Deep tan', color: '#80603c', formOnly: true },
   { id: 'umber', name: 'Umber', color: '#5a3c20' },
   { id: 'bottle', name: 'Bottle green', color: '#22442b' },
+  { id: 'darkGreen', name: 'Dark green', color: '#1a251d', formOnly: true },
+  { id: 'darkGreen1', name: 'Dark green', color: '#233528', formOnly: true },
 ];
 // A dye this close to the type's own colour (CIELAB ΔE76 of the swatches) would look the same on the grip: not offered.
 const DYE_MIN_DE = 17;
@@ -268,10 +287,15 @@ export function dyeSwatch(hex: string): string {
 export const colourDistance = (a: string, b: string) => { const p = hexLab(a), q = hexLab(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
 /**
  * The dyes offered on a type whose own (natural) grip colour is `natural`: those that would look like it, or like the
- * Form's own colour, are left out. The Form's colour and the one now on the grip are always there.
+ * Form's own colour, are left out. The one now on the grip is always there, and so is the Form's colour, unless an
+ * earlier link brought a dye that looks like it: that dye then stands in its place.
  */
-export const dyesFor = (natural: string, form?: string, current?: string) => DYES.filter((d) => !d.color || d.color === form || d.color === current?.toLowerCase()
-  || !d.formOnly && colourDistance(d.color, natural) >= DYE_MIN_DE && (!form || colourDistance(d.color, form) >= DYE_MIN_DE));
+export function dyesFor(natural: string, form?: string, current?: string) {
+  const worn = DYES.find((d) => d.color && d.color === current?.toLowerCase())?.color;
+  const own = form && worn && colourDistance(worn, form) < DYE_MIN_DE ? worn : form;
+  return DYES.filter((d) => !d.color || d.color === own || d.color === worn
+    || !d.formOnly && colourDistance(d.color, natural) >= DYE_MIN_DE && (!own || colourDistance(d.color, own) >= DYE_MIN_DE));
+}
 if (import.meta.env.DEV) {
   for (const a of DYES) for (const b of DYES) if (a.color && b.color && a !== b && !a.formOnly && !b.formOnly && colourDistance(a.color, b.color) < 18) console.error(`forge: dyes ${a.id} and ${b.id} are too alike`);
 }

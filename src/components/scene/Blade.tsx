@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { useEffect, useLayoutEffect, useMemo } from 'react';
 import type { SteelFinish } from '../../store/configStore';
-import { sectionAtHilt, sectionCreases, takesFuller } from '../../presets/bladeSections';
+import { sectionAtHilt, sectionCreases } from '../../presets/bladeSections';
 import type { ProfilePoint } from '../../presets/bladeProfiles';
 import { RICASSO, flameOffset, halfWidths, type BladeSpec } from '../../lib/bladeSpec';
 import { greatStations, hookCentre, spurSection } from '../../lib/greatBlade';
@@ -162,7 +162,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   }
   const estoc = s.archetype === 'estoc', great = s.archetype === 'greatsword';
   const stations = ringStations(s, estoc ? 84 : s.flame ? 360 : 240, nicks), segments = stations.length - 1;
-  const hard = sectionCreases(s.section, takesFuller(s.section) ? s.fuller : 'none', s.grooveAt);
+  const hard = sectionCreases(s.section);
   if (estoc && s.section === 'square') for (const j of [6, 8, 20, 22]) hard.add(j);
   if (estoc && s.section === 'triangular') for (const j of [3, 5, 9, 11]) hard.add(j);
   if (s.longRunout && (s.fuller === 'double' || s.typeXI || s.typeXIV)) { hard.add(7); hard.add(21); }

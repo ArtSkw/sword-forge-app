@@ -23,7 +23,8 @@ export type BladeSpec = {
   diamondCrown?: number;
   pointEase?: number;   // how far the final grind is rounded off the ellipse
   typeX?: boolean;
-  outline?: string;
+  outline?: string;             // a single-edged blade's profile, for its own outline and grind
+  legacy?: boolean;             // …in the outline it was first released with
   typeXI?: boolean;
   typeXII?: boolean;
   typeXIV?: boolean;
@@ -64,8 +65,8 @@ function build(archetype: ArchetypeKey, profile: BladeProfile | undefined, blade
   const ricassoT = cover ? Math.min(0.4, (profile?.ricasso?.cm ?? 24) / 100 / length) : 0;
   const [fs, fe] = profile?.fullerSpan ?? [preset.fullerStart ?? DEFAULT_FULLER[0], preset.fullerEnd ?? DEFAULT_FULLER[1]];
   return {
-    archetype, length, halfWidth, halfThick: square ? halfWidth : profile?.backPoint ? .0032 : sectionHalfThickness(section, halfWidth), section,
-    outline: singleEdged ? profile?.id : undefined,
+    archetype, length, halfWidth, halfThick: square ? halfWidth : profile?.backPoint && !blade.legacySize ? .0032 : sectionHalfThickness(section, halfWidth), section,
+    ...(singleEdged && { outline: profile?.id, legacy: blade.legacySize }),
     typeX: archetype === 'armingSword' && profile?.id === 'x',
     typeXI: archetype === 'armingSword' && profile?.id === 'xi',
     typeXII: archetype === 'armingSword' && profile?.id === 'xii',
@@ -76,8 +77,8 @@ function build(archetype: ArchetypeKey, profile: BladeProfile | undefined, blade
     midWidth: blade.shape?.bodyTaperMidWidth ?? profile?.shape?.bodyTaperMidWidth ?? preset.bodyTaperMidWidth,
     shoulder: blade.shape?.tipShoulderRound ?? profile?.shape?.tipShoulderRound ?? preset.tipShoulderRound,
     singleEdged,
-    swell: singleEdged ? profile?.swell ?? preset.swell : 0,
-    clipT: singleEdged ? profile?.clip ?? preset.clipT : 1,
+    swell: profile?.swell ?? 0,
+    clipT: profile?.clip ?? 1,
     ...(singleEdged && profile?.backPoint ? {
       backPoint: {
         widest: profile.backPoint.widestCm / 100, back: profile.backPoint.backCm / 100,
@@ -90,16 +91,18 @@ function build(archetype: ArchetypeKey, profile: BladeProfile | undefined, blade
   };
 }
 
-// The two-hander blades as first released. A link made then still opens with them (blade.legacySize).
+// The two-hander and falchion blades as first released. A link made then still opens with them (blade.legacySize).
 const LEGACY_BLADES: Record<string, Partial<BladeProfile>> = {
   gothic: { widthCm: 5.8 },
   montante: { cm: 122, widthCm: 4.8, ricasso: { cm: 19, cover: 'bare', hooks: 'lugs' } },
+  narrow: { swell: 0.33, clip: 0.85 },
+  messer: { swell: 0.04 },
 };
 
 export function bladeSpec(config: SwordConfig): BladeSpec {
   const profiles = BLADE_PROFILES[config.archetype] ?? [];
   const profile = profiles.find((p) => p.id === config.blade.profile) ?? profiles[0];
-  if (config.archetype === 'greatsword' && config.blade.legacySize) return build('greatsword', { ...profile, ...LEGACY_BLADES[profile.id] }, config.blade);
+  if (config.blade.legacySize) return build(config.archetype, { ...profile, ...LEGACY_BLADES[profile.id] }, config.blade);
   const spec = build(config.archetype, profile, config.blade);
   if (config.archetype === 'greatsword') {
     if (profile?.id === 'montante') return { ...spec, montante: true, roundPoint: true, taperEnd: .958, midWidth: .56, shoulder: .023, halfThick: .0044 };
@@ -219,9 +222,12 @@ function taper(s: BladeSpec, t: number) {
 // swells to the clip, then sweeps up to meet the back in a point. The sweep, top·(1 − g(u)), starts with the
 // swell's own curvature (the a·u² part) and reaches the point at a finite angle, so the tip is a point.
 const CLIP_ROUND = 0.04, SWEEP = 2.6, GROOVE_SETTLE = 0.45;
-// Width and tangent of the returning edge, after Hodges pl. XX. The
-// shoulder starts to turn well before the final fifth of the blade.
-const returnEdge = [[.71, .945, 1], [.8, 1, 0], [.845, .936, -2.94], [.92, .611, -5.31], [.98, .242, -7.6], [1, 0, -19]];
+// Durham, measured normal to the back. Width and tangent share the
+// same scale. The edge keeps turning all the way to the straight back.
+const returnEdge = [
+  [.71, .9481, 1], [.78, 1, 0], [.845, .918, -2.8], [.9, .7, -4.8],
+  [.94, .493, -5.65], [.98, .2396, -7.55], [1, 0, -14.5],
+];
 function cleaverWidth(t: number, root: number, widest: number) {
   if (t >= 1) return 0;
   const [start, w] = returnEdge[0];
@@ -230,24 +236,26 @@ function cleaverWidth(t: number, root: number, widest: number) {
   const [a, h, m] = returnEdge[i - 1], [b, k, n] = returnEdge[i];
   const u = (t - a) / (b - a);
   const slope = i === 1 ? (w - root / widest) / a : m;
-  // Roll the last few millimetres around the tip, tangent to the return.
-  const roll = Math.max(0, (t - .992) / .008);
-  return widest * (h + (k - h) * smooth(0, 1, u) + u * (1 - u) * (b - a) * ((1 - u) * slope - u * n)) + .0056 * roll ** 2 * Math.sqrt(1 - roll);
+  return widest * (h + (k - h) * smooth(0, 1, u) + u * (1 - u) * (b - a) * ((1 - u) * slope - u * n));
+}
+
+// The same blade as first released: straight to its widest at 0.8, then one convex sweep to the point.
+function firstCleaverWidth(t: number, root: number, widest: number) {
+  const u = Math.max(0, (t - .8) / .2);
+  return Math.max(0, corner(t, .8, widest, (widest - root) / .8, 0, .06) * (1 - Math.min(1, u) ** SWEEP));
 }
 
 function backPointEdged(s: BladeSpec & { backPoint: { widest: number; back: number; backHilt: number } }, t: number) {
   const hw = s.halfWidth;
   const S = s.backPoint.backHilt + (s.backPoint.back - s.backPoint.backHilt) * Math.min(1, t / GROOVE_SETTLE);
-  const W = cleaverWidth(t, 2 * hw, s.backPoint.widest);
+  const W = (s.legacy ? firstCleaverWidth : cleaverWidth)(t, 2 * hw, s.backPoint.widest);
   const edge = Math.max(W - S, 0.18 * W), spine = W - edge;
-  const rounding = Math.min(1, Math.max(0, (t - .986) / .014));
-  const nose = .0037 * (1 - Math.sqrt(1 - rounding * rounding));
-  return { spine, edge, shift: hw - spine - nose };
+  return { spine, edge, shift: hw - spine };
 }
 
 function singleEdged(s: BladeSpec, t: number): { spine: number; edge: number; shift?: number } {
   if (s.backPoint) return backPointEdged(s as BladeSpec & { backPoint: { widest: number; back: number; backHilt: number } }, t);
-  if (s.outline === 'messer') {
+  if (s.outline === 'messer' && !s.legacy) {
     const hw = s.halfWidth;
     const u = corner(t, s.clipT, 0, 0, 1 / (1 - s.clipT), .023);
     // The short straight clip meets the swept cutting edge off centre.
@@ -255,7 +263,7 @@ function singleEdged(s: BladeSpec, t: number): { spine: number; edge: number; sh
     const flare = hw * .47 * smooth(0, s.clipT, t);
     return { spine: hw * (1 - u), edge: (hw + flare) * (1 - u ** 2.26) + tip * (u - u ** 2.26), shift: tip * u };
   }
-  if (s.outline === 'narrow') {
+  if (s.outline === 'narrow' && !s.legacy) {
     const swell = .008 * smooth(.06, .69, t);
     const u = Math.max(0, (t - .69) / .31);
     const spine = .024 * (1 - u * u * (1.72 - .72 * u));
