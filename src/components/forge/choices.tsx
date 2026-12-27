@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
-import { useConfigStore } from '../../store/configStore';
+import { useConfigStore, type GuardStyle, type PommelStyle, type SwordConfig } from '../../store/configStore';
 import { naturalGripColor } from '../../presets/materialRecipes';
 import { SWORD_TYPES } from '../../presets/swordTypes';
-import { ageLabel, DEFAULT_GRIP_SHAPE, ENAMEL_NOTE, INLAYS, inlayOffered, HILT_NOTE, MESSER_CAPS, dyesFor, dyeSwatch, GRIP_SHAPES, GRIP_SHAPE_OFFERED, ECUSSON_NOTE, ECUSSON_YEARS, RING_CHOICES, TERMINALS, EDGE_CHOICES, FITTINGS, GRIPS, GUARDS, POMMELS, RICASSO_CHOICES, SECTIONS, SECTION_CHOICES, STEELS, type StationId } from '../../presets/forge';
+import { ageLabel, DEFAULT_GRIP_SHAPE, ENAMEL_NOTE, INLAYS, inlayOffered, HILT_NOTE, GREAT_ENDS, GREAT_NOTES, MESSER_CAPS, dyesFor, dyeSwatch, GRIP_SHAPES, GRIP_SHAPE_OFFERED, ECUSSON_NOTE, ECUSSON_YEARS, RING_CHOICES, TERMINALS, EDGE_CHOICES, FITTINGS, GRIPS, GUARDS, POMMELS, RICASSO_CHOICES, SECTIONS, SECTION_CHOICES, STEELS, type StationId } from '../../presets/forge';
 import { greatShape, currentForm, currentProfile, overlaps, periodNote, profileBlade, profilesOf, type PeriodNote } from '../../lib/forms';
 import { bladeSpec, profileSpec } from '../../lib/bladeSpec';
 import { POMMEL_FORM } from '../../presets/pommelProfiles';
 import { GUARDS_BY_TYPE } from '../../presets/guardShapes';
-import { greatParts } from '../../lib/greatsword';
+import { greatParts, isFormBar } from '../../lib/greatsword';
 import { HILT_OPTIONS, defaultTerminal, hiltSpec, wearsModelledLongBar } from '../../lib/hilt';
 import { estocParts } from '../../lib/estoc';
 import { PartArt } from './PartArt';
@@ -20,6 +20,23 @@ import { ENGRAVED_FACE_NOTE, GUARD_ENGRAVINGS } from '../../presets/engravings';
 export type Choice = { id: string; name: string; era?: string; period: boolean; off: PeriodNote | null; selected: boolean; note: string; anchor?: string; anchorUrl?: string; art: ReactNode; apply: () => void };
 export type OptionRow = { label: string; kind: 'dots' | 'chips' | 'list' | 'age'; value?: number; set?: (v: number) => void; items: { id: string; name: string; swatch?: string; selected: boolean; off?: PeriodNote | null; apply: () => void }[] };
 export type StationChoices = { cards: Choice[]; rows: OptionRow[]; note: string };
+
+/** A part of the two-hander in its own words, where it differs from the shared profile. */
+export function greatWords(config: SwordConfig, station: StationId, id: string): { name?: string; note: string } | undefined {
+  if (config.archetype !== 'greatsword') return;
+  if (station === 'pommel') {
+    const cap = greatParts({ ...config, pommel: { ...config.pommel, style: id as PommelStyle } })!.cap;
+    if (cap === 'toledoCap') return { name: 'Fluted pear', note: 'Eight shallow facets rise from the narrow neck to a domed crown.' };
+    if (cap === 'gothicCap') return { name: 'Gothic pear', note: 'Two cheeks meet along a ridge that runs down the long neck.' };
+    if (cap === 'englishCap') return { name: 'Faceted pear', note: 'A broad flat face, sloping shoulders and a gently rounded crown.' };
+  } else if (station === 'guard') {
+    const bar = greatParts({ ...config, guard: { ...config.guard, style: id as GuardStyle } })!.bar;
+    if (bar === 'toledoBar') return { note: 'A long straight cross with small drop-shaped ends, after the Toledo montante.' };
+    if (isFormBar(bar)) return;
+  } else return;
+  const note = GREAT_NOTES[id as GuardStyle | PommelStyle];
+  return note ? { note } : undefined;
+}
 
 export function useStationChoices(station: StationId | null): StationChoices | null {
   const config = useConfigStore((s) => s.config);
@@ -71,9 +88,11 @@ export function useStationChoices(station: StationId | null): StationChoices | n
       rows.push({ label: 'Ends', kind: 'chips', items: TERMINALS.map((t) => ({ id: t.id, name: t.name, selected: h.terminal === t.id, off: off(t, own?.terminal),
         apply: () => update('guard', { terminal: t.id === base ? undefined : t.id }) })) });
       // The Saddle's own cross curls its two tips opposite ways, unlike the hooked bar of a free choice.
-      if (h.terminal !== base) extraNote = estocParts(config).bar === 'hooks' ? 'The tips curl in opposite directions, one toward the rider and one away.'
+      // The two-hander's own notes leave the ends to this line, except on a Form's own cross.
+      const great = greatParts(config), apart = great && !isFormBar(great.bar) && base !== 'plain';
+      if (h.terminal !== base || apart) extraNote = estocParts(config).bar === 'hooks' ? 'The tips curl in opposite directions, one toward the rider and one away.'
         : TERMINALS.find((t) => t.id === h.terminal)?.note ?? '';
-      if (arch === 'greatsword' && h.terminal === 'quatrefoil') extraNote = 'Four equal loops form an open quatrefoil at the end of each arm.';
+      if (great) extraNote = GREAT_ENDS[h.terminal] ?? extraNote;
     }
     if (opts.ecusson) {
       rows.push({ label: 'Écusson', kind: 'chips', items: [false, true].map((v) => ({ id: String(v), name: v ? 'Leaf' : 'None', selected: h.ecusson === v, off: v ? off({ id: 'true', years: ECUSSON_YEARS }, String(own?.ecusson)) : null, apply: () => update('guard', { ecusson: v || undefined }) })) });
@@ -194,22 +213,7 @@ export function useStationChoices(station: StationId | null): StationChoices | n
       }
     }
   }
-  if (arch === 'greatsword') {
-    const english = form?.id === 'earlyTwoHander';
-    for (const card of cards) {
-      if (station === 'pommel' && card.id === 'scentStopper' && config.form === 'montante') {
-        card.name = 'Fluted pear';
-        card.note = 'Eight shallow facets rise from the narrow neck to a domed crown.';
-      }
-      if (station === 'pommel' && card.id === 'fishtail' && (config.form === 'gothic' || config.form === 'earlyTwoHander')) {
-        card.name = english ? 'Faceted pear' : 'Gothic pear';
-        card.note = english ? 'A broad flat face, sloping shoulders and a gently rounded crown.'
-          : 'Two cheeks meet along a ridge that runs down the long neck.';
-      }
-      if (station === 'guard' && card.id === 'longQuillons' && greatParts(config)?.bar === 'toledoBar')
-        card.note = 'A long straight cross with small drop-shaped ends, after the Toledo montante.';
-    }
-  }
+  for (const card of cards) Object.assign(card, greatWords(config, station, card.id));
   const sel = cards.find((c) => c.selected);
   const note = station === 'finish' ? `${sel?.note ?? ''} ${ageLabel(config.finish.age).stop.note}`.trim() : `${sel?.note ?? ''} ${extraNote}`.trim();
   return { cards, rows, note };

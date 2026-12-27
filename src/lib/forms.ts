@@ -24,7 +24,7 @@ export function currentProfile(config: SwordConfig): BladeProfile | undefined {
 /** The blade fields a profile sets (its own section and ricasso; the user's choices start fresh). */
 export const profileBlade = (p: BladeProfile): Partial<SwordConfig['blade']> => ({
   length: p.length, width: p.width, fuller: p.fuller, profile: p.id, shape: p.shape,
-  section: undefined, ricasso: undefined, flame: undefined,
+  section: undefined, ricasso: undefined, flame: undefined, legacySize: undefined,
 });
 
 /** The config a Form produces on this sword type (age is kept: it is the sword's history, not its form). */
@@ -63,7 +63,7 @@ export function greatShape(config: SwordConfig) {
 export function matchesForm(config: SwordConfig, form: Form): boolean {
   const preset = SWORD_TYPES[config.archetype];
   const b = config.blade;
-  return (b.profile ?? profilesOf(config)[0]?.id) === form.blade && b.section === undefined && b.ricasso === undefined && !b.flame
+  return (b.profile ?? profilesOf(config)[0]?.id) === form.blade && b.section === undefined && b.ricasso === undefined && !b.flame && !b.legacySize
     && config.guard.style === form.guard
     && (config.archetype !== 'falchion' || (!!config.guard.engraved === !!form.engravedGuard && (form.hilt || !!config.pommel.engraved === !!(form.enamel || form.engravedPommel))))
     && (config.archetype !== 'bastardSword' && config.archetype !== 'greatsword' && config.archetype !== 'falchion'

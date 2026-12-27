@@ -185,6 +185,21 @@ export const POMMELS: Variant<PommelStyle>[] = [
   { id: 'writhen', name: 'Writhen', era: 'c. 1490–1530', years: [1490, 1530], note: 'A pear-shaped pommel cut with spiral flutes: the mark of a South German or Swiss sword of about 1500.', anchor: 'Cleveland Museum of Art 1921.1253', anchorUrl: 'https://clevelandart.org/art/1921.1253' },
   { id: 'lobed3', name: 'Three-lobe', era: 'late 9th–10th c.', years: [870, 1000], note: 'A great rounded central lobe between two smaller ones, over its own upper guard.', anchor: 'Portable Antiquities Scheme KENT-328AD5', anchorUrl: 'https://finds.org.uk/database/artefacts/record/id/237370' },
 ];
+// The two-hander's free crosses, ends and pommels where they differ from the shared profiles.
+export const GREAT_NOTES: Partial<Record<GuardStyle | PommelStyle, string>> = {
+  longQuillons: 'A long straight cross of square section, deepest over the blade and drawn slimmer toward the ends.',
+  roundCross: 'Two round arms on either side of a short square block.',
+  flatBroad: 'A heavy bar with broad, flat faces, kept straight along its arms.',
+  scottish: 'Two arms slope forward from a thick centre toward the point: the cross of the Scottish two-hander.',
+  wheel: 'A broad wheel with bevelled edges and a raised boss on each face.',
+  ornate: 'A wheel with a twisted rope moulding around a low domed boss.',
+  pyramid: 'A broad, flat-topped cap whose facets narrow to a single point.',
+  lobed5: 'Five lobes in a row under a thick curved bar, the middle one the longest.',
+};
+export const GREAT_ENDS: Partial<Record<GuardTerminal, string>> = {
+  hooked: 'The tips sweep round toward the blade, drawn out thin.',
+  quatrefoil: 'Four equal loops form an open quatrefoil at the end of each arm.',
+};
 export const GRIPS: Variant<GripMaterial>[] = [
   { id: 'wood', name: 'Wood', years: [700, 1600], note: 'Two halves of wood around the tang, planed and oiled; the grain shows.' },
   { id: 'leather', name: 'Leather', years: [700, 1600], note: 'Leather over a wooden core, wound on as a strip or sewn as one skin. It darkens with handling.' },

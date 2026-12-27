@@ -6,7 +6,7 @@ import { fittedCap, BAR_HALF, CAP_HALF, wearsModelledLongBar } from '../../lib/h
 import { bastardParts, BASTARD_CAP, barHeight } from '../../lib/bastardHilt';
 import { estocParts, estocCaps, estocSeats } from '../../lib/estoc';
 import { falchionCap } from '../../lib/falchion';
-import { greatSeat, GREAT_CAP, greatParts } from '../../lib/greatsword';
+import { greatCapHalf, greatSeat, greatParts } from '../../lib/greatsword';
 import { gripLengthM } from '../../lib/hiltSize';
 
 export const MESSER_CAP_HALF = 0.0065;
@@ -30,7 +30,7 @@ export function getSwordLayout(config: SwordConfig, fitted = true) {
   const guardHalf = great ? greatSeat(great.bar, config.guard.style) : lateBar ? barHeight(lateBar, config.guard.style === 'flatBroad') : estoc.bar ? estocSeats[estoc.bar].height : bar ? BAR_HALF[bar] : guardHalfHeight(guardDef(config.guard.style, config.archetype, config.guard.cm, config.guard.mm));
   // A Messer ends in a short cap over the grip instead of a pommel.
   const cap = fittedCap(config);
-  const pommelHalfH = great && great.cap in GREAT_CAP ? GREAT_CAP[great.cap as keyof typeof GREAT_CAP] : great?.cap === 'stopperCap' ? BASTARD_CAP.stopperCap.centre * POMMEL_SCALE.greatsword! : lateCap ? BASTARD_CAP[lateCap].height / 2 : estoc.cap ? estocCaps[estoc.cap] : cap ? CAP_HALF[cap] : falchionCap(config) ?? POMMEL_HALF_HEIGHTS[config.pommel.style] * (POMMEL_SCALE[config.archetype] ?? 1);
+  const pommelHalfH = great ? greatCapHalf(great.cap, config.pommel.style) : lateCap ? BASTARD_CAP[lateCap].height / 2 : estoc.cap ? estocCaps[estoc.cap] : cap ? CAP_HALF[cap] : falchionCap(config) ?? POMMEL_HALF_HEIGHTS[config.pommel.style] * (POMMEL_SCALE[config.archetype] ?? 1);
   const total       = bladeLen + guardHalf * 2 + gripLen + pommelHalfH * 2 - JOIN * 3;
   const tipY        = total / 2;
   const guardY      = tipY - bladeLen + JOIN - guardHalf;

@@ -62,7 +62,7 @@ function materials(first: ArchetypeKey): THREE.Material[] {
     standard(surface('iron', undefined, undefined, { fitting: 'toledoBar' })), standard(surface('copper', undefined, undefined, { fitting: 'toledoBar' })),
     standard(surface('leather', undefined, undefined, { fitting: 'toledoHide' })),
     standard(surface('iron', undefined, undefined, { hero: true, great: true })), standard(surface('copper', undefined, undefined, { hero: true, great: true })),
-    standard(surface('wood', undefined, undefined, { great: true }), { map: MAP_STAND_IN }),
+    standard(surface('wood', undefined, undefined, { bastard: true }), { map: MAP_STAND_IN }),
     standard(surface('iron', undefined, undefined, { wrap: 'wire', great: true })), standard(surface('copper', undefined, undefined, { wrap: 'wire', great: true })),
   ];
   const falchion = () => [
