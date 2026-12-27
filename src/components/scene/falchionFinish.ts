@@ -32,7 +32,13 @@ export const falchionCuts = /* glsl */ `
       float raised = max(0., cut.b - bed) * step(.5, uEngOn.w) * (1. - step(.5, uv.x));
       float reliefHeight = max(0., cut.b - rim.g) * raised;
       sField = uEngA.y * bed;
+      if (uEngOn.w == 1.) {
+        // Small losses start on the exposed edges of the enamel cells.
+        float lip = smoothstep(.02, .38, bed - rim.g);
+        sField *= 1. - lip * smoothstep(.43, .76, touch) * (.44 + .4 * aPatina);
+      }
       eWall = abs(cut.g - rim.g) * show;
+      if (uEngOn.w == 1.) eWall += bed * (.075 * touch + .026 * hT.b);
       sCut = wheel ? ink * (1. - uEngA.y) * depth : max(ink, .74 * bed * (1. - uEngA.y)) * depth;
       eHalo = max(0., cut.r - rim.r) * show;
       eKeep = .12;
@@ -104,16 +110,33 @@ export const falchionGrip = /* glsl */ `
           diffuseColor.rgb *= max(.16, .86 + 1.83 * grain);
           diffuseColor.rgb += vec3(.006, .0036, .0023) * (.55 + grain) * (.6 + .4 * palm) * (1. - cavity);
           hand += .53 * grain;
+          if (uFalchion < .5) {
+            float lip = smoothstep(.05, .24, grain);
+            hand += .98 * lip;
+            diffuseColor.rgb *= 1. + 1.5 * lip;
+          }
         }
       }`;
 
-// Long, slightly crossing passes of the polishing stone. The reflection
-// travels with the blade as it turns in the light.
+// Two straight passes of the stone in blade coordinates. The grain
+// keeps its pitch through the belly and the return to the point.
+export const falchionSatin = /* glsl */ `      float across = vSurfZone.x;
+      float station = vSurfPos.y + uFinLen * .5;
+      vec4 fT2 = texture2D(uFinMap, fp / vec2(.185, .071));
+      vec3 tool = texture2D(uHeroMap, fp / vec2(.126, .023)).rgb;
+      float stroke = texture2D(uHeroMap, fp / vec2(.067, .015)).r;
+      float grind = .64 * (tool.r - .5) + .47 * (stroke - .5);
+      vec4 fT = vec4(.5 + grind * (.46 + .49 * tool.b) * uHeroReady, .5, .5, 1.);`;
+
+export const falchionStone = /* glsl */ `      float figure = 0.;
+      float pressure = .23 * (tool.b - .5);
+      float scuff = texture2D(uBladeScratches, vec2(station / .508, .5 + fp.y / .064)).r;
+      float fRough = (.014 - .046 * fGrind + .032 * floorMask - .05 * scuff + .04 * pressure) * finKeep + .1 * uFinD.w;
+      diffuseColor.rgb *= (.81 - .17 * vSurfEdge + .19 * scuff + .08 * pressure) * (1. - .27 * floorMask);`;
+
 export const falchionPolish = /* glsl */ `
-    float lengthwise = station * 10.7 + .47 * across;
-    float stoneDrift = .096 * sin(lengthwise) - .046 * cos(1.68 * lengthwise + .23 * across);
-    honing = .042 * honing + (stoneDrift + .009 * fGrind) * (1. - .68 * vSurfEdge);
-    normal = normalize(normal + vSurfAxis * (.047 * cos(1.24 * lengthwise) - .013 * sin(2.07 * lengthwise)));`;
+    rock = 0.;
+    honing = .042 * honing + .012 * fGrind * (1. - .68 * vSurfEdge);`;
 
 export const falchionDragon = /* glsl */ `
         {
@@ -139,10 +162,6 @@ export const falchionDragon = /* glsl */ `
           eSlope = vec2(dot(dx, grad), dot(dy, grad)) * .65 * eIn * resolve * (1. - .42 * aRust);
         }`;
 
-// Broad bands of light that travel along the faces, broken by the grind.
 export const falchionLight = /* glsl */ `
-          float incidence = 10.7 * station + .47 * across + 2.4 * dot(vSurfAxis, normalize(vViewPosition));
-          float band = sin(incidence) - .42 * cos(1.71 * incidence + .3 * across);
-          float stoneLight = .81 + .094 * fGrind - .33 * scuff + .085 * pressure
-                           + .29 * band * (1. - .68 * vSurfEdge) * finKeep;
-          rolloff *= stoneLight / (1. + .24 * max(0., peak - .56));`;
+          float stoneLight = .91 + (.084 * fGrind + .26 * scuff + .06 * pressure) * finKeep;
+          rolloff *= stoneLight / (1. + .38 * max(0., peak - .56));`;

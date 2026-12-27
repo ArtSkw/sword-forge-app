@@ -302,7 +302,7 @@ export function prepareGreatHilts(gl: WebGLRenderer, station?: string | null) {
 
 /** The hilts of the Falchion's Forms, once the first sword has appeared. */
 export function prepareFalchion(gl: WebGLRenderer, station?: string) {
-  if (station === 'guard') return warmSets(gl, [choices.plain, choices.knob, choices.finial, choices.flared, choices.hooked, choices.quatrefoil]);
+  if (station === 'guard') return warmSets(gl, [choices.plain, choices.knob, choices.finial, choices.flared, choices.hooked]);
   if (station === 'pommel') return warmSets(gl, [...Object.values(falchionCaps).map(part => choices[part]), choices.beak, choices.cylinder]);
   if (station === 'grip') return warmSets(gl, [knife, knifeWood, choices.beak, choices.estocDisc]);
   if (station) return;

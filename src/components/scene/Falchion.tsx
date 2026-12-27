@@ -10,7 +10,7 @@ import { Grip } from './Grip';
 import { woodTexture } from './gripTextures';
 import { hiltSpec } from '../../lib/hilt';
 import { falchionParts, type falchionFiles, type FalchionDisc } from '../../lib/falchion';
-import { bendBar, seatGrip } from './falchionBar';
+import { bendBar, lobedCap, seatGrip } from './falchionBar';
 
 type Parts = Partial<Record<keyof typeof falchionFiles, BufferGeometry>>;
 type Assembly = { config: SwordConfig; materials: SwordMaterialRecipes };
@@ -30,9 +30,11 @@ export function FalchionMetal({ part, geo, config, materials, x = 0, y, z = 0, l
   const wheel = part === 'estocWheel' || part === 'ornateCap' || part === 'estocDisc';
   const face = wheel || part === 'arms' || part === 'beasts';
   const { style, terminal, cm, mm } = config.guard;
-  const stock = part === hiltSpec(config).terminal;
-  const geometry = useMemo(() => stock ? bendBar(geo, { style, terminal, cm, mm }, part)
-    : part === 'estocWheel' || part === 'estocDisc' ? wheelNeck(geo) : geo, [stock, geo, style, terminal, cm, mm, part]);
+  const end = hiltSpec(config).terminal;
+  const stock = part === end || part === 'knob' && end === 'quatrefoil';
+  const geometry = useMemo(() => stock ? bendBar(geo, { style, terminal, cm, mm }, end)
+    : part === 'threeCap' || part === 'fiveCap' ? lobedCap(geo, part === 'fiveCap')
+    : part === 'estocWheel' || part === 'estocDisc' ? wheelNeck(geo) : geo, [stock, geo, end, style, terminal, cm, mm, part]);
   useLayoutEffect(() => () => { if (geometry !== geo) geometry.dispose(); }, [geometry, geo]);
   const guard = stock || part === 'conyers' || part === 'pierced' || part === 'messer';
   const cap = wheel || !guard && !isFalchionFitting(part);
@@ -61,7 +63,7 @@ export function FalchionMetal({ part, geo, config, materials, x = 0, y, z = 0, l
   const finish = surface(copper ? 'copper' : 'iron', eng, undefined, { fitting: part, falchion: true });
   const { color, roughness } = materials.hardware;
   const metal = norwich ? '#92969a' : color;
-  const polish = norwich ? .054 : tone === 'steel' && isFalchionFitting(part) ? .139 : .06;
+  const polish = norwich ? .054 : tone === 'steel' && part === 'cylinder' ? .245 : tone === 'steel' && isFalchionFitting(part) ? .139 : .06;
   return (
     <mesh geometry={geometry} position={[x, y, z]} scale={[1, lengthScale, z < 0 ? -1 : 1]}>
       <meshStandardMaterial key={finish.key + part} {...finish.props} color={metal} metalness={1} roughness={roughness - polish} />

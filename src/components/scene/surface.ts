@@ -5,7 +5,7 @@ import { BLUING, OXIDE_REFLECTION } from './bluing';
 import { BLADE_REFLECTION, FILING, HANDLED_HIDE, STOCK_METAL } from './bastardSteel';
 import { bladeScratches } from './bladeScratches';
 import { greatBinding, greatPolish, greatWire } from './greatSurface';
-import { falchionCuts, falchionDragon, falchionGlass, falchionGrip, falchionLight, falchionMetal, falchionPolish } from './falchionFinish';
+import { falchionCuts, falchionDragon, falchionGlass, falchionGrip, falchionLight, falchionMetal, falchionPolish, falchionSatin, falchionStone } from './falchionFinish';
 import { isEstocFitting, isFalchionFitting, isGreatFitting, tooling, type Fitting } from './fittings';
 import * as THREE from 'three';
 import { longGrind, silverWire } from '../../lib/hilt';
@@ -505,10 +505,10 @@ const THIN_NORMAL = /* glsl */ `
 // Polished with use (fHaze): a haze, rougher where the polish cloud is dull, so the mirror goes soft in patches. Only
 // in the cloud's dull patches: an even haze widened the softbox's highlight into a clipped band; the milky look comes
 // from the cloud's albedo growing with use.
-const FINISH_BLADE = /* glsl */ `
+const finishBlade = (falchion = false) => /* glsl */ `
     vec2 fp = vSurfPos.yx;
     #if defined(SURF_LENS)
-      // Stagger the strokes and break their length at each pass of the stone.
+${falchion ? falchionSatin : `      // Stagger the strokes and break their length at each pass of the stone.
       float across = vSurfZone.x;
       float station = vSurfPos.y + uFinLen * 0.5;
       vec4 fT2 = texture2D(uFinMap, vec2(fp.x / .193, fp.y / .079 + .32 * station));
@@ -518,7 +518,7 @@ const FINISH_BLADE = /* glsl */ `
       vec4 fT = texture2D(uFinMap, (fp - vec2(.026, .62 * drift)) / vec2(.083, .064));
       fT.r = mix(fT.r, tool.r, uHeroReady * smoothstep(.19, .74, tool.b));
       fT.r = mix(.5, fT.r, .27 + .65 * fT2.b);
-      fT2.a = mix(1.0, fT2.a, .97);
+      fT2.a = mix(1.0, fT2.a, .97);`}
     #elif defined(SURF_HERO)
       vec4 fT2 = texture2D(uFinMap, fp / vec2(.185, .071));
       vec2 stone = fp + vec2(.018, .00029 * (fT2.b - .5));
@@ -565,7 +565,7 @@ const FINISH_BLADE = /* glsl */ `
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.047, 0.055), fSkin);
     #if defined(SURF_LENS)
       float floorMask = smoothstep(0.01, 0.27, vSurfRecess);
-      #ifdef SURF_SWISS
+${falchion ? falchionStone : `      #ifdef SURF_SWISS
       // The stone left a cleaner groove and a bloom of grey towards the rounded point.
       float pressure = texture2D(uSurfMap, stone / vec2(.097, .058)).b - .5;
       float scuff = texture2D(uBladeScratches, vec2(station / .508, .5 + fp.y / .064)).r;
@@ -614,7 +614,7 @@ const FINISH_BLADE = /* glsl */ `
       #endif
       diffuseColor.rgb *= (0.835 - 0.207 * vSurfEdge + 0.16 * scuff + 0.26 * pressure) * (1.0 - 0.24 * floorMask);
       #endif
-      #endif
+      #endif`}
     #elif defined(SURF_HERO)
       float file = 0., scuff = 0.;
       if (uLongsword) {
@@ -1626,7 +1626,7 @@ function compile(recipe: Recipe) {
       aPatina *= .37;
       aRust *= .18;
     }` : ''}
-    ${k === 'blade' ? FINISH_BLADE + LILY : ''}
+    ${k === 'blade' ? finishBlade(recipe.falchion) + LILY : ''}
     ${hiltMetal ? FINISH_HILT : ''}
     ${engraveCut}
     ${k === 'leather' ? `
@@ -1975,7 +1975,7 @@ function compile(recipe: Recipe) {
         float wax = mix(.36, .51, hand) + .21 * vWire.w;
         reflectedLight.indirectSpecular *= wax;
         reflectedLight.directSpecular *= wax;` : `
-        ${recipe.falchion ? 'reflectedLight.indirectSpecular *= .46;' : ''}
+        ${recipe.falchion ? 'reflectedLight.indirectSpecular *= uFalchion < .5 ? .78 : .46;' : ''}
         if (uBastardType || uEstoc > .5) {
           // Oiled hide takes a warm polish. Its fibres screen the window
           // reflection most strongly when looking along the grip.
@@ -2178,7 +2178,7 @@ export function surface(kind: Recipe['kind'], engrave?: EngraveUniforms, inlay?:
       if (opts.bastard) shader.uniforms.uHandStock = { value: isEstocFitting(part) || part === 'quatrefoilBar' || part === 'longSpiral'
         || part === 'nutCap' || part === 'threeCap' || part === 'fiveCap' || part === 'stopperCap' || part === 'ornateCap' ? engrave?.uCap.value ? 2 : 1 : 0 };
       if (falchion) {
-        shader.uniforms.uFalchion = { value: part === 'ash' ? 2 : 1 };
+        shader.uniforms.uFalchion = { value: part === 'ash' ? 2 : part === 'scales' ? 0 : 1 };
         shader.uniforms.uHandStock = { value: isFalchionFitting(part) ? 0 : engrave?.uCap.value ? 2 : 1 };
       }
       shader.uniforms.uTurned = { value: part === 'raisedCap' || part === 'ornateCap' || (!!opts.bastard || falchion) && part === 'estocDisc' };

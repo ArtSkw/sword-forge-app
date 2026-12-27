@@ -412,7 +412,7 @@ function extendGeometry(geo: BufferGeometry, added: number) {
 
 // The shared blank has only a handful of sections between neck and
 // shoulder. Insert rings before bending it, leaving the cast ends intact.
-function drawStations(geo: BufferGeometry, steps: number, reach: number) {
+export function drawStations(geo: BufferGeometry, steps: number, reach: number) {
   const { position, uv } = geo.attributes;
   const rings = new Map<number, number[]>();
   for (let i = 0; i < position.count; i++) {

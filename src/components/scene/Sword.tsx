@@ -191,6 +191,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
         greatGrip={great?.hide}
         horn={horn}
         wheelSeat={!!disc && (style === 'disc' || style === 'wheel' || style === 'ornate') || !!cap && (roundCap || wheelSeat || lateCap === 'estocDisc' || lateCap === 'estocWheel')}
+        straightFoot={!!disc && (style === 'brazilNut' || style === 'ornate' || style === 'lobed3' || style === 'pyramid')}
         tailSeat={!!cap && capName === 'castillonTail'}
         slimNeck={!!disc && style === 'writhen' || !!cap && (lateCap === 'longSpiral' || lateCap === 'bluedCap' || capName === 'longDisc' || capName === 'longSpiral' || capName === 'lobed5')}
         roundSeat={!!forgedBar || !!cross && (config.archetype === 'longsword' || lateBar === 'longBar')}

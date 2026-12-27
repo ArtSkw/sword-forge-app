@@ -219,9 +219,12 @@ function taper(s: BladeSpec, t: number) {
 // swells to the clip, then sweeps up to meet the back in a point. The sweep, top·(1 − g(u)), starts with the
 // swell's own curvature (the a·u² part) and reaches the point at a finite angle, so the tip is a point.
 const CLIP_ROUND = 0.04, SWEEP = 2.6, GROOVE_SETTLE = 0.45;
-// Width and tangent of the returning edge, after Hodges pl. XX. The
-// shoulder starts to turn well before the final fifth of the blade.
-const returnEdge = [[.71, .945, 1], [.8, 1, 0], [.845, .936, -2.94], [.92, .611, -5.31], [.98, .242, -7.6], [1, 0, -19]];
+// Durham, measured normal to the back. Width and tangent share the
+// same scale. The edge keeps turning all the way to the straight back.
+const returnEdge = [
+  [.71, .9481, 1], [.78, 1, 0], [.845, .918, -2.8], [.9, .7, -4.8],
+  [.94, .493, -5.65], [.98, .2396, -7.55], [1, 0, -14.5],
+];
 function cleaverWidth(t: number, root: number, widest: number) {
   if (t >= 1) return 0;
   const [start, w] = returnEdge[0];
@@ -230,9 +233,7 @@ function cleaverWidth(t: number, root: number, widest: number) {
   const [a, h, m] = returnEdge[i - 1], [b, k, n] = returnEdge[i];
   const u = (t - a) / (b - a);
   const slope = i === 1 ? (w - root / widest) / a : m;
-  // Roll the last few millimetres around the tip, tangent to the return.
-  const roll = Math.max(0, (t - .992) / .008);
-  return widest * (h + (k - h) * smooth(0, 1, u) + u * (1 - u) * (b - a) * ((1 - u) * slope - u * n)) + .0056 * roll ** 2 * Math.sqrt(1 - roll);
+  return widest * (h + (k - h) * smooth(0, 1, u) + u * (1 - u) * (b - a) * ((1 - u) * slope - u * n));
 }
 
 // The same blade as first released: straight to its widest at 0.8, then one convex sweep to the point.
@@ -246,9 +247,7 @@ function backPointEdged(s: BladeSpec & { backPoint: { widest: number; back: numb
   const S = s.backPoint.backHilt + (s.backPoint.back - s.backPoint.backHilt) * Math.min(1, t / GROOVE_SETTLE);
   const W = (s.legacy ? firstCleaverWidth : cleaverWidth)(t, 2 * hw, s.backPoint.widest);
   const edge = Math.max(W - S, 0.18 * W), spine = W - edge;
-  const rounding = Math.min(1, Math.max(0, (t - .986) / .014));
-  const nose = s.legacy ? 0 : .0037 * (1 - Math.sqrt(1 - rounding * rounding));
-  return { spine, edge, shift: hw - spine - nose };
+  return { spine, edge, shift: hw - spine };
 }
 
 function singleEdged(s: BladeSpec, t: number): { spine: number; edge: number; shift?: number } {

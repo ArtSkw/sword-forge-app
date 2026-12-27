@@ -29,8 +29,10 @@ export function falchionParts(c: SwordConfig) {
   const form = currentForm(c);
   const own = form && form.id === c.form ? originals[form.id as keyof typeof originals] : undefined;
   const knife = grip.hilt === 'messer';
+  // Both the knob and the four-leaf punch need a single closed end.
+  const end = hiltSpec(c).terminal;
   const cross = own && form && keepsGuard(c, form)
-    ? own.cross : hiltSpec(c).terminal;
+    ? own.cross : end === 'quatrefoil' ? 'knob' : end;
   const disc = knife ? undefined : own?.disc && pommel.style === form?.pommel ? own.disc : falchionCaps[pommel.style];
   const handle = own && form && grip.hilt === form.hilt && keepsGrip(c, form, DEFAULT_GRIP_SHAPE.falchion)
     ? own.handle : undefined;

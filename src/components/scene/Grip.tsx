@@ -25,7 +25,7 @@ const ROWS_PER_TURN = LOW_TIER ? 4 : 6, STRIP_ROWS = LOW_TIER ? 14 : 24;
 
 const smooth = (a: number, b: number, x: number) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 
-function gripGeometry(len: number, rBot: number, rTop: number, material: GripMaterial, shape: GripShape, archetype: ArchetypeKey, narrowSeat: boolean, silver: boolean, slenderCore: boolean, smallNeck: boolean, roundSeat: boolean, slimNeck = false, wheelSeat = false, tailSeat = false, raised = false): THREE.BufferGeometry {
+function gripGeometry(len: number, rBot: number, rTop: number, material: GripMaterial, shape: GripShape, archetype: ArchetypeKey, narrowSeat: boolean, silver: boolean, slenderCore: boolean, smallNeck: boolean, roundSeat: boolean, slimNeck = false, wheelSeat = false, tailSeat = false, raised = false, straightFoot = false): THREE.BufferGeometry {
   const w = WRAPS[material];
   const arming = archetype === 'armingSword';
   const hero = (archetype === 'longsword' || archetype === 'bastardSword' || arming) && material === 'cord';
@@ -120,7 +120,7 @@ function gripGeometry(len: number, rBot: number, rTop: number, material: GripMat
       else {
         base = .0135 * shapeAt(shape, t);
         const heel = wheelSeat ? .00855 : slimNeck ? .0089 : .0099;
-        if (narrowSeat) base = THREE.MathUtils.lerp(heel, base, smooth(0, .19, t));
+        if (narrowSeat) base = THREE.MathUtils.lerp(heel, base, straightFoot ? smooth(.09, .49, t) : smooth(0, .19, t));
         if (roundSeat) base = THREE.MathUtils.lerp(base, .01335, smooth(.81, 1, t));
       }
     }
@@ -188,7 +188,7 @@ function gripGeometry(len: number, rBot: number, rTop: number, material: GripMat
     }
     // The short upper bar of a five-lobe has a shallower bearing face.
     // The shallow rolled rim takes a flatter binding than the middle of the grip.
-    const flatten = half ? raised ? .768 : .76 - .12 * smooth(.84, 1, t) - (wheelSeat ? .16 * (1 - smooth(0, .18, t)) : 0)
+    const flatten = half ? raised ? .768 : .76 - .12 * smooth(.84, 1, t) - (wheelSeat ? .16 * (1 - (straightFoot ? smooth(.09, .49, t) : smooth(0, .18, t))) : 0)
       : wheelSeat && t * len < .025 ? .625 + .235 * smooth(0, .025, t * len)
       : roundSeat ? .51 + .35 * smooth(0, .029, (1 - t) * len)
       : slender ? .74 : narrowSeat && archetype === 'vikingSword' ? GRIP_FLATTEN * (0.77 + 0.23 * smooth(0, 0.016, t * len)) : GRIP_FLATTEN;
@@ -294,6 +294,7 @@ type GripProps = {
   slimNeck?: boolean;
   wheelSeat?: boolean;
   tailSeat?: boolean;
+  straightFoot?: boolean;
   hide?: THREE.BufferGeometry;
   binding?: keyof typeof BASTARD_BINDING;
   raisedCord?: boolean;
@@ -309,7 +310,7 @@ type GripProps = {
   position: [number, number, number];
 };
 
-export function Grip({ hide, binding, raisedCord, estocWrap, greatGrip, roundSeat, horn, slimNeck, wheelSeat, tailSeat, slimBar, footScale, smallNeck, slender, narrowSeat, archetype, length, shape, material, color, roughness, metal, position }: GripProps) {
+export function Grip({ hide, binding, raisedCord, estocWrap, greatGrip, roundSeat, horn, slimNeck, wheelSeat, tailSeat, straightFoot, slimBar, footScale, smallNeck, slender, narrowSeat, archetype, length, shape, material, color, roughness, metal, position }: GripProps) {
   const len = length;
   const recipe = getGripDetailRecipe(archetype);
   const rTop = recipe.coreRadiusTop ?? GRIP_RADIUS_TOP, rBot = recipe.coreRadiusBottom ?? GRIP_RADIUS_BOT;
@@ -325,7 +326,7 @@ export function Grip({ hide, binding, raisedCord, estocWrap, greatGrip, roundSea
     if (stock) return gripGeometry(len, rBot, rTop, material, shape, 'bastardSword', true, false, false, false, true, false, wheelSeat);
     if (great) return greatGrip && hide ? shapeBinding(hide, shape, greatGrip, !!wheelSeat) : greatCore(len, rBot, rTop, material, shape, narrowSeat, !!wheelSeat);
     if (hide && !slimBar && footScale === 1) return hide;
-    const shaped = hide?.clone() ?? gripGeometry(len, rBot, rTop, material, shape, archetype, narrowSeat, silver, slender, smallNeck, roundSeat, slimNeck, wheelSeat, tailSeat, raisedCord);
+    const shaped = hide?.clone() ?? gripGeometry(len, rBot, rTop, material, shape, archetype, narrowSeat, silver, slender, smallNeck, roundSeat, slimNeck, wheelSeat, tailSeat, raisedCord, straightFoot);
     if (archetype === 'longsword' || archetype === 'bastardSword') return shaped;
     if (slimBar || footScale < 1) {
       // The shallow bars take an oval tenon. Plane the last third of the core
@@ -372,7 +373,7 @@ export function Grip({ hide, binding, raisedCord, estocWrap, greatGrip, roundSea
       }
     }
     return shaped;
-  }, [stock, core, horn, roundSeat, slimNeck, wheelSeat, tailSeat, hide, raisedCord, len, rBot, rTop, material, shape, archetype, narrowSeat, silver, slender, slimBar, footScale, smallNeck, arming, great, greatGrip]);
+  }, [stock, core, horn, roundSeat, slimNeck, wheelSeat, tailSeat, straightFoot, hide, raisedCord, len, rBot, rTop, material, shape, archetype, narrowSeat, silver, slender, slimBar, footScale, smallNeck, arming, great, greatGrip]);
   useEffect(() => () => { if (geo !== hide) geo.dispose(); }, [geo, hide]);
   // Each wrap reads its helix from the grip's uv (u around, v along in metres): strip, cord or wire.
   const fitting = core && material !== 'leather' ? undefined : hide && (greatGrip ?? binding ?? estocWrap ?? (archetype === 'vikingSword' ? 'binding' : bastard ? 'waist' : 'grip'));

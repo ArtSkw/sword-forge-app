@@ -86,9 +86,9 @@ export const BLADE_PROFILES: Record<ArchetypeKey, BladeProfile[]> = {
     // (about 1 in, Hodges) by mid-blade, as measured on the photograph.
     { id: 'cleaver', name: 'Cleaver', era: c('1250–1350'), length: 'medium', width: 'wide', cm: 74, widthCm: 3.8, fuller: 'single', fullerSpan: [0, 0.9],
       backPoint: { widestCm: 10.85, backCm: 3.1, grooveCm: 2.5, grooveHiltCm: 1.8 }, shape: { bodyTaperEnd: 0.78, bodyTaperMidWidth: 0.92, tipShoulderRound: 0.04 },  // 'single' = the groove near the back
-      note: 'A straight back to the point and an edge that widens toward a broad, rounded end.',
+      note: 'A broad blade whose edge sweeps up to a point on the straight back.',
       story: 'The Conyers type: a thin blade, light for its width, whose edge widens from about 4 cm at the hilt to 11 cm near the end, then curves round in one sweep to a point on the straight back. In place of a fuller it has a narrow groove about 25 mm from the back.' },
-    { id: 'narrow', name: 'Narrow', era: c('1275–1350'), length: 'medium', width: 'narrow', cm: 80, widthCm: 4.8, fuller: 'single', shape: { bodyTaperEnd: 0.82, bodyTaperMidWidth: 0.85, tipShoulderRound: 0 },  // Thorpe: 48 → 56 mm, short hooked groove on the left face
+    { id: 'narrow', name: 'Narrow', era: c('1275–1350'), length: 'medium', width: 'narrow', cm: 80, widthCm: 4.8, fuller: 'single', shape: { bodyTaperEnd: 0.82, bodyTaperMidWidth: 0.85, tipShoulderRound: 0 },  // Thorpe: 48 → 56 mm
       note: 'Narrow, widening only slightly toward a clipped point.',
       story: 'The Thorpe type of the late thirteenth and early fourteenth centuries: 48 mm wide at the hilt and 56 mm at its widest, with a false edge bevelled like the true one.' },
     { id: 'short', name: 'Short broad', era: c('1250'), length: 'short', width: 'wide', cm: 64, widthCm: 5.5, fuller: 'none', swell: 1.6, clip: 0.76, shape: { bodyTaperEnd: 0.72, bodyTaperMidWidth: 0.95, tipShoulderRound: 0.05 },
@@ -240,7 +240,7 @@ export const FORMS: Record<ArchetypeKey, Form[]> = {
       anchor: 'After the Thorpe falchion, Norwich Castle Museum',
       anchorUrl: 'https://norwichcastle.wordpress.com/2020/07/13/the-thorpe-falchion/',
       note: 'A narrow clipped blade, a pierced iron cross and a brass pommel with a raised medallion.',
-      story: 'The Thorpe falchion in Norwich Castle Museum is dated about 1320 by its cross, pierced with a cruciform hole at each end. The blade is 80 cm long and narrow, with a short groove that hooks inwards near the cross on one face and a small inlaid brass crown. The brass pommel is engraved with animals and monsters.',
+      story: 'The Thorpe falchion in Norwich Castle Museum is dated about 1320 by its cross, pierced with a cruciform hole at each end. The narrow blade is 80 cm long and bears a small inlaid brass crown. A fine groove runs parallel to the back on one face. The brass pommel is engraved with animals and monsters.',
       engravedPommel: true, blade: 'narrow', guard: 'longBar', pommel: 'disc', grip: 'leather', steel: 'satin', fittings: 'brass' },
     { id: 'grossesMesser', name: 'Grosses Messer', era: c('1500'), years: [1480, 1530],
       anchor: 'After Kunsthistorisches Museum A 173',
