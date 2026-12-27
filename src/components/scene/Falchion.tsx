@@ -1,5 +1,5 @@
 import { type ComponentProps, useLayoutEffect, useMemo } from 'react';
-import { Float32BufferAttribute, MathUtils, type BufferGeometry, type Texture } from 'three';
+import { MathUtils, type BufferGeometry, type Texture } from 'three';
 import type { GuardTerminal, SwordConfig } from '../../store/configStore';
 import type { SwordMaterialRecipes } from '../../presets/materialRecipes';
 import { ENGRAVE_ROWS, GUARD_ENGRAVINGS } from '../../presets/engravings';
@@ -7,7 +7,6 @@ import { engraveUniforms, setFaceEngraving, setGuardEngraving, surface } from '.
 import { incisions, isFalchionFitting } from './fittings';
 import { fitSkin, wheelNeck } from './bastardFit';
 import { Grip } from './Grip';
-import { woodTexture } from './gripTextures';
 import { hiltSpec } from '../../lib/hilt';
 import { falchionParts, type falchionFiles, type FalchionDisc } from '../../lib/falchion';
 import { bendBar, lobedCap, seatGrip } from './falchionBar';
@@ -52,7 +51,7 @@ export function FalchionMetal({ part, geo, config, materials, x = 0, y, z = 0, l
       eng.uEngOn.value.set(3, +(tone === 'darkIron'), 0, part === 'arms' ? 1 : part === 'beasts' ? 2 : 0);
       eng.uEngA.value.set(0, +(face && !!enamel), 0, 0);
       if (enamel === 'azure') eng.uEngB.value.set(.001, .009, .093, 0);
-      else eng.uEngB.value.set(.137, .0023, .0011, 0);
+      else eng.uEngB.value.set(.073, .00145, .00105, 0);
     } else {
       const { row, aspect } = GUARD_ENGRAVINGS.falchion.left;
       const height = stock ? .0077 : .0094;
@@ -60,13 +59,14 @@ export function FalchionMetal({ part, geo, config, materials, x = 0, y, z = 0, l
       setGuardEngraving(eng, engraved && guard ? { left: arm, right: arm, text: false, relief: false, rows: ENGRAVE_ROWS } : null, tone === 'darkIron');
     }
   }, [eng, engraved, guard, stock, face, wheel, enamel, part, tone, style]);
-  const finish = surface(copper ? 'copper' : 'iron', eng, undefined, { fitting: part, falchion: true });
+  const wearId = stock ? style + (end === 'quatrefoil' ? '-quatrefoil' : '') : undefined;
+  const finish = surface(copper ? 'copper' : 'iron', eng, undefined, { fitting: part, falchion: true, wearId });
   const { color, roughness } = materials.hardware;
   const metal = norwich ? '#92969a' : color;
   const polish = norwich ? .054 : tone === 'steel' && part === 'cylinder' ? .245 : tone === 'steel' && isFalchionFitting(part) ? .139 : .06;
   return (
     <mesh geometry={geometry} position={[x, y, z]} scale={[1, lengthScale, z < 0 ? -1 : 1]}>
-      <meshStandardMaterial key={finish.key + part} {...finish.props} color={metal} metalness={1} roughness={roughness - polish} />
+      <meshStandardMaterial key={finish.key + part + (wearId ?? '')} {...finish.props} color={metal} metalness={1} roughness={roughness - polish} />
     </mesh>
   );
 }
@@ -88,19 +88,13 @@ export function FalchionGrip({ part, geo, materials, disc, y, lengthScale }: Pla
 // Plain timber shares the knife's section and stud holes. The feather
 // tooling belongs only to the tooled hide.
 function BareScales({ geo, y, lengthScale, materials }: Placement & { geo: BufferGeometry; materials: SwordMaterialRecipes }) {
-  const wood = surface('wood', undefined, undefined, { bastard: true });
-  const geometry = useMemo(() => {
-    const mesh = fitSkin(geo, p => {
-      p.z *= 1 - .2 * MathUtils.smoothstep(p.y, .1, .135);
-    });
-    const { position, uv } = mesh.attributes;
-    mesh.setAttribute('surfRecess', new Float32BufferAttribute(new Float32Array(position.count).fill(-2), 1));
-    for (let i = 0; i < uv.count; i++) uv.setY(i, .087 * (position.getY(i) / .27 + .5));
-    return mesh;
-  }, [geo]);
+  const wood = surface('leather', undefined, undefined, { fitting: 'ash', wearId: 'timber' });
+  const geometry = useMemo(() => fitSkin(geo, p => {
+    p.z *= 1 - .2 * MathUtils.smoothstep(p.y, .1, .135);
+  }), [geo]);
   useLayoutEffect(() => () => geometry.dispose(), [geometry]);
   return <mesh geometry={geometry} position={[0, y, 0]} scale={[1, lengthScale ?? 1, 1]}>
-    <meshStandardMaterial {...wood.props} map={woodTexture()} color={materials.grip.color} metalness={0} roughness={.38} />
+    <meshStandardMaterial {...wood.props} color={materials.grip.color} metalness={0} roughness={.38} />
   </mesh>;
 }
 

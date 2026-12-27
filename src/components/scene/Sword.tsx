@@ -88,7 +88,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
     : saddled ? -.00185 : style === 'writhen' ? .00025 : capName === 'longDisc' ? .0014
     : capName === 'longOrnate' && config.finish.gripMaterial === 'wood' ? .0054 : wheelSeat ? .0022
     : armingCross && capName ? .0024 : armingCross && (style === 'disc' || style === 'ornate') ? .0038 : .0016;
-  const discSeat = parts.disc === 'arms' || parts.disc === 'beasts' ? .0052
+  const discSeat = parts.disc === 'beasts' && handle ? .00295 : parts.disc === 'arms' || parts.disc === 'beasts' ? .0052
     : parts.disc === 'estocDisc' || parts.disc === 'estocWheel' ? .00065
     : parts.disc === 'ornateCap' ? .0002 : parts.disc === 'nutCap' ? .0034 : .0008;
   const stockDisc = parts.disc !== 'arms' && parts.disc !== 'beasts' && parts.disc !== 'falchionTwist' && parts.disc;
@@ -184,6 +184,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
       {handle && parts.handle && parts.handle !== 'scales' && parts.disc ? (
         <FalchionGrip part={parts.handle} disc={parts.disc} geo={handle} materials={materials} lengthScale={(gripTop - gripBottom) / .11} y={(gripTop + gripBottom) / 2} />
       ) : <Grip
+        ash={!!disc && materials.grip.material === 'wood'}
         hide={hide}
         binding={binding}
         raisedCord={hand.wrap === 'raisedCord'}

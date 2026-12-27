@@ -5,7 +5,7 @@ import { BLUING, OXIDE_REFLECTION } from './bluing';
 import { BLADE_REFLECTION, FILING, HANDLED_HIDE, STOCK_METAL } from './bastardSteel';
 import { bladeScratches } from './bladeScratches';
 import { greatBinding, greatBounce, greatPolish, greatTraces, greatWire, markSeed } from './greatSurface';
-import { falchionCuts, falchionDragon, falchionGlass, falchionGrip, falchionLight, falchionMetal, falchionPolish, falchionSatin, falchionStone } from './falchionFinish';
+import { falchionBrush, falchionNormal, falchionCuts, falchionDragon, falchionGlass, falchionGrip, falchionLight, falchionMetal, falchionPolish, falchionSatin, falchionStone } from './falchionFinish';
 import { isEstocFitting, isFalchionFitting, isGreatFitting, tooling, type Fitting } from './fittings';
 import * as THREE from 'three';
 import { longGrind, silverWire } from '../../lib/hilt';
@@ -735,7 +735,7 @@ ${falchion ? falchionStone : `      #ifdef SURF_SWISS
 // driven by the part's shape), under the age layers: file strokes, forge-black scale over hammer facets, or a cast
 // skin with pinholes, by tone; the edges and rims rubbed brighter; gilt burnished and frosted, thinning on the high
 // points and wearing through on the edges and bosses with age.
-const finishHilt = (traces: boolean) => /* glsl */ `
+const finishHilt = (traces: boolean, falchion?: boolean) => /* glsl */ `
     #if defined(SURF_GREAT) || defined(SURF_FALCHION)
       vec3 stock = diffuseColor.rgb;
     #endif
@@ -990,7 +990,7 @@ const finishHilt = (traces: boolean) => /* glsl */ `
                             * (1. - shadow * vec3(.53, .59, .66));
           hRough += .066 - .098 * burnish - .064 * corner + .071 * shadow + .16 * rivet;
           #ifdef SURF_FALCHION
-${falchionMetal}
+${falchionMetal(falchion)}
           #endif
           ${FISHTAIL_METAL}
           if (uEstoc > .5) {
@@ -1629,7 +1629,7 @@ function compile(recipe: Recipe) {
       aRust *= .18;
     }` : ''}
     ${k === 'blade' ? finishBlade(recipe.falchion) + LILY : ''}
-    ${hiltMetal ? finishHilt(traces) : ''}
+    ${hiltMetal ? finishHilt(traces, recipe.falchion) : ''}${hiltMetal && recipe.falchion ? falchionBrush : ''}
     ${engraveCut}
     ${k === 'leather' ? `
     #ifdef SURF_FITTED
@@ -1797,7 +1797,7 @@ function compile(recipe: Recipe) {
     ${recipe.wrap === 'cord' ? 'if (uLongsword || uBastardType) roughnessFactor = .88 - .13 * (1. - smoothstep(.015, .048, abs(vSurfPos.y - .008)));' : ''}
     ${recipe.wrap === 'cord' ? 'if (uArmingGrip) roughnessFactor -= .25 * (1. - smoothstep(.013, .048, abs(vSurfPos.y - .003)));' : ''}
     // The groove: niello satin, the bare floor and the cut steel rougher; a relief's ground matte. Enamel is glass.
-    ${eg ? 'roughnessFactor = mix(mix(roughnessFactor, mix(mix(0.6, eGloss, eKeep), 0.6, uEngOn.y), sCut * (1.0 - eRel)) + 0.3 * eHalo * eRel - 0.08 * sCut * eRel, (' + (recipe.falchion ? 'uEngOn.x > 2.5 ? .195' : 'uEstocType ? .206') + ' : .05) + 0.3 * aPatina + 0.5 * aRust, sField);' : ''}
+    ${eg ? 'roughnessFactor = mix(mix(roughnessFactor, mix(mix(0.6, eGloss, eKeep), 0.6, uEngOn.y), sCut * (1.0 - eRel)) + 0.3 * eHalo * eRel - 0.08 * sCut * eRel, (' + (recipe.falchion ? 'uEngOn.x > 2.5 ? .136' : 'uEstocType ? .206') + ' : .05) + 0.3 * aPatina + 0.5 * aRust, sField);' : ''}
     ${organic ? 'roughnessFactor = mix(roughnessFactor - 0.06 * aWear * (1.0 - aPatina), 0.72, aRust);' : 'roughnessFactor = mix(roughnessFactor + 0.18 * aPatina, 0.9, max(sRust, 0.5 * aRust));'}
     ${recipe.fitting && organic ? 'roughnessFactor = clamp(roughnessFactor - 0.112 * hand + 0.14 * cavity' + (recipe.great ? ' - .101 * vWire.w' : '') + ', 0.27, 0.98);' : ''}
     ${norse && organic ? 'roughnessFactor = clamp(roughnessFactor + .103 - .056 * hand + .097 * crown - .12 * grain - .038 * press - hide * .058 * hand - .18 * pores, .39 - .04 * hide, 1.0);' : ''}
@@ -1852,7 +1852,8 @@ function compile(recipe: Recipe) {
       #endif
       normal = normalize(normal + fileAxis * slopes.x + cross(normal, fileAxis) * vBarTangent.w * slopes.y);
     #endif
-    ${recipe.great && k === 'leather' && baked ? 'sDetail = .5 + (.31 + (vWire.w < .5 ? .52 * smoothstep(.87,.99,lift) : 0.)) * (sDetail - .5);' : ''}
+    ${recipe.falchion && organic ? 'if (uFalchion > 1.5) normal = surfBump(nonPerturbedNormal, woodHeight, .000017);'
+      : recipe.falchion && hiltMetal ? falchionNormal : ''}${recipe.great && k === 'leather' && baked ? 'sDetail = .5 + (.31 + (vWire.w < .5 ? .52 * smoothstep(.87,.99,lift) : 0.)) * (sDetail - .5);' : ''}
     ${d.ch ? `normal = surfBump(normal, sDetail, ${f(norse && organic ? 0.000094 : baked && organic ? 0.00018 : (recipe.hero || baked) && hiltMetal ? 0.00002 : d.bump)} * ${k === 'leather' ? '(1.0 + 1.5 * aPatina - 0.8 * aRust)' : '1.0'} * surfFade(${f(d.tile)})${inlay ? ' * (1.0 - iSkin)' : ''});` : ''}
     ${norse && inlay ? `
     normal = normalize(normal + fileAxis * vBarTangent.w * barSlope);` : ''}
@@ -1929,7 +1930,7 @@ function compile(recipe: Recipe) {
     ${eg ? `
     // Glass pools over the file marks. Only its meniscus reflects the cut.
     if (uEstocType && sField > .0) normal = normalize(mix(normal, nonPerturbedNormal, .89 * sField));
-    ${recipe.falchion ? 'if (cutSlope) normal = cutNormal(normal, .00019 * eSlope); else ' : ''}if (uEngOn.x > 0.5) normal = surfBump(normal, eH, 0.00022);` : ''}`;
+    ${recipe.falchion ? 'if (cutSlope) normal = cutNormal(normalize(mix(normal, nonPerturbedNormal, .94 * sField)), .00019 * eSlope); else ' : ''}if (uEngOn.x > 0.5) normal = surfBump(normal, eH, 0.00022);` : ''}`;
   return (shader: THREE.WebGLProgramParametersWithUniforms) => {
     shader.uniforms.uSurfMap = { value: MAP };
     shader.uniforms.uSurfTarnish = { value: TARNISH };
@@ -1977,7 +1978,10 @@ function compile(recipe: Recipe) {
         float wax = mix(.36, .51, hand) + .21 * vWire.w;
         reflectedLight.indirectSpecular *= wax;
         reflectedLight.directSpecular *= wax;` : `
-        ${recipe.falchion ? 'reflectedLight.indirectSpecular *= uFalchion < .5 ? .78 : .46;' : ''}
+        ${recipe.falchion ? `if (uFalchion > 1.5) {
+          reflectedLight.indirectSpecular *= vec3(.38, .31, .23);
+          reflectedLight.directSpecular *= vec3(.40, .32, .23);
+        } else reflectedLight.indirectSpecular *= uFalchion < .5 ? .78 : .46;` : ''}
         if (uBastardType || uEstoc > .5) {
           // Oiled hide takes a warm polish. Its fibres screen the window
           // reflection most strongly when looking along the grip.
@@ -2185,10 +2189,14 @@ export function surface(kind: Recipe['kind'], engrave?: EngraveUniforms, inlay?:
       if (opts.bastard) shader.uniforms.uHandStock = { value: great || isEstocFitting(part) || part === 'quatrefoilBar' || part === 'longSpiral'
         || part === 'nutCap' || part === 'threeCap' || part === 'fiveCap' || part === 'stopperCap' || part === 'ornateCap' ? engrave?.uCap.value ? 2 : 1 : 0 };
       if (falchion) {
-        shader.uniforms.uFalchion = { value: part === 'ash' ? 2 : part === 'scales' ? 0 : 1 };
+        // The round block and the four-leaf punch can appear together on the same casting.
+        const flower = opts.wearId?.endsWith('-quatrefoil');
+        const role = part === 'ash' ? opts.wearId === 'timber' ? 3 : 2 : part === 'scales' ? 0
+          : part === 'cylinder' ? 3 : part === 'nagel' ? 4 : opts.wearId?.startsWith('roundCross') ? flower ? 7 : 6 : flower ? 5 : 1;
+        shader.uniforms.uFalchion = { value: role };
         shader.uniforms.uHandStock = { value: isFalchionFitting(part) ? 0 : engrave?.uCap.value ? 2 : 1 };
       }
-      shader.uniforms.uTurned = { value: part === 'raisedCap' || part === 'ornateCap' || (!!opts.bastard || falchion) && part === 'estocDisc' };
+      shader.uniforms.uTurned = { value: part === 'raisedCap' || part === 'ornateCap' || falchion && part === 'estocWheel' || (!!opts.bastard || falchion) && part === 'estocDisc' };
       shader.uniforms.uChased = { value: part === 'hookedCap' || part === 'hookedCross' || part === 'hookedGrip' };
       shader.uniforms.uRaised = { value: toolingIsPlain(part) };
       shader.uniforms.uBlued = { value: part === 'bluedCap' || part === 'bluedCross' || part === 'bluedGrip' };
