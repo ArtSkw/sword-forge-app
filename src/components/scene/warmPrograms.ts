@@ -8,7 +8,7 @@ import type { ArchetypeKey } from '../../store/configStore';
 // shows (a knob, a wire grip, pattern-welded steel) and disposed when the part is swapped out, its program with it;
 // each time, the program was compiled on the main thread as it appeared (up to 230 ms on a fast laptop, 680 ms
 // with a cold shader cache): a visible hitch on the click. Once the sword has faded in, these stand-in materials
-// compile every program in the background (KHR_parallel_shader_compile) while the browser is idle,
+// compile every program in the background (KHR_parallel_shader_compile), one at a time while the browser is idle,
 // and stay alive for the session, so no program is ever dropped and no choice compiles again.
 // The sword's own first materials compiled during its fade-in, while they were transparent: the programs here are
 // the opaque ones that every later material asks for.
@@ -43,14 +43,40 @@ function materials(first: ArchetypeKey): THREE.Material[] {
     standard(surface('leather', undefined, undefined, { fitting: 'binding' })),
     standard(surface('iron', undefined, undefined, { fitting: 'lobed5' })), standard(surface('copper', undefined, undefined, { fitting: 'lobed5' })),
   ];
-  const own = first === 'longsword' ? long : first === 'vikingSword' ? viking : fitted;
+  const estoc = () => [
+    standard(surface('iron', undefined, undefined, { fitting: 'hooks' })), standard(surface('copper', undefined, undefined, { fitting: 'hooks' })),
+    standard(surface('leather', undefined, undefined, { fitting: 'saddleHide' })),
+    standard(surface('leather', undefined, undefined, { wrap: 'cord', hero: true, estoc: true })),
+    standard(surface('wood', undefined, undefined, { estoc: true }), { map: MAP_STAND_IN }),
+    standard(surface('iron', undefined, undefined, { wrap: 'wire', estoc: true })), standard(surface('copper', undefined, undefined, { wrap: 'wire', estoc: true })),
+  ];
+  const bastard = () => [
+    standard(surface('iron', undefined, undefined, { fitting: 'longBar', bastard: true })), standard(surface('copper', undefined, undefined, { fitting: 'longBar', bastard: true })),
+    standard(surface('leather', undefined, undefined, { fitting: 'waist', bastard: true })),
+    standard(surface('iron', undefined, undefined, { hero: true, bastard: true })), standard(surface('copper', undefined, undefined, { hero: true, bastard: true })),
+    standard(surface('leather', undefined, undefined, { wrap: 'cord', hero: true, bastard: true })), standard(surface('leather', undefined, undefined, { wrap: 'strip', bastard: true })),
+    standard(surface('wood', undefined, undefined, { bastard: true }), { map: MAP_STAND_IN }),
+    standard(surface('iron', undefined, undefined, { wrap: 'wire', bastard: true })), standard(surface('copper', undefined, undefined, { wrap: 'wire', bastard: true })),
+  ];
+  const great = () => [
+    standard(surface('iron', undefined, undefined, { fitting: 'toledoBar' })), standard(surface('copper', undefined, undefined, { fitting: 'toledoBar' })),
+    standard(surface('leather', undefined, undefined, { fitting: 'toledoHide' })),
+    standard(surface('iron', undefined, undefined, { hero: true, great: true })), standard(surface('copper', undefined, undefined, { hero: true, great: true })),
+    standard(surface('wood', undefined, undefined, { great: true }), { map: MAP_STAND_IN }),
+    standard(surface('iron', undefined, undefined, { wrap: 'wire', great: true })), standard(surface('copper', undefined, undefined, { wrap: 'wire', great: true })),
+  ];
+  const falchion = () => [
+    standard(surface('iron', undefined, undefined, { fitting: 'conyers' })), standard(surface('copper', undefined, undefined, { fitting: 'conyers' })),
+    standard(surface('leather', undefined, undefined, { fitting: 'ash' })),
+  ];
+  const own = first === 'longsword' ? long : first === 'vikingSword' ? viking : first === 'estoc' ? estoc : first === 'bastardSword' ? bastard : first === 'greatsword' ? great : first === 'falchion' ? falchion : fitted;
   // The sword on screen first (its modelled fittings may still be on their way), then roughly in the order people
   // reach the rest: tones and finishes, then grips, then the rarer parts.
   return [
     ...own(), ...emberMaterials(),
     standard(surface('iron')), standard(surface('copper')),
     standard(surface('iron', undefined, undefined, { quiet: true })), standard(surface('copper', undefined, undefined, { quiet: true })),
-    ...unmadeSteels(first), ...[long, fitted, viking].filter((set) => set !== own).flatMap((set) => set()),
+    ...unmadeSteels(first), ...[long, fitted, viking, estoc, bastard, great, falchion].filter((set) => set !== own).flatMap((set) => set()),
     standard(surface('leather', undefined, undefined, { wrap: 'strip' })), standard(surface('leather', undefined, undefined, { wrap: 'cord' })),
     standard(surface('wood'), { map: MAP_STAND_IN }),
     standard(surface('iron', undefined, undefined, { wrap: 'wire' })), standard(surface('copper', undefined, undefined, { wrap: 'wire' })),
@@ -71,16 +97,11 @@ export async function warmPrograms(gl: THREE.WebGLRenderer, scene: THREE.Scene, 
   if (warmed.has(gl)) return;
   warmed.add(gl);
   const mesh = new THREE.Mesh(GEO);
-  const queue = materials(first);
-  // The falchion also warms two sets of relief maps. Share an idle slot
-  // between materials when the driver can link their programs in parallel.
-  const batch = first === 'falchion' && gl.extensions.has('KHR_parallel_shader_compile') ? 3 : 1;
-  for (let i = 0; i < queue.length; i += batch) {
+  for (const m of materials(first)) {
     await idle();
     if (gl.getContext().isContextLost()) return;
-    const next = queue.slice(i, i + batch);
-    KEEP.push(...next);
-    mesh.material = batch === 1 ? next[0] : next;
+    KEEP.push(m);
+    mesh.material = m;
     await gl.compileAsync(mesh, camera, scene);
   }
 }

@@ -166,7 +166,14 @@ export function shadeHex(hex: string, factor: number): string {
   return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
 }
 
-export function getBladePhysicalRecipe(age: number, steelFinish: SteelFinish, archetype: ArchetypeKey): BladePhysicalRecipe {
+// On the hand-and-a-half sword the flats are kept bright. Scratches,
+// edge nicks and the leather still follow the full history of the sword.
+function metalAge(archetype: ArchetypeKey, age: number) {
+  return archetype === 'bastardSword' ? age * .43 : age;
+}
+
+export function getBladePhysicalRecipe(condition: number, steelFinish: SteelFinish, archetype: ArchetypeKey): BladePhysicalRecipe {
+  const age = metalAge(archetype, condition);
   const f = bladeFinish(archetype, steelFinish);
   return {
     roughness: clamp(f.rough + atAge(delta('roughness'), age), 0.04, 0.82),
@@ -198,25 +205,28 @@ export function naturalGripColor(archetype: ArchetypeKey, material: GripMaterial
 
 export function getSwordMaterialRecipes(archetype: ArchetypeKey, finish: SwordConfig['finish'], woodTint?: string): SwordMaterialRecipes {
   const { age, steelFinish, hardwareTone, gripColor, gripMaterial } = finish;
+  const patina = metalAge(archetype, age);
   const dye = isNaturalGrip(archetype, gripColor)
     ? naturalGripColor(archetype, gripMaterial) : gripColor;
   const gripRecipe = GRIP_MATERIAL_RECIPES[gripMaterial];
 
   return {
     blade: {
-      color: tintHex(hexAtAge(BLADE_COLORS[steelFinish], age), bladeFinish(archetype, steelFinish).tint),
+      color: tintHex(hexAtAge(BLADE_COLORS[steelFinish], patina), bladeFinish(archetype, steelFinish).tint),
     },
     hardware: {
-      color: hexAtAge(HARDWARE_COLORS[hardwareTone], age),
+      color: hexAtAge(HARDWARE_COLORS[hardwareTone], patina),
       emissive: HARDWARE_EMISSIVE[hardwareTone],
       emissiveIntensity: HARDWARE_EMISSIVE_INTENSITY[hardwareTone],
-      roughness: clamp(hiltFinish(archetype, hardwareTone).rough + atAge(HARDWARE_ROUGHNESS_DELTA, age), 0.12, 0.85),
+      roughness: clamp(hiltFinish(archetype, hardwareTone).rough + atAge(HARDWARE_ROUGHNESS_DELTA, patina), 0.12, 0.85),
     },
     grip: {
       material: gripMaterial,
-      // Wood shows its own grain (a white tint that darkens with age); leather and cord take the dye.
+      // Wood shows its own grain and darkens with age. Leather and cord take the dye.
       // A Form may give its wood a colour of its own (the Milanese court sword's black horn).
-      color: gripMaterial === 'wood' ? shadeHex(woodTint ?? '#c9ab8a', atAge(GRIP_FINISH_SHADE, age)) : shadeHex(dye, atAge(gripMaterial === 'wire' ? GRIP_FINISH_SHADE : DYE_SHADE, age) * gripRecipe.colorFactor),
+      color: gripMaterial === 'wood'
+        ? shadeHex(woodTint ?? (archetype === 'longsword' ? '#997b68' : '#c9ab8a'), atAge(GRIP_FINISH_SHADE, age))
+        : shadeHex(dye, atAge(gripMaterial === 'wire' ? GRIP_FINISH_SHADE : DYE_SHADE, age) * gripRecipe.colorFactor),
       metalness: gripRecipe.metalness,
       roughness: clamp(gripFinish(archetype, gripMaterial).rough + atAge(GRIP_ROUGHNESS_DELTA, age) * (gripMaterial === 'leather' ? 1 : 0.5), 0.18, 0.98),
     },

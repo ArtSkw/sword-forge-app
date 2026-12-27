@@ -3,7 +3,8 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { Sword } from './Sword';
-import { prepareEarlyHilts, prepareLobes } from './fittings';
+import { bastardParts } from '../../lib/bastardHilt';
+import { prepareBastardHilts, prepareEarlyHilts, prepareEstoc, prepareFalchion, prepareGreatHilts, prepareHandFittings, prepareLobes, prepareLongParts } from './fittings';
 import { warmPrograms } from './warmPrograms';
 import { setScreenshotSource } from '../../lib/screenshot';
 import { setKeepsakeScene } from '../../lib/keepsakeSource';
@@ -234,6 +235,7 @@ function SceneContents() {
   const config = useConfigStore((s) => s.config);
   const viewResetTick = useConfigStore((s) => s.viewResetTick);
   const station = useConfigStore((s) => s.station);
+  const formsOpen = useConfigStore((s) => s.formsOpen);
   const reading = useConfigStore((s) => s.reading);
   const claiming = useConfigStore((s) => s.claiming);
   const { camera, size, gl, scene } = useThree();
@@ -303,7 +305,22 @@ function SceneContents() {
 
   useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
 
-  useEffect(() => { if (introRef.current.done && (config.archetype === 'armingSword' || config.archetype === 'falchion')) prepareEarlyHilts(gl, config.archetype); }, [config.archetype, gl]);
+  const handForm = bastardParts(config).whole;
+  useEffect(() => { if (introRef.current.done && handForm) prepareBastardHilts(gl); }, [handForm, gl]);
+  useEffect(() => { if (config.archetype === 'bastardSword') prepareHandFittings(gl, station); }, [station, config.archetype, gl]);
+  useEffect(() => { if (introRef.current.done && config.archetype === 'estoc') prepareEstoc(gl); }, [config.archetype, gl]);
+  useEffect(() => {
+    if (config.archetype === 'estoc' && (station === 'guard' || station === 'pommel' || station === 'grip')) prepareEstoc(gl, station);
+  }, [station, config.archetype, gl]);
+  useEffect(() => {
+    if (config.archetype === 'armingSword' && (formsOpen || station === 'guard' || station === 'pommel')) prepareEarlyHilts(gl, station === 'guard');
+  }, [formsOpen, station, config.archetype, gl]);
+  useEffect(() => { if (introRef.current.done && config.archetype === 'greatsword') prepareGreatHilts(gl); }, [config.archetype, gl]);
+  useEffect(() => { if (introRef.current.done && config.archetype === 'falchion') prepareFalchion(gl); }, [config.archetype, gl]);
+  useEffect(() => { if (introRef.current.done && config.archetype === 'longsword') prepareLongParts(gl); }, [config.archetype, gl]);
+  useEffect(() => {
+    if (config.archetype === 'longsword' && (station === 'guard' || station === 'pommel')) prepareLongParts(gl, station);
+  }, [station, config.archetype, gl]);
   useEffect(() => { if (station === 'pommel' && config.archetype === 'vikingSword') prepareLobes(gl); }, [station, config.archetype, gl]);
 
   // Glide to the chosen part (or back to the whole sword) whenever the station or reading changes.
@@ -466,7 +483,11 @@ function SceneContents() {
     });
     if (progress >= 1) {
       introRef.current.done = true;
-      if (config.archetype === 'armingSword' || config.archetype === 'falchion') prepareEarlyHilts(gl, config.archetype);
+      if (handForm) prepareBastardHilts(gl);
+      if (config.archetype === 'estoc') prepareEstoc(gl);
+      if (config.archetype === 'longsword') prepareLongParts(gl);
+      if (config.archetype === 'greatsword') prepareGreatHilts(gl);
+      if (config.archetype === 'falchion') prepareFalchion(gl);
       // The sword is in: build the programs of every other choice in the background (see warmPrograms).
       setTimeout(() => warmPrograms(gl, scene, camera, useConfigStore.getState().config.archetype), WARM_DELAY_MS);
     }

@@ -2,7 +2,7 @@ import type { SwordConfig } from '../store/configStore';
 import { SWORD_TYPES } from '../presets/swordTypes';
 import { hiltSpec } from './hilt';
 import { BLADE_PROFILES, FORMS } from '../presets/catalogue';
-import { GRIPS, GUARDS, POMMELS, STEELS, type BladeProfile, type Form } from '../presets/forge';
+import { DEFAULT_GRIP_SHAPE, GRIPS, GUARDS, POMMELS, STEELS, type BladeProfile, type Form } from '../presets/forge';
 
 // Forms are named starting points per sword type. A Form sets the blade profile and the hilt parts;
 // the user may then change any part. Period harmony compares a chosen part's years with the Form's.
@@ -36,10 +36,14 @@ export function applyForm(config: SwordConfig, form: Form): SwordConfig {
     form: form.id,
     blade: { ...config.blade, ...(profile ? profileBlade(profile) : {}) },
     guard: { ...config.guard, style: form.guard, ...(config.archetype === 'falchion' && { engraved: form.engravedGuard }), terminal: form.terminal, ecusson: form.ecusson, rings: form.rings, wire: form.wire, cm: form.guardCm, mm: form.guardMm },
-    grip: { ...config.grip, length: form.gripLength ?? preset.defaults.grip.length, hilt: form.hilt, cap: form.cap, cm: form.gripCm },
+    grip: {
+      ...config.grip,
+      ...(config.archetype === 'bastardSword' ? { shape: undefined } : {}),
+      length: form.gripLength ?? preset.defaults.grip.length, hilt: form.hilt, cap: form.cap, cm: form.gripCm,
+    },
     pommel: { ...config.pommel, style: form.pommel, enamel: form.enamel, engraved: form.enamel ? true : config.archetype === 'falchion' ? form.engravedPommel : config.pommel.engraved },
     finish: {
-      ...config.finish,
+      age: config.finish.age,
       gripMaterial: form.grip,
       gripColor: form.gripColor ?? preset.defaults.finish.gripColor,
       steelFinish: form.steel,
@@ -55,17 +59,20 @@ export function matchesForm(config: SwordConfig, form: Form): boolean {
   return (b.profile ?? profilesOf(config)[0]?.id) === form.blade && b.section === undefined && b.ricasso === undefined && !b.flame
     && config.guard.style === form.guard
     && (config.archetype !== 'falchion' || (!!config.guard.engraved === !!form.engravedGuard && (form.hilt || !!config.pommel.engraved === !!(form.enamel || form.engravedPommel))))
+    && (config.archetype !== 'bastardSword' || (!config.grip.shape || config.grip.shape === DEFAULT_GRIP_SHAPE.bastardSword)
+      && !config.guard.mm && config.guard.cm === form.guardCm && config.grip.cm === form.gripCm
+      && config.grip.length === (form.gripLength ?? preset.defaults.grip.length))
     && sameHilt(config, form) && config.guard.wire === form.wire && config.pommel.enamel === form.enamel
     && config.grip.hilt === form.hilt && (config.grip.hilt !== 'messer' || (config.grip.cap ?? 'beak') === (form.cap ?? 'beak'))
     && (config.grip.hilt === 'messer' || config.pommel.style === form.pommel)
-    && config.finish.gripMaterial === form.grip
+    && config.finish.gripMaterial === form.grip && !(config.finish.legacyGoldWire && form.fittings === 'gilt')
     && config.finish.gripColor.toLowerCase() === (form.gripColor ?? preset.defaults.finish.gripColor).toLowerCase()
     && config.finish.steelFinish === form.steel
     && config.finish.hardwareTone === form.fittings;
 }
 
 // The guard's ends, écusson and rings match the Form's (an unset value is the guard style's own).
-function sameHilt(config: SwordConfig, form: Form) {
+export function sameHilt(config: SwordConfig, form: Form) {
   const a = hiltSpec(config), b = hiltSpec({ archetype: config.archetype, guard: { style: form.guard, terminal: form.terminal, ecusson: form.ecusson, rings: form.rings } });
   return a.terminal === b.terminal && a.ecusson === b.ecusson && a.rings === b.rings;
 }

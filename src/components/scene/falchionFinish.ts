@@ -2,6 +2,8 @@
 // The two discs use their own charts. The dragons and the guilloche are projected
 // separately so a feather can run all the way into a turned tip.
 export const falchionCuts = /* glsl */ `
+    vec2 eSlope = vec2(0.);
+    bool cutSlope = uEngOn.x > 2.5;
     if (uEngOn.x > 2.5) {
       vec3 n = normalize(vSurfNormal);
       vec3 p = vSurfPos * 1000.;
@@ -60,13 +62,13 @@ export const falchionCuts = /* glsl */ `
     } else`;
 
 export const falchionMetal = /* glsl */ `
-          if (uEarly < -.5) {
+          {
             // The broad facets are stoned along the bar. The file teeth
             // break the specular lobe, leaving the colour of the metal even.
             float rub = smoothstep(.1, .78, hEdge + .21 * hBlack + .12 * hCast);
             float polish = (1. - cavity) * (.26 + .74 * rub);
             float line = relief.b - .5;
-            diffuseColor.rgb = substrate * (.79 + .18 * polish + .085 * filing + .037 * hCast
+            diffuseColor.rgb = stock * (.79 + .18 * polish + .085 * filing + .037 * hCast
                                 - .37 * cavity - .27 * hScale - .18 * hFrost);
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.16, .139, .115), vWire.z);
             hRough = .035 - .077 * polish - .18 * filing - .046 * line + .18 * cavity
@@ -83,12 +85,12 @@ export const falchionGlass = /* glsl */ `
       }`;
 
 export const falchionGrip = /* glsl */ `
-      if (uEarly < -.5) {
+      {
         float grain = relief.b - .5;
-        if (uEarly < -2.5) {
+        if (uFalchion > 2.5) {
           hand = (.39 + .48 * palm) * (1. - aPatina);
           diffuseColor.rgb *= max(.31, .82 + 1.49 * grain);
-        } else if (uEarly < -1.5) {
+        } else if (uFalchion > 1.5) {
           float oil = .44 * palm + .46 * hem + .15 * hiltSample(.034).a;
           // Pores follow the long fibres continuously across the UV seam.
           float angle = 6.2831853 * vSurfUv.x;
@@ -117,8 +119,7 @@ export const falchionPolish = /* glsl */ `
     normal = normalize(normal + vSurfAxis * (.047 * cos(1.24 * lengthwise) - .013 * sin(2.07 * lengthwise)));`;
 
 export const falchionDragon = /* glsl */ `
-        #ifdef SURF_BAKED
-        if (uEarly < -.5) {
+        {
           // Keep the parent metal on the sidewalls. Oxide collects in the floor.
           float floorInk = smoothstep(.33, .85, 1. - eBlur.r);
           eKeep = .16 * floorInk;
@@ -136,5 +137,12 @@ export const falchionDragon = /* glsl */ `
           vec2 dx = dFdx(eUv) / stepUV, dy = dFdy(eUv) / stepUV;
           eSlope = vec2(dot(dx, grad), dot(dy, grad)) * .64 * eDepth * eIn
                  * (1. - smoothstep(1.7, 4., max(length(dx), length(dy))));
-        }
-        #endif`;
+        }`;
+
+// Broad bands of light that travel along the faces, broken by the grind.
+export const falchionLight = /* glsl */ `
+          float incidence = 10.7 * station + .47 * across + 2.4 * dot(vSurfAxis, normalize(vViewPosition));
+          float band = sin(incidence) - .42 * cos(1.71 * incidence + .3 * across);
+          float stoneLight = .81 + .094 * fGrind - .33 * scuff + .085 * pressure
+                           + .29 * band * (1. - .68 * vSurfEdge) * finKeep;
+          rolloff *= stoneLight / (1. + .24 * max(0., peak - .56));`;

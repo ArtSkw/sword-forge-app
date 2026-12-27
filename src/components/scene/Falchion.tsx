@@ -6,10 +6,11 @@ import { ENGRAVE_ROWS, GUARD_ENGRAVINGS } from '../../presets/engravings';
 import { engraveUniforms, setFaceEngraving, setGuardEngraving, surface } from './surface';
 import { incisions } from './fittings';
 import { guardDef } from '../../presets/guardShapes';
-import type { FalchionSet as Parts } from './falchionLoad';
+import type { falchionFiles } from '../../lib/falchion';
 import { windGrip } from './falchionBinding';
 import { bendBar } from './falchionBar';
 
+type Parts = Partial<Record<keyof typeof falchionFiles, BufferGeometry>>;
 type Assembly = { config: SwordConfig; materials: SwordMaterialRecipes };
 type Grip = 'ash' | 'hide' | 'scales' | 'cord' | 'wire';
 type Metal = Exclude<keyof Parts, Grip>;
