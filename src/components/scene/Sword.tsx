@@ -3,7 +3,7 @@ import { bastardParts, BASTARD_CAP } from '../../lib/bastardHilt';
 import { estocChoice } from '../../lib/estoc';
 import { GREAT_CAP } from '../../lib/greatsword';
 import { falchionParts, isFormCross } from '../../lib/falchion';
-import { paleBronze, vikingCap, vikingEnd, vikingGuard } from '../../lib/vikingHilt';
+import { paleBronze, vikingCap, vikingGuard } from '../../lib/vikingHilt';
 import { useLayoutEffect } from 'react';
 import { useConfigStore } from '../../store/configStore';
 import { getSwordLayout } from './swordLayout';
@@ -52,11 +52,11 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const binding = hand.wrap === 'waist' || hand.wrap === 'raisedCord' ? undefined : hand.wrap;
   const estoc = estocChoice(config), estocCross = estoc.bar ?? estoc.stock;
   const armingCross = armingBar(config);
-  const northernBar = vikingGuard(config), end = vikingEnd(config), northernCap = vikingCap(config);
+  const northernBar = vikingGuard(config), northernCap = vikingCap(config);
   const bar = armingCross ?? northernBar ?? longswordBar(config);
   const capName = estoc.cap ?? estoc.counter ?? northernCap ?? fittedCap(config);
   const cross = great ? great.cross : hand.stock ? early[hand.stock] : lateBar ? early[lateBar] : estocCross ? early[estocCross]
-    : end ? early[end] : bar === 'cross' ? arming?.cross : bar ? early[bar] : early.quillons;
+    : bar === 'cross' ? arming?.cross : bar ? early[bar] : early.quillons;
   const style = config.pommel.style;
   const cap = great ? great.pommel : lateCap ? early[lateCap] : capName ? early[capName] : armingCross && style !== 'wheel' && style !== 'brazilNut' ? early[style === 'pyramid' ? 'armingPyramid' : style]
     : style === 'writhen' ? early.writhen : undefined;
@@ -67,14 +67,14 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   // The grip's ends sit inside the ferrules, clear of their chamfered outer faces (no edge lies flush with one).
   // A grip with no collar at the top runs on into the cross, halfway to its centre line, so it seats with no seam.
   const gripInset = only ? 0 : ferruleHalfHeight(config.archetype) * 0.5;
-  const bareTop = !only && !messer && (config.archetype === 'vikingSword' || !!config.guard.mm?.holdsGrip);
+  const bareTop = !only && !messer && !!config.guard.mm?.holdsGrip;
   // …and the cross's centre covers that grip end as it covers the blade (fitToBlade): the most the grip reaches there.
   const gripEnd = bareTop ? { x: gripEndReach(config.archetype, 'top') * (getGripDetailRecipe(config.archetype).sectionX ?? 1), z: gripEndReach(config.archetype, 'top') * GRIP_FLATTEN } : undefined;
   const tucked = (estoc.stock && config.finish.gripMaterial === 'leather' && (config.guard.style === 'curvedDown' || config.guard.style === 'arched'))
     || (hand.stock && config.guard.style === 'roundCross' && binding === 'hookedGrip');
   // Timber enters a free cross of the falchion: how deep its end sits above the metal's underside.
   const shaved = !messer && forgedBar && !isFormCross(parts.cross) && config.finish.gripMaterial === 'wood' ? config.guard.style === 'roundCross' ? .0055 : .0011 : undefined;
-  const gripTop = cross || forgedBar ? gripTopY + (only ? 0 : end ? .0021 : shaved ? .0017 : great ? .00137 : tucked ? .003 : bar === 'bowBlank' ? .0014 : .00055) : bareTop ? (gripTopY + guardY) / 2 : gripTopY - gripInset;
+  const gripTop = cross || forgedBar ? gripTopY + (only ? 0 : shaved ? .0017 : great ? .00137 : tucked ? .003 : bar === 'bowBlank' ? .0014 : .00055) : bareTop ? (gripTopY + guardY) / 2 : gripTopY - gripInset;
   // The uncollared wheel curves away under the wider wooden and wire grips.
   const sink = hide ? 0.001 : .0028;
   const wheelSeat = lateCap === 'ornateCap' || capName === 'longDisc' || capName === 'longOrnate' || capName === 'longWheel';

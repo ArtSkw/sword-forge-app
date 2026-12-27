@@ -121,6 +121,7 @@ export function bladeSection(s: BladeSpec, grooved: boolean) {
     const x = grooved ? [1, .966, .791, lip + .083, lip, lip - .066, lip * .48, 0]
                        : [1, .966, .791, .428, .227, .133, .064, 0];
     const z = grooved ? [0, .119, .406, .758, .822, .719, .485, .416]
+                       : s.shoulder === 0 ? [0, .119, .406, .852, .97, .992, .999, 1]
                        : [0, .119, .406, .786, .925, .97, .993, 1];
     return buildFullProfile(lensX.map((u, i) => {
       const j = Math.min(i, 14 - i);
@@ -162,6 +163,11 @@ export function fullerBlend(t: number, s: BladeSpec, x = 0): number {
     return u * u * (2 - u * u);
   }
   if ((s.archetype === 'armingSword' || s.archetype === 'bastardSword' || s.archetype === 'vikingSword') && s.section === 'lenticular' && s.fuller === 'single' && !s.ricasso) {
+    if (s.archetype === 'vikingSword' && s.shoulder === 0) {
+      // The late blade has a plain 70 mm point after the last pass of the stone.
+      const u = Math.max(0, Math.min(1, ((1 - t) * s.length - .07) / .032));
+      return u * u * (3 - 2 * u);
+    }
     if (s.archetype === 'armingSword' || (s.archetype === 'vikingSword' && s.shoulder < .06)) {
       // The stone lifts progressively. Ease the curvature to zero at both ends.
       const u = Math.max(0, Math.min(1, (s.fullerEnd - t) / .16));

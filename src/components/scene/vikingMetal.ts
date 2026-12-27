@@ -4,7 +4,7 @@ import type { Fitting } from './fittings';
 const marks: Partial<Record<Fitting, number>> = {
   vikingKent: 1, vikingThree: 2, vikingDisc: 3, vikingGicelin: 4, vikingCurved: 5, vikingLong: 6, nutCap: 7,
   vikingWheel: 8, vikingOrnate: 9, longSpiral: 10, stopperCap: 11, tail: 12,
-  vikingFrankish: 13, knob: 14, finial: 14, flared: 14, hooked: 14, vikingLobes: 15,
+  vikingFrankish: 13, vikingLobes: 14,
 };
 export const northernMark = (part?: Fitting) => part ? marks[part] ?? 0 : 0;
 
@@ -28,7 +28,10 @@ export const northernBronze = /* glsl */ `
 
 export const northernMetal = /* glsl */ `
       vec3 mm = vSurfPos * 1000.;
-      if (uNorse == 0 && mm.y < -1.) relief.rg = mix(vec2(.5),relief.rg,.34);
+      if (uNorse == 0 && mm.y < -1.) {
+        // The chart closes at the peak of the lowered pyramid.
+        relief.rg = mix(vec2(.5), relief.rg, .34 * smoothstep(-13.8, -9., mm.y));
+      }
       if (uNorthernGilt) {
         // A thin burnished skin. Keep the seams, lose the mottling of the casting.
         hRough = .028 + .08 * cavity - .036 * hEdge + .19 * hWorn - .012 * hFiled;
@@ -114,7 +117,7 @@ export const northernMetal = /* glsl */ `
         float radius = length(mm.xy);
         float faceMask = disc ? 1. - smoothstep(15.96, 16.65, radius) : hAn.z;
         float ridge = disc ? 1. - smoothstep(.13, .6, abs(radius - 16.27)) : hEdge;
-        float grip = wheel || (uNorse >= 7 && uNorse != 14) ? smoothstep(21., 25.4, mm.y) : 1. - smoothstep(-4.3, -3.2, mm.y);
+        float grip = wheel || uNorse >= 7 ? smoothstep(21., 25.4, mm.y) : 1. - smoothstep(-4.3, -3.2, mm.y);
         float trapped = grip * (1. - smoothstep(12.6, 19.3, length(mm.xz * vec2(1., 1.32))));
         float scale = max(cavity, trapped * (.88 + .12 * hCast));
         float exposed = disc ? .52 + .42 * faceMask + .37 * smoothstep(25.1, 26.84, radius) : .76 + .16 * faceMask;
@@ -191,6 +194,8 @@ export const northernInlay = /* glsl */ `
       vec2 at = vSurfPos.xy * 1000., extent = vec2(48.,6.72);
       float rows = 3., gate = 1.;
       bool around = false;
+      float rise = 0., rivet = 0.;
+      bool crown = false;
       float joint = 100., strand = 0., laidWidth = .73;
       #ifdef SURF_NORSE
         vec2 xy = mm.xy;
@@ -198,12 +203,7 @@ export const northernInlay = /* glsl */ `
         vec2 laid = vWire.xy * vec2(160.,56.) - vec2(80.,16.);
         #if SURF_INLAY == 1
           at = laid;
-          if (uNorse == 14) {
-            // The blank has already been unrolled, including the hook.
-            at = vWire.xy;
-            extent = vWire.zw;
-            rows = 2.;
-          } else if (uNorse == 4 || uNorse == 6) {
+          if (uNorse == 4 || uNorse == 6) {
             bool bowed = uNorse == 4;
             extent.x = bowed ? 77. : 90.;
             at.x *= (bowed ? 171. : 196.) / 160.;
@@ -235,18 +235,18 @@ export const northernInlay = /* glsl */ `
             float bow = pow(ax / 25.7, 2.);
             extent = vec2(25.7,max(.8,9.7 - 5.6 * bow));
             at.y -= 2.8 * bow;
-          } else if (uNorse == 15) {
+          } else if (uNorse == 14) {
             if (xy.y > 15.) {
               extent = vec2(35.,4.46);
               at.y -= 21.3;
               rows = 2.;
-            } else if (ax < 13.) {
-              extent = vec2(10.3, max(2.,16.8 - .07 * ax * ax));
-              at.y += extent.y - 9.6;
-              rows = 5.;
             } else {
-              extent = vec2(7.5, max(2.,10. - .06 * (ax - 24.) * (ax - 24.)));
-              at = vec2(ax - 24.2,xy.y - 9.6 + extent.y);
+              crown = true;
+              rise = 9.6 - xy.y;
+              bool middle = ax < 15.2;
+              extent = middle ? vec2(12.86,39.) : vec2(9.64,26.);
+              at.x = middle ? xy.x : ax - 26.48;
+              rows = middle ? 13. : 9.;
             }
           } else if (uNorse == 13) {
             // Two opposed lays fill the existing double bead.
@@ -258,11 +258,13 @@ export const northernInlay = /* glsl */ `
               at.y += 1.33 * smoothstep(15.,32.,ax) - 12.22;
               rows = 2.;
             } else {
-              float lobe = clamp(floor(xy.x / 12. + .5),-2.,2.);
-              float u = xy.x - 12. * lobe;
-              float depth = 14.85 - .0076 * ax * ax - .054 * u * u;
-              extent = vec2(4.91, max(2.,.5 * depth));
-              at = vec2(u,xy.y + extent.y - .46);
+              crown = true;
+              rise = .46 - xy.y;
+              float lobe = min(2.,floor(ax / 12. + .5));
+              extent = vec2(4.91,21. - 1.59 * lobe);
+              at.x = ax - 12. * lobe;
+              if (lobe == 0.) at.x = xy.x;
+              rows = 9. - lobe;
             }
           } else if (uNorse == 2) {
             float rail = xy.y + .00205 * min(900., ax * ax);
@@ -279,31 +281,41 @@ export const northernInlay = /* glsl */ `
               rows = 2.;
             }
           } else {
-            // Type H. Two sloping cords bound the central field. The
-            // outboard courses shorten towards each end of the joint.
-            float rise = 6.05 - xy.y;
-            float split = ax - (14.91 - .41 * rise);
+            // Type H. Turn both sloping cords over the shoulders.
             joint = xy.y - 7.24 - .00036 * ax * ax;
             strand = xy.x;
             laidWidth = .91;
-            if (xy.y > 8.58 + .00036 * ax * ax) {
+            if (joint > 1.34) {
               extent = vec2(41.,5.46);
               at = laid;
             } else {
-              if (rise > -.38 && rise < 18.86 && abs(split) < abs(joint)) {
-                joint = split;
-                strand = rise;
-              }
+              crown = true;
+              rise = -joint - 1.19;
+              float split = ax - 14.91 + .19 * rise;
               if (split < 0.) {
-                extent = vec2(max(4.,13.73 - .41 * rise),9.19);
-                at.y = rise - 9.19;
-                rows = 4.;
+                extent = vec2(13.73 - .19 * rise,27.);
+                rows = 11.;
               } else {
-                // Measure from the sloping wire so the last course
-                // closes against it all the way up the shoulder.
-                float height = clamp(16.1 - .765 * (split - 1.18), 1.55, 16.1);
-                extent = vec2(9.43,.5 * height);
-                at = vec2(split - 10.61,rise - extent.y);
+                extent = vec2(11.98,18.);
+                at.x = split - 13.16;
+                rows = 7.;
+              }
+              float head = length((mm.xz - vec2(.85,0.)) * vec2(1.,1.16)) - 1.87;
+              float aa = max(.045,.6 * fwidth(head));
+              rivet = (1. - smoothstep(-aa,aa,head)) * step(19.,rise);
+            }
+          }
+          if (crown) {
+            // Unroll a section from one side of the joint to the other.
+            // Signed distance through the crown keeps the middle course
+            // continuous across the two halves of the baked chart.
+            float radius = length(vec2(rise,mm.z));
+            at.y = extent.y * sign(mm.z) * (1. - rise / max(.1,radius + .82 * abs(mm.z)));
+            if (uNorse == 0) {
+              float split = ax - 14.91 + .19 * rise;
+              if (abs(split) < abs(joint)) {
+                joint = split;
+                strand = at.y * (split < 0. ? 1. : 1.5);
               }
             }
           }
@@ -342,7 +354,7 @@ export const northernInlay = /* glsl */ `
       #if SURF_INLAY == 2
         // Keep an integral number of strips through the taper.
         #ifdef SURF_NORSE
-          if (uNorse == 0 && xy.y < 8.58 && extent.y == 9.19) columns = lozenge ? 5. : 19.;
+          if (uNorse == 0 && crown && rows == 11.) columns = lozenge ? 5. : 21.;
           if (uNorse == 12) columns = lozenge ? 6. : 23.;
         #endif
       #endif
@@ -374,7 +386,7 @@ export const northernInlay = /* glsl */ `
         slope = .031 * sign(d) * clamp(side * 13.,-1.,1.);
       }
       float edge = max(.031,.60 * mix(pixel.y,pixel.x,lozenge ? .5 : smoothstep(-.11,.11,dist.x-dist.y)));
-      float lost = step(.988,hand) * fine;
+      float lost = step(.998,hand) * fine;
       float fill = mix(lozenge ? .404 : .519, gate * (1. - smoothstep(-edge,edge,cut)),fine);
       float seam = gate * (1. - smoothstep(.012,.053 + edge,abs(cut))) * fade;
       float age = smoothstep(.4,.95,aTarnish);
@@ -382,9 +394,20 @@ export const northernInlay = /* glsl */ `
       float keep = (1. - .73 * age) * (1. - .91 * aRust);
       vec3 silver = mix(vec3(.48,.464,.416),vec3(.22,.193,.15),age)
                   * (1. + .22 * (hand-.5) * fine + .157 * hFiled - .21 * (1. - sTarnMap));
-      iMetal = wall * fill * keep * (1. - wear) * (1. - lost);
+      // Burnished copper among the silver strips of the crown only.
+      vec3 strip = silver;
+      if (crown && !lozenge) {
+        float red = mix(.167,step(.833,hand),fine);
+        strip *= mix(vec3(1.),vec3(.98,.464,.224),red);
+      }
+      #ifdef SURF_NORSE
+        vec3 oxide = uSheet ? vec3(.70,.47,.33) : vec3(.64,.42,.29);
+        diffuseColor.rgb *= mix(vec3(1.),oxide,wall * keep);
+        hRough += .066 * wall * keep;
+      #endif
+      iMetal = wall * fill * keep * (1. - wear) * (1. - lost) * (1. - rivet);
       diffuseColor.rgb *= 1. - .43 * lost * wall * fill;
-      diffuseColor.rgb = mix(diffuseColor.rgb,silver,iMetal) * (1. - .47 * wall * seam);
+      diffuseColor.rgb = mix(diffuseColor.rgb,strip,iMetal) * (1. - .47 * wall * seam);
       iRough = .241 + .056 * (1. - fade) + .081 * seam + .062 * aWear + .13 * wear
              + .25 * age - .036 * hFiled + .132 * (hand-.5) * fine;
       vec2 gradient = -slope * iMetal * fade * 2. * extent;
@@ -407,6 +430,7 @@ export const northernInlay = /* glsl */ `
       iRopeM = (1. - smoothstep(-aa,aa,cordEdge)) * keep * min(1.,width / aa);
       vec3 rope = mix(silver,vec3(.321,.129,.054),copper) * (.83 + .18 * twist + .14 * hFiled - .28 * min(1.,roll*roll));
       diffuseColor.rgb = mix(diffuseColor.rgb,rope,iRopeM);
+      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.137,.118,.098) * (1. + .16 * hFiled),rivet * keep);
       iSkin = max(iMetal,iRopeM);
       iSilR = .252 + .094 * twist + .19 * age;
       barSlope = .134 * iRopeM * sin(6.283185 * thread) * fade;

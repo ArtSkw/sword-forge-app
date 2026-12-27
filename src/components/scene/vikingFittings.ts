@@ -11,7 +11,7 @@ export function dressBinding(hide: THREE.BufferGeometry, round: boolean, foot = 
   const geo = hide.clone();
   const pos = geo.getAttribute('position'), wire = geo.getAttribute('_wire');
   for (let i = 0; i < pos.count; i++) {
-    const s = wire.getY(i), roll = rolled ? 1 + .021 * wire.getX(i) - .006 * wire.getZ(i) : 1;
+    const s = wire.getY(i), roll = rolled ? 1 + .007 * wire.getX(i) - .002 * wire.getZ(i) : 1;
     const seat = roll * (foot + (1 - foot) * THREE.MathUtils.smoothstep(s, .015, .30));
     const socket = round ? 1 - THREE.MathUtils.smoothstep(s, 0, .36) : 0;
     pos.setXYZ(i, pos.getX(i) * seat * (1 - .12 * socket), pos.getY(i), pos.getZ(i) * seat * (1 - .46 * socket));
@@ -56,6 +56,11 @@ export function dressCap(source: THREE.BufferGeometry, cap?: string) {
   if (cap === 'nutCap') {
     return fitSkin(source, p => {
       const arc = (p.x / .033) ** 2;
+      // Roll the pointed ends back into the nut without thinning its belly.
+      const end = smooth(Math.abs(p.x), .026, .033);
+      p.x -= Math.sign(p.x) * .00144 * end;
+      p.z *= 1 + .32 * end;
+      p.y += .28 * end * (p.y - .0021);
       p.y -= .0046 * arc * smooth(p.y, -.009, .008);
       if (p.y < -.009) p.y -= .00072 * (1 - smooth(Math.hypot(p.x, p.z), .0025, .0044));
     });

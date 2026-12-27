@@ -23,10 +23,6 @@ export function vikingGuard({ archetype, form, guard }: SwordConfig) {
   }
 }
 
-export function vikingEnd({ archetype, guard: { terminal } }: SwordConfig) {
-  if (archetype === 'vikingSword' && terminal && terminal !== 'plain') return terminal === 'quatrefoil' ? 'knob' : terminal;
-}
-
 // The plain disc, the short straight bar and the type H cap are common stock.
 // Both five-lobed heads use the Wallace die. The Kent leaves belong to their own hilt.
 // The free three lobes hang from a level bar: its silver is laid square to it.
