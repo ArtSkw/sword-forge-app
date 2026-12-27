@@ -2139,7 +2139,9 @@ export function surface(kind: Recipe['kind'], engrave?: EngraveUniforms, inlay?:
       shader.uniforms.uRelief = tooling[opts.fitting];
       const part = opts.fitting;
       if (great && (kind === 'iron' || kind === 'copper')) {
-        shader.uniforms.uGreatPart = { value: new THREE.Vector2(markSeed(part + (opts.wearId ?? '')), +(part === 'bow')) };
+        const block = opts.wearId === 'roundCross' && (isEstocFitting(part) || part === 'quatrefoilBar');
+        const role = part === 'bow' ? 1 : block ? -2 : engrave && !engrave.uCap.value ? -1 : 0;
+        shader.uniforms.uGreatPart = { value: new THREE.Vector2(markSeed(part + (opts.wearId ?? '')), role) };
       }
       const late = part.startsWith('long') || part === 'castillonTail' || part === 'milaneseTail' || part === 'castillonBar' || part === 'milaneseBar';
       if (opts.bastard) shader.uniforms.uHandStock = { value: great || isEstocFitting(part) || part === 'quatrefoilBar' || part === 'longSpiral'

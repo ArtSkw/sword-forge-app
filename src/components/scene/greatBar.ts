@@ -157,24 +157,34 @@ export function seatBow(blank: BufferGeometry, bar: BufferGeometry, style: Guard
   return geo;
 }
 
-// The rectangular seat and the round arms share one skin. Roll the four
+// The crowned seat and the round arms share one skin. File the four
 // long edges, turn over the end, then leave a flat land around the arm.
 // Dimensions in mm. The blank's first 44 units end 2.4 mm past the seat.
 export function roundSeat(x: number, a: number, half: number, height: number, depth: number, arm: number, out: Vector3) {
-  const corner = 1.85, roll = 1.65;
+  const corner = 3.1, roll = 2.1, fillet = .32;
   const c = Math.cos(a), s = Math.sin(a);
   const quadrant = Math.atan2(Math.abs(s), Math.abs(c)) * 2 / Math.PI;
-  const arc = MathUtils.clamp(2 * quadrant - .5, 0, 1) * Math.PI / 2;
+  const bevel = MathUtils.clamp(2 * quadrant - .5, 0, 1);
+  const face = Math.min(1, 4 * (1 - quadrant));
+  const swell = 1 - smooth(x, 0, 8);
   const tilt = MathUtils.clamp((x - 8) / 14, 0, 1) * Math.PI / 2;
   const inset = 1 - Math.cos(tilt);
-  // Only 0.9 mm of steel above and below the shaft. Elliptical returns
-  // preserve a narrow flat here without reducing the diameter of the arm.
-  const y = (height - corner) * Math.min(1, 4 * (1 - quadrant)) + (corner - (height - arm - .18) * inset) * Math.cos(arc);
-  const z = (depth - corner) * Math.min(1, 4 * quadrant) + (corner - roll * inset) * Math.sin(arc);
+  // Shallow parabola across each cheek. Ease the ends of the chamfer
+  // into the slope of the cheek on one side and the flat on the other.
+  const flat = height + .95 * swell - corner;
+  const crown = 1 - face * face;
+  const yRoll = corner - (height - arm - .48) * inset;
+  const zRoll = corner - 1.55 * inset;
+  // The derivative of the easing at t = 1 is the requested end slope.
+  const ease = (t: number, slope: number) => t * (1 + (1 - slope) * (1 - t ** 6) / 6);
+  const slope = (2 / flat) * (7 / 6) * yRoll / zRoll;
+  const y = flat * face + yRoll * ease(1 - bevel, 0);
+  const z = (depth - corner + .32 * swell) * Math.min(1, 4 * quadrant)
+          + zRoll * ease(bevel, slope) + crown;
   const land = MathUtils.clamp((x - 22) / 10, 0, 1);
   const root = MathUtils.clamp((x - 32) / 6, 0, 1) * Math.PI / 2;
-  const radius = arm + .09 * (1 - Math.sin(root));
+  const radius = arm + fillet * (1 - Math.sin(root));
   const at = x < 8 ? (half - roll) * x / 8
-    : half - roll * (1 - Math.sin(tilt)) + .09 * (1 - Math.cos(root)) + Math.max(0, x - 38) * 2.31 / 6;
+    : half - roll * (1 - Math.sin(tilt)) + fillet * (1 - Math.cos(root)) + Math.max(0, x - 38) * (2.4 - fillet) / 6;
   return out.set(at, MathUtils.lerp(Math.sign(c) * y, radius * c, land), MathUtils.lerp(Math.sign(s) * z, radius * s, land));
 }

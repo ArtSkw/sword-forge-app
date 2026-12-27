@@ -101,32 +101,55 @@ export function markSeed(name: string) {
 // own patch, tapering to nothing at both ends. Use a continuous derivative
 // for coverage, even when adjacent fragments belong to different strokes.
 export const greatTraces = /* glsl */ `
+    float filedLip = 0.;
     {
       vec3 mm = 1000. * vSurfPos;
       bool bow = uGreatPart.y > .5;
+      bool bar = uGreatPart.y < -.5;
       vec2 plane = mm.xy + vec2(.43, -.61) * mm.z;
       if (bow) plane = vec2(210. * vSurfUv.y, 17. * (fract((vSurfUv.x - .02) / .96 + .5) - .5));
+      // Skew the rows away from the length of a narrow arm and offset
+      // the reverse independently. Fade the projection on the narrow sides.
+      if (bar) {
+        vec2 shift = vec2(3., -5.) * sign(mm.z);
+        plane = mat2(.9523, -.3051, .3051, .9523) * (mm.xy + shift);
+      }
       vec2 cell = (plane + vec2(.137, .297) * uGreatPart.x) / 9.5;
       vec3 h = fract(vec3(floor(cell), uGreatPart.x) * vec3(.1031, .1030, .0973));
       h += dot(h, h.yzx + 33.33);
       vec3 r = fract((h.xxy + h.yzz) * h.zyx);
-      vec2 p = (fract(cell) - .5) * 9.5 + 2.4 * (r.xy - .5);
+      vec2 p = (fract(cell) - .5) * 9.5 + (bar ? 1.6 : 2.4) * (r.xy - .5);
       float angle = 3.14159 * fract(7.3 * r.x + 2.1 * r.y);
       vec2 axis = vec2(cos(angle), sin(angle));
       float t = dot(p, axis);
       float dist = dot(p, vec2(-axis.y, axis.x)) + (.028 * r.y - .014) * t * t;
-      float size = 1.29 + 2.18 * fract(9.4 * r.y);
+      float size = bar ? 2.2 + 1.73 * fract(9.4 * r.y) : 1.29 + 2.18 * fract(9.4 * r.y);
       float taper = 1. - smoothstep(.16, 1., abs(t) / size);
       float pixel = max(length(dFdx(mm)), length(dFdy(mm)));
-      float width = .083 + .043 * r.x;
+      float width = bar ? .136 + .049 * r.x : .083 + .043 * r.x;
       float spread = max(width, pixel);
       float trace = (1. - smoothstep(0., spread, abs(dist))) * taper * width / spread;
       float rim = max(hEdge, smoothstep(.54, .88, relief.b));
       float touch = uCap ? max(rim, smoothstep(3., 22., -mm.y))
                          : bow ? .85 : max(rim, smoothstep(14., 107., abs(mm.x)));
       float chance = (.33 + .20 * touch + .40 * uSurfAge) * (1. - .42 * hBlackK);
-      trace *= (1. - smoothstep(chance - .09, chance + .05, r.z)) * (1. - smoothstep(.25, .6, pixel));
+      if (bar) chance += .06;
+      float coverage = (1. - smoothstep(chance - .09, chance + .05, r.z)) * (1. - smoothstep(.25, .6, pixel));
+      if (bar) coverage *= smoothstep(.16, .64, hAn.z) * smoothstep(.2, 2., abs(mm.z));
+      trace *= coverage;
       float bare = (1. - clamp(cavity, 0., 1.)) * (1. - sCut) * (1. - sField);
+      if (bar) {
+        filedLip = (1. - smoothstep(0., spread, abs(dist - width))) * taper * width / spread * coverage * bare;
+        trace *= 1. + (.68 + .48 * uHiltA.w) * (1. - hBlackK);
+      }
+      if (uGreatPart.y < -1.5 && abs(mm.x) < 34.) {
+        // The last file pass polishes the arris between cheek and bevel.
+        // Follow its normal through the swell and stop at the end faces.
+        float arris = (1. - smoothstep(.02, .19, abs(hAn.y - .49))) * (1. - smoothstep(.05, .49, hAn.x));
+        float polish = arris * bare * (1. - .75 * aRust);
+        diffuseColor.rgb *= 1. + .72 * polish;
+        hRough -= .062 * polish;
+      }
       diffuseColor.rgb *= 1. + bare * (.064 * rim + .55 * trace);
       diffuseColor.rgb += bare * trace * mix(vec3(.089, .093, .096), vec3(.047, .050, .055), hBlackK);
     }`;
@@ -139,4 +162,12 @@ export const greatBounce = /* glsl */ `
           float facing = .5 - .5 * vSurfNormal.z;
           float bounce = (.12 + .15 * facing) * (1. - .38 * gap) * (1. - .84 * aRust);
           reflectedLight.indirectSpecular += diffuseColor.rgb * bounce;
+        } else if (filedLip > 0.) {
+          // One lip turns away from a bright reflection. Leave the
+          // burnished stroke alone where the metal is in shade.
+          vec3 shine = reflectedLight.indirectSpecular + reflectedLight.directSpecular;
+          float peak = max(shine.r, max(shine.g, shine.b));
+          float glint = 1. - filedLip * (.53 * smoothstep(.56, 2., peak) + .29 * smoothstep(2., 6., peak));
+          reflectedLight.indirectSpecular *= glint;
+          reflectedLight.directSpecular *= glint;
         }`;
