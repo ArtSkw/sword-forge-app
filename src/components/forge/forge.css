@@ -683,9 +683,9 @@
 .forge .cl-toast[data-on] { opacity: 1; transform: translate(-50%, 0); }
 .forge .cl-sr { width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* A short message over the forge, in the middle, clear of the title and the sword types */
-.forge .notice { position: absolute; left: 0; right: 0; top: 50%; z-index: 50; display: grid; justify-items: center; padding: 0 20px; pointer-events: none; }
-.forge .notice span { max-width: 340px; padding: 12px 18px; border-radius: 6px; border: 1px solid var(--line); background: rgba(14, 9, 5, .9); font: italic 400 16px/1.35 var(--text); color: var(--gold-hi); text-align: center; text-wrap: balance; animation: cl-swap 200ms var(--ease-out) both; }
+/* A short message over the forge, above the sword types */
+.forge .notice { position: absolute; left: 0; right: 0; bottom: 148px; z-index: 50; display: grid; justify-items: center; padding: 0 20px; pointer-events: none; }
+.forge .notice span { max-width: 340px; padding: 12px 18px; border-radius: 6px; border: 1px solid var(--line); background: rgba(14, 9, 5, .9); font: 400 17px/1.35 var(--text); color: var(--gold-hi); text-align: center; text-wrap: balance; animation: cl-swap 200ms var(--ease-out) both; }
 
 /* While the viewfinder is open, the page's own vignette (globals.css body::after) steps aside: it paints over the
    underlay, and would dim each keepsake's backdrop to a fraction of what the file has. It leaves and returns in step

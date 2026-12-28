@@ -129,13 +129,13 @@ function sideLayout(W: number, H: number): Geo {
   const pic: Rect = { x: edge, y: 20, w: side.x - 2 * edge, h: H - 40 };
   const mid = H / 2, top = mid - 76, sb = top + 58;          // tabs 44, button 56 and a line of 20, in the middle
   const doneSb = mid - 8;                                     // the title hangs over it, the line and links under it
-  const gap = pic.w > 900 ? 64 : 18, rowH = Math.min(H - 72, (pic.w - 2 * gap) / ROW_ASPECT), arrow = 52;
+  const gap = pic.w > 900 ? 64 : 18, rowH = Math.min(H - 72, (pic.w - 2 * gap) / ROW_ASPECT);
   return {
     P: false, W, H, side,
     vf: pic, vfSet: pic, strip: { y: sb + 108, h: 32 },
     segs: top + 7, sb: { x: side.x, y: sb, w }, line: sb + 74, links: sb + 108,
     done: { sb: doneSb, line: doneSb + 74, links: doneSb + 108 },
-    title: H - doneSb + 20, set: { ...pic, y: (H - rowH) / 2, h: rowH }, solo: { ...pic, x: pic.x + arrow, w: pic.w - 2 * arrow }, labels: 0,
+    title: H - doneSb + 20, set: { ...pic, y: (H - rowH) / 2, h: rowH }, solo: pic, labels: 0,
   };
 }
 
@@ -1117,11 +1117,13 @@ function ClaimDialog() {
   // hole is the whole screen: the frame closes in from the edges with the camera, and opens out with it.
   const FULL: Rect = { x: 0, y: 0, w: W, h: H };
   const hr = hole ?? (!entered || closing ? FULL : places[cur].r);
+  // Where the panels meet they stand on whole pixels: between two of them a part of one shows as a hairline.
+  const mTop = Math.round(hr.y), mEnd = Math.round(hr.y + hr.h), mScale = (mEnd - mTop) / H;
   const maskPanels: CSSProperties[] = [
-    { transform: `translate3d(0, ${hr.y - H}px, 0)` },
-    { transform: `translate3d(0, ${hr.y + hr.h}px, 0)` },
-    { transform: `translate3d(${hr.x - W}px, ${hr.y}px, 0) scaleY(${hr.h / H})` },
-    { transform: `translate3d(${hr.x + hr.w}px, ${hr.y}px, 0) scaleY(${hr.h / H})` },
+    { transform: `translate3d(0, ${mTop - H}px, 0)` },
+    { transform: `translate3d(0, ${mEnd}px, 0)` },
+    { transform: `translate3d(${hr.x - W}px, ${mTop}px, 0) scaleY(${mScale})` },
+    { transform: `translate3d(${hr.x + hr.w}px, ${mTop}px, 0) scaleY(${mScale})` },
   ];
 
   // The frame: one gilt line and its four corner mounts on the hole's edge, moving with it.
@@ -1279,10 +1281,11 @@ function ClaimDialog() {
           clicking the keepsake brings the set back. */}
       {([-1, 1] as const).map((d) => {
         const at = look.at || look.from || 'card', wide = solo('study'), r = solo(at);
+        const inset = G.side ? 52 : 0;   // on a phone's side the picture takes the whole width: they stand on its edges
         const seen = SEEN(P), k = seen[seen.indexOf(at) + d], on = phase === 'done' && !!inspect && !closing && !!k;
         return (
           <div key={d} className="cl-nav" data-d={d < 0 ? 'prev' : 'next'} data-on={on || undefined} inert={!on || undefined}
-            style={{ transform: `translate3d(${d < 0 ? wide.x : wide.x + wide.w}px, ${r.y + r.h / 2}px, 0)` }}>
+            style={{ transform: `translate3d(${(d < 0 ? wide.x : wide.x + wide.w) - d * inset}px, ${r.y + r.h / 2}px, 0)` }}>
             <button ref={(el) => { navRefs.current[d] = el; }} type="button" onClick={() => stepTo(d)}
               aria-label={k ? `${d < 0 ? 'Previous' : 'Next'}: ${META[k].name}` : undefined}>
               <span className="cl-nav-in" aria-hidden="true">
