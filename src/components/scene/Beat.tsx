@@ -7,7 +7,7 @@ import { makeEmber } from './ember';
 // Nothing moves, so nothing overlaps. Leather and cord do not glow; they take a soft lift of light instead.
 // Off on the first mount, on a change of sword type (`scope`), and with reduced motion.
 
-const MS = 720, SOFT_MS = 560, RISE = 0.12, HOT_RISE = 0.05;
+const MS = 920, SOFT_MS = 700, RISE = 0.12, HOT_RISE = 0.05;
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const LIFT = new THREE.Color('#fff1dc');
 
@@ -55,8 +55,8 @@ export function Beat({ k, scope, soft = false, children }: { k: string; scope: s
     if (!soft) {
       const t = (performance.now() - start.current) / MS;
       if (t >= 1) { ember.current?.clear(); ember.current = null; start.current = null; return; }
-      // Hot at once, then cooling as metal does: fast at first, slower as it darkens.
-      (ember.current ??= makeEmber(g)).set(t < HOT_RISE ? 0.6 + 0.4 * (t / HOT_RISE) : (1 - (t - HOT_RISE) / (1 - HOT_RISE)) ** 1.5);
+      // Hot at once, then cooling as metal does: fast at first, then a long, soft end as it darkens.
+      (ember.current ??= makeEmber(g)).set(t < HOT_RISE ? 0.6 + 0.4 * (t / HOT_RISE) : (1 - (t - HOT_RISE) / (1 - HOT_RISE)) ** 1.9);
       return;
     }
     // Collect the part's materials every frame of the glow (a swap can bring new ones mid-glow).
