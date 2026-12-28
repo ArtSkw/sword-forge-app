@@ -107,7 +107,7 @@ export function HistoricalScroll() {
         <h3>Its fittings</h3>
         <dl>
           <dt>Guard</dt><dd>{guard?.name ?? name(GUARDS, config.guard.style)}. {guard?.note ?? note(GUARDS, config.guard.style)}</dd>
-          <dt>Grip</dt><dd>{name(GRIPS, config.finish.gripMaterial)}{dye ? `, dyed ${dye.name.toLowerCase()}` : ''}. {grip?.note ?? note(GRIPS, config.finish.gripMaterial)}</dd>
+          <dt>Grip</dt><dd>{grip?.name ?? name(GRIPS, config.finish.gripMaterial)}{dye && !grip?.name ? `, dyed ${dye.name.toLowerCase()}` : ''}. {grip?.note ?? note(GRIPS, config.finish.gripMaterial)}</dd>
           <dt>{cap ? 'Cap' : 'Pommel'}</dt><dd>{cap?.name ?? pommel?.name ?? name(POMMELS, config.pommel.style)}. {cap?.note ?? pommel?.note ?? note(POMMELS, config.pommel.style)}</dd>
           <dt>Steel</dt><dd>{name(STEELS, config.finish.steelFinish)}, {name(FITTINGS, config.finish.hardwareTone).toLowerCase()} fittings, {ageLabel(config.finish.age).stop.name.toLowerCase()}. {note(STEELS, config.finish.steelFinish)}</dd>
         </dl>
