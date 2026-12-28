@@ -110,21 +110,36 @@ function EntryScreen({ exiting, onEnter }: { exiting: boolean; onEnter: () => vo
 // overhang on the right and left a dark band down that edge. Its own component, so a resize re-renders only it.
 function Plate() {
   const { width, height } = useViewportSize();
-  // Under Claim's finished set (opaque) the video pauses, and plays on as the set closes (the same task as the scene).
+  // Under Claim's finished set (opaque), during 4K export, or behind the full-screen scroll on narrow screens,
+  // pause the background video so it does not compete with the UI or export; resume as soon as it is visible again.
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  useEffect(() => useConfigStore.subscribe((s, prev) => {
-    const v = videoRef.current;
-    if (!v || s.covered === prev.covered) return;
-    if (s.covered) v.pause();
-    else void v.play().catch(() => undefined);
-  }), []);
+  const pauseRef = useRef(false);
+  useEffect(() => {
+    const sync = () => {
+      const v = videoRef.current;
+      if (!v) return;
+      const s = useConfigStore.getState();
+      const shouldPause = s.covered || s.exporting || (s.reading && window.innerWidth < 1180);
+      if (shouldPause === pauseRef.current) return;
+      pauseRef.current = shouldPause;
+      if (shouldPause) v.pause();
+      else void v.play().catch(() => undefined);
+    };
+    const unsub = useConfigStore.subscribe(sync);
+    window.addEventListener('resize', sync);
+    sync();
+    return () => { unsub(); window.removeEventListener('resize', sync); };
+  }, []);
+  // Desktop keeps the untouched sharp video + GPU CSS blur(10px) so dark firelight gradients stay free of
+  // H.264 macroblocking and banding. Low-tier devices use the pre-blurred high-quality still with zero CSS blur cost.
   const style: CSSProperties = {
     position: 'fixed', inset: '-16px', width: 'calc(100% + 32px)', height: 'calc(100% + 32px)', maxWidth: 'none',
     objectFit: 'cover', objectPosition: `calc(50% + ${plateShift(width, height).toFixed(1)}px) 50%`,
-    filter: 'blur(10px)', zIndex: -2, pointerEvents: 'none', animation: 'cc-reveal 2s ease both',
+    filter: LOW_TIER ? undefined : 'blur(10px)', contain: 'strict',
+    zIndex: -2, pointerEvents: 'none', animation: 'cc-reveal 2s ease both',
   };
   return LOW_TIER ? (
-    <img src={`${import.meta.env.BASE_URL}background.webp`} alt="" aria-hidden="true" style={style} />
+    <img src={`${import.meta.env.BASE_URL}background-blur.webp`} alt="" aria-hidden="true" style={style} />
   ) : (
     // The 3D forge light follows the fire in this video (lib/forgeFire.ts).
     <video ref={(el) => { videoRef.current = el; setFireVideo(el); }} autoPlay muted loop playsInline style={style}>
@@ -170,6 +185,7 @@ export function AppShell({ children }: AppShellProps) {
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
       <Plate />
+      <NoiseOverlay />
 
       {hasEntered && <AtmosphereOverlay />}
       {/* Sparks over the hearth: after the vignette in paint order, before the scene, so the sword covers them. */}
@@ -179,8 +195,6 @@ export function AppShell({ children }: AppShellProps) {
       {hasEntered && <div id="claim-under" style={{ position: 'absolute', inset: 0, zIndex: -1, pointerEvents: 'none' }} />}
 
       {hasEntered && <div style={{ position: 'absolute', inset: 0 }}>{children}</div>}
-
-      <NoiseOverlay />
 
       {/* backwards, not both: an animation still filling after it ends cuts the UI's frosted glass off from the 3D scene. */}
       {hasEntered && (

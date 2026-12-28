@@ -59,7 +59,7 @@ export function wedgeFace(s: BladeSpec, t: number, side: number) {
 
 export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number, spine: boolean) => number) {
   const positions: number[] = [], uv: number[] = [], index: number[] = [], zone: number[] = [];
-  const edge: number[] = [], recess: number[] = [], lean: number[] = [];
+  const edge: number[] = [], recess: number[] = [], lean: number[] = [], nickAttr: number[] = [];
   // The strips of the back (its land, corner and flat), each measured 0 to 1 across, and the end of the table they
   // follow when they are thinner than a pixel (surface.ts, THIN_LAND).
   const strip: number[] = [], follows: number[] = [], share: number[] = [];   // share: the flat is drawn in two halves
@@ -96,13 +96,14 @@ export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number
       const widen = (after.spine + after.edge - before.spine - before.edge) / run;
       for (let i = 0; i < row.length; i++) {
         const p = row[i], u = width ? (p.x - row[0].x) / width : i / (row.length - 1);
-        const x = p.x + nick * (1 - u) ** 4 - back * u ** 4;
+        const nickDelta = nick * (1 - u) ** 4 - back * u ** 4;
         const vertex = (land: number, slope: number, z = p.z, across = -1, half = false) => {
-          positions.push(x, (t - .5) * s.length, z);
+          positions.push(p.x, (t - .5) * s.length, z);
           uv.push(u, t);
           zone.push(2 * u - 1, t, grooved ? -1 - wall : 0);
           edge.push(land);
           recess.push(p.recess);
+          nickAttr.push(nickDelta);
           lean.push(slope);
           strip.push(across);
           share.push(half ? .5 : 1);
@@ -150,6 +151,7 @@ export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number
   geo.setAttribute('surfEdge', new Float32BufferAttribute(edge, 1));
   geo.setAttribute('surfRecess', new Float32BufferAttribute(recess, 1));
   geo.setAttribute('surfZone', new Float32BufferAttribute(zone, 3));
+  geo.setAttribute('surfNick', new Float32BufferAttribute(nickAttr, 1));
   geo.setIndex(index);
   geo.computeVertexNormals();
   const normals = geo.getAttribute('normal'), n = new Vector3();

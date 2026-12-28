@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { surface } from './surface';
+import { markWarmedPrograms, surface } from './surface';
 import { unmadeSteels } from './steel';
 import { emberMaterials } from './ember';
-import type { ArchetypeKey } from '../../store/configStore';
+import { interaction } from '../../lib/anchors';
+import { useConfigStore, type ArchetypeKey } from '../../store/configStore';
 
 // Every shader program the sword can ask for, built ahead of use. A part's material is made when the part first
 // shows (a knob, a wire grip, pattern-welded steel) and disposed when the part is swapped out, its program with it;
@@ -91,9 +92,16 @@ function materials(first: ArchetypeKey): THREE.Material[] {
   ];
 }
 
+// Wait until the browser is idle and the user is not mid-glide, dragging, or opening the scroll,
+// so background shader compilation never steals a frame on browsers without parallel compile.
 const idle = () => new Promise<void>((resolve) => {
-  if ('requestIdleCallback' in window) requestIdleCallback(() => resolve(), { timeout: 400 });
-  else setTimeout(resolve, 60);
+  const step = () => {
+    const busy = interaction.gliding || interaction.dragging || useConfigStore.getState().reading;
+    if (busy) { setTimeout(step, 160); return; }
+    if ('requestIdleCallback' in window) requestIdleCallback(() => resolve(), { timeout: 400 });
+    else setTimeout(resolve, 60);
+  };
+  step();
 });
 
 const warmed = new WeakSet<THREE.WebGLRenderer>();
@@ -102,8 +110,12 @@ const warmed = new WeakSet<THREE.WebGLRenderer>();
 export async function warmPrograms(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, first: ArchetypeKey) {
   if (warmed.has(gl)) return;
   warmed.add(gl);
+  const list = materials(first);
+  if (import.meta.env.DEV) {
+    markWarmedPrograms(list.map((m) => m.customProgramCacheKey?.()).filter((k): k is string => !!k));
+  }
   const mesh = new THREE.Mesh(GEO);
-  for (const m of materials(first)) {
+  for (const m of list) {
     await idle();
     if (gl.getContext().isContextLost()) return;
     KEEP.push(m);

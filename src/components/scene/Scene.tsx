@@ -4,21 +4,40 @@ import { ContactShadows, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { Sword } from './Sword';
 import { bastardParts } from '../../lib/bastardHilt';
-import { prepareBastardHilts, prepareEarlyHilts, prepareEstoc, prepareFalchion, prepareGreatHilts, prepareHandFittings, prepareLobes, prepareLongParts, prepareNorthernHilts } from './fittings';
+import {
+  prefetchStartupSword as prefetchStartup,
+  prepareAllArchetypesIdle,
+  prepareArchetype,
+  prepareBastardHilts,
+  prepareEarlyHilts,
+  prepareEstoc,
+  prepareFalchion,
+  prepareForm,
+  prepareGreatHilts,
+  prepareHandFittings,
+  prepareLobes,
+  prepareLongParts,
+  prepareNorthernHilts,
+  useFittingsReady,
+} from './fittings';
 import { warmPrograms } from './warmPrograms';
 import { useContextRestored } from './useContextRestored';
 import { setScreenshotSource } from '../../lib/screenshot';
 import { setKeepsakeScene } from '../../lib/keepsakeSource';
+import { prefetchScrollArt, setArchetypePrefetcher, setFormPrefetcher } from '../../lib/prefetch';
 import { claimCamera } from '../../lib/claimCamera';
 import { createGovernor, resolutionLadder } from '../../lib/quality';
 import { getSwordLayout } from './swordLayout';
 import { ForgeLighting } from './ForgeLighting';
 import { useConfigStore } from '../../store/configStore';
 import { useViewportSize } from '../../hooks/useViewportSize';
-import { anchors, interaction, publishAnchors } from '../../lib/anchors';
+import { anchors, hasAnchorListeners, interaction, publishAnchors } from '../../lib/anchors';
 import { STATIONS, type StationId } from '../../presets/forge';
 import { HILT_OPTIONS } from '../../lib/hilt';
-import type { ArchetypeKey } from '../../store/configStore';
+import type { ArchetypeKey, SwordConfig } from '../../store/configStore';
+
+// Start fetching the opening sword's fittings as soon as the scene chunk arrives (while the entry screen plays).
+if (typeof window !== 'undefined') prefetchStartup(useConfigStore.getState().config);
 
 // R3F (9.8 included) still makes a THREE.Clock for every <Canvas>, which three r183+ reports as deprecated on each
 // load. That one notice is not ours to fix; every other three.js message still reaches the console.
@@ -37,8 +56,15 @@ const AUTO_ROTATE_RESUME_MS = 10000;
 const SWORD_INTRO_DELAY = 2.6;
 const SWORD_INTRO_DURATION = 1.2;
 const WARM_DELAY_MS = 600;
-// Frames the contact shadow keeps drawing after a re-render (~2 s at 60 fps: covers the intro and a part's swap).
-const SHADOW_FRAMES = 120;
+const PREFETCH_TYPES_DELAY_MS = 1800;
+// The sword stays still under its contact shadow: two frames catch any updated matrices after a silhouette change
+// or fitting arrival, instead of re-rendering the shadow every frame for seconds.
+const SHADOW_FRAMES = 2;
+const SHADOW_RESOLUTION = 256;
+
+function shadowSilhouetteKey(c: SwordConfig) {
+  return `${c.archetype}|${c.blade.length}|${c.blade.width}|${c.blade.profile ?? ''}|${c.blade.shape ?? ''}|${c.blade.ricasso ?? ''}|${c.blade.flame ? 1 : 0}|${c.guard.style}|${c.guard.terminal ?? ''}|${c.guard.cm ?? ''}|${c.guard.rings ?? 0}|${c.guard.ecusson ? 1 : 0}|${c.grip.length}|${c.grip.hilt ?? ''}|${c.grip.cap ?? ''}|${c.grip.cm ?? ''}|${c.pommel.style}`;
+}
 // Render resolution: at most 2× (a phone's 3× costs more than it shows), stepping down when the frame rate cannot
 // hold 60 fps and back up when it can (lib/quality.ts). The first seconds (loading, the sword's fade-in) do not count.
 const LADDER = resolutionLadder(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
@@ -61,7 +87,9 @@ const BLADE_HILT = 0.7, BLADE_HILT_PHONE = 0.5;
 const OVERVIEW_FILL = 0.92;
 // The overview's distance counts as the user's own zoom once it is this far (a share) from the fitted one.
 const ZOOM_KEPT = 0.01;
-const REFIT_MS = 450;
+const SPRING_FOCUS = 9.0;        // critically damped spring natural frequency (rad/s) for edit station focus
+const SPRING_OVERVIEW = 8.2;     // …for returning to overview or shifting for the scroll
+const SPRING_REFIT = 10.5;       // …for length / phone-sheet refits
 const FINISH_DROP = 36;          // px: Finish sits this much below the free area's centre
 const BLADE_NUDGE = { x: 96, y: 12 };   // px: Blade sits this much right of and above the centre (beside the inspector)
 // Screen space taken by the edit panels: inspector on the right, variant row + nav at the bottom.
@@ -85,11 +113,15 @@ const PART_GAP = 16, PART_CENTRED = 1440, PART_BESIDE = 1024;   // px: window wi
 const POMMEL_DROP = 0.04;             // the pommel stands this share of the height below the centre
 const FOV = 35;
 const READING_SHIFT = -0.17;   // sword moves right while the historical account is open
-const FOCUS_MS = 650;
-const OVERVIEW_MS = 650;
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const easeInOut = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
+// Analytical critically damped spring: starts moving immediately with zero overshoot, preserves momentum
+// across rapid station steps, and behaves identically at 60 Hz, 120 Hz and 240 Hz.
+function springStep(x: number, v: number, target: number, omega: number, dt: number): [number, number] {
+  const dx = x - target;
+  const e = Math.exp(-omega * dt);
+  return [target + (dx + (v + omega * dx) * dt) * e, (v - omega * (v + omega * dx) * dt) * e];
+}
 // The current frame's time: the same for every callback in a frame and paced by the display (the document timeline
 // advances once per frame). performance.now() read inside a callback drifts by however long the work before it took.
 const frameTime = () => { const t = document.timeline?.currentTime; return typeof t === 'number' ? t : performance.now(); };
@@ -256,11 +288,25 @@ function SceneContents() {
       getShadowGroup: () => shadowGroupRef.current,
       getView: () => { const { size: sz, viewport } = getThree(); return { width: sz.width, height: sz.height, dpr: viewport.dpr }; },
     });
-    return () => setKeepsakeScene(null);
+    setArchetypePrefetcher((key) => prepareArchetype(gl, key));
+    setFormPrefetcher((cfg, id) => prepareForm(gl, cfg, id));
+    return () => {
+      setKeepsakeScene(null);
+      setArchetypePrefetcher(null);
+      setFormPrefetcher(null);
+    };
   }, [gl, scene, camera, getThree]);
 
-  // Camera move state: from/to target, distance and view shift, interpolated in useFrame.
-  const move = useRef({ t0: 0, ms: 0, fromTarget: new THREE.Vector3(), toTarget: new THREE.Vector3(), fromDist: OVERVIEW_DISTANCE, toDist: OVERVIEW_DISTANCE, fromShift: 0, toShift: 0, shift: 0, fromShiftY: 0, toShiftY: 0, shiftY: 0, fromSph: new THREE.Spherical(), toSph: new THREE.Spherical(), turn: false, active: false });
+  // Camera spring state: target, distance, spherical turn and view shift, stepped analytically in useFrame.
+  const move = useRef({
+    curTarget: new THREE.Vector3(), velTarget: new THREE.Vector3(), toTarget: new THREE.Vector3(),
+    curDist: OVERVIEW_DISTANCE, velDist: 0, toDist: OVERVIEW_DISTANCE,
+    shift: 0, velShift: 0, toShift: 0,
+    shiftY: 0, velShiftY: 0, toShiftY: 0,
+    curPhi: 0, velPhi: 0, toPhi: 0,
+    curTheta: 0, velTheta: 0, toTheta: 0,
+    omega: SPRING_FOCUS, snap: false, turn: false, active: false,
+  });
 
   // Framing follows the screen size and the sword's length: a longer blade or a smaller screen re-fits.
   const sheetPx = useConfigStore((s) => s.sheetPx);
@@ -351,16 +397,29 @@ function SceneContents() {
     // A change of the phone sheet's height glides like a refit; only a resize of the screen snaps.
     const resizeOnly = refit && last?.geo === geoKey && last?.sheet === sheetPx;
     lastFramed.current = { station, reading: readingView, reframe: again, geo: geoKey, sheet: sheetPx };
-    m.fromTarget.copy(controls.target);
-    m.fromDist = camera.position.distanceTo(controls.target);
-    m.fromShift = m.shift; m.fromShiftY = m.shiftY;
+    const wasActive = m.active;
+    const curDistNow = camera.position.distanceTo(controls.target);
+    if (!wasActive) {
+      m.curTarget.copy(controls.target);
+      m.velTarget.set(0, 0, 0);
+      m.curDist = curDistNow;
+      m.velDist = 0;
+      m.velShift = 0;
+      m.velShiftY = 0;
+    }
     // Turn to face the blade's flat by azimuth (shorter way round) and elevation, never through the pole.
     // Leaving edit mode, or re-fitting, keeps the current direction.
-    m.turn = station !== null && !refit;
-    m.fromSph.setFromVector3(dir.current.subVectors(camera.position, controls.target));
+    const nextTurn = station !== null && !refit;
+    const liveSph = new THREE.Spherical().setFromVector3(dir.current.subVectors(camera.position, controls.target));
+    if (!wasActive || !m.turn) {
+      m.curPhi = liveSph.phi; m.curTheta = liveSph.theta;
+      m.velPhi = 0; m.velTheta = 0;
+    }
+    m.turn = nextTurn;
     const faceDir = new THREE.Vector3().copy(FLAT_NORMAL).applyAxisAngle(SWORD_AXIS, turn).transformDirection(group.matrixWorld);
-    m.toSph.setFromVector3(faceDir);
-    m.toSph.theta = m.fromSph.theta + Math.atan2(Math.sin(m.toSph.theta - m.fromSph.theta), Math.cos(m.toSph.theta - m.fromSph.theta));
+    const destSph = new THREE.Spherical().setFromVector3(faceDir);
+    m.toPhi = destSph.phi;
+    m.toTheta = m.curTheta + Math.atan2(Math.sin(destSph.theta - m.curTheta), Math.cos(destSph.theta - m.curTheta));
     const layout = getSwordLayout(config);
     const axisOf = (len: number) => new THREE.Vector3(0, 1, 0).transformDirection(group.matrixWorld).multiplyScalar(len);
     if (station) {
@@ -401,11 +460,11 @@ function SceneContents() {
       }
     } else {
       m.toTarget.set(0, 0, 0);
-      const fit = overviewFit(axisOf(layout.total), m.fromSph.phi, w, h);
+      const fit = overviewFit(axisOf(layout.total), liveSph.phi, w, h);
       // A move still waiting for its frames (the scene is stopped behind History & use) keeps what was found when it began.
-      const zoomed = m.active ? zoomKept.current : Math.abs(m.fromDist / fittedDist.current - 1) > ZOOM_KEPT;
+      const zoomed = wasActive ? zoomKept.current : Math.abs(curDistNow / fittedDist.current - 1) > ZOOM_KEPT;
       zoomKept.current = refit && zoomed;
-      m.toDist = refit && (zoomed || !resizeOnly) ? Math.max(m.fromDist, fit) : Math.max(OVERVIEW_DISTANCE, fit);
+      m.toDist = refit && (zoomed || !resizeOnly) ? Math.max(curDistNow, fit) : Math.max(OVERVIEW_DISTANCE, fit);
       if (!refit || !zoomed) fittedDist.current = m.toDist;
       m.toShift = readingView ? READING_SHIFT : 0; m.toShiftY = 0;
     }
@@ -413,9 +472,9 @@ function SceneContents() {
     // enough to see the whole sword). A refit keeps a user's zoom only when the length did not change.
     controls.minDistance = station ? Math.max(0.18, m.toDist * 0.35) : Math.min(1.5, m.toDist * 0.8);
     controls.maxDistance = station ? Math.max(m.toDist * 2.2, 1.6) : Math.max(6, m.toDist * 1.1);
-    // The glide's clock starts on its first frame (t0 < 0): the frame that carries the click's own work (the panels
-    // mounting) can come late, and must not make the camera jump ahead.
-    m.t0 = -1; m.ms = motionReduced.current || resizeOnly ? 1 : refit ? REFIT_MS : station ? FOCUS_MS : OVERVIEW_MS; m.active = true;
+    m.snap = motionReduced.current || resizeOnly;
+    m.omega = refit ? SPRING_REFIT : station ? SPRING_FOCUS : SPRING_OVERVIEW;
+    m.active = true;
     // The config is read through geoKey: only a change of the sword's length re-fits, not every part swap.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [station, reading, camera, sizeKey, again, geoKey, sheetPx, turn]);
@@ -424,6 +483,8 @@ function SceneContents() {
     interaction.dragging = true; interaction.touchUntil = 0;
     // A drag during a glide keeps the user's direction (target and distance still settle).
     move.current.turn = false;
+    move.current.velPhi = 0;
+    move.current.velTheta = 0;
     setAutoRotate(false);
     if (timerRef.current) clearTimeout(timerRef.current);
   }, []);
@@ -434,28 +495,56 @@ function SceneContents() {
     timerRef.current = setTimeout(() => setAutoRotate(true), AUTO_ROTATE_RESUME_MS);
   }, []);
 
-  // Camera glide + view offset
+  // Camera spring glide + view offset
   const sph = useRef(new THREE.Spherical());
-  useFrame(() => {
+  useFrame((_, delta) => {
     const m = move.current, controls = orbitRef.current, cam = camera as THREE.PerspectiveCamera;
     if (claimCamera.isActive()) return;   // Claim holds the camera (below)
     interaction.gliding = m.active;
     if (m.active && controls) {
-      const now = frameTime();
-      if (m.t0 < 0) m.t0 = now;
-      const k = m.ms <= 1 ? 1 : easeInOut(Math.min(1, (now - m.t0) / m.ms));
+      if (m.snap) {
+        m.curTarget.copy(m.toTarget); m.velTarget.set(0, 0, 0);
+        m.curDist = m.toDist; m.velDist = 0;
+        m.shift = m.toShift; m.velShift = 0;
+        m.shiftY = m.toShiftY; m.velShiftY = 0;
+        if (m.turn) { m.curPhi = m.toPhi; m.curTheta = m.toTheta; m.velPhi = 0; m.velTheta = 0; }
+        m.active = false;
+      } else {
+        const dt = Math.min(0.05, Math.max(0.001, delta)), w = m.omega;
+        [m.curTarget.x, m.velTarget.x] = springStep(m.curTarget.x, m.velTarget.x, m.toTarget.x, w, dt);
+        [m.curTarget.y, m.velTarget.y] = springStep(m.curTarget.y, m.velTarget.y, m.toTarget.y, w, dt);
+        [m.curTarget.z, m.velTarget.z] = springStep(m.curTarget.z, m.velTarget.z, m.toTarget.z, w, dt);
+        [m.curDist, m.velDist] = springStep(m.curDist, m.velDist, m.toDist, w, dt);
+        [m.shift, m.velShift] = springStep(m.shift, m.velShift, m.toShift, w, dt);
+        [m.shiftY, m.velShiftY] = springStep(m.shiftY, m.velShiftY, m.toShiftY, w, dt);
+        if (m.turn) {
+          [m.curPhi, m.velPhi] = springStep(m.curPhi, m.velPhi, m.toPhi, w, dt);
+          [m.curTheta, m.velTheta] = springStep(m.curTheta, m.velTheta, m.toTheta, w, dt);
+        }
+        const posDone = m.curTarget.distanceTo(m.toTarget) < 1e-4 && m.velTarget.length() < 1e-3;
+        const distDone = Math.abs(m.curDist - m.toDist) < 1e-4 && Math.abs(m.velDist) < 1e-3;
+        const shiftDone = Math.abs(m.shift - m.toShift) < 1e-4 && Math.abs(m.shiftY - m.toShiftY) < 1e-4
+          && Math.abs(m.velShift) < 1e-3 && Math.abs(m.velShiftY) < 1e-3;
+        const turnDone = !m.turn || (Math.abs(m.curPhi - m.toPhi) < 1e-4 && Math.abs(m.curTheta - m.toTheta) < 1e-4
+          && Math.abs(m.velPhi) < 1e-3 && Math.abs(m.velTheta) < 1e-3);
+        if (posDone && distDone && shiftDone && turnDone) {
+          m.curTarget.copy(m.toTarget); m.velTarget.set(0, 0, 0);
+          m.curDist = m.toDist; m.velDist = 0;
+          m.shift = m.toShift; m.velShift = 0;
+          m.shiftY = m.toShiftY; m.velShiftY = 0;
+          if (m.turn) { m.curPhi = m.toPhi; m.curTheta = m.toTheta; m.velPhi = 0; m.velTheta = 0; }
+          m.active = false;
+        }
+      }
       if (m.turn) {
-        sph.current.set(1, m.fromSph.phi + (m.toSph.phi - m.fromSph.phi) * k, m.fromSph.theta + (m.toSph.theta - m.fromSph.theta) * k);
+        sph.current.set(1, m.curPhi, m.curTheta);
         dir.current.setFromSpherical(sph.current);
       } else dir.current.subVectors(cam.position, controls.target).normalize();
-      controls.target.lerpVectors(m.fromTarget, m.toTarget, k);
-      cam.position.copy(controls.target).addScaledVector(dir.current, m.fromDist + (m.toDist - m.fromDist) * k);
+      controls.target.copy(m.curTarget);
+      cam.position.copy(controls.target).addScaledVector(dir.current, m.curDist);
       // Aim from where the camera is now. The orbit controls aim it at the start of each frame, from the last frame's
       // place: left to them, the view trails the glide by a frame, which shows as a wobble while it turns.
       cam.lookAt(controls.target);
-      m.shift = m.fromShift + (m.toShift - m.fromShift) * k;
-      m.shiftY = m.fromShiftY + (m.toShiftY - m.fromShiftY) * k;
-      if (k >= 1) m.active = false;
     }
     // Auto-rotation pauses while the rings are shown, so the part under the pointer stays put.
     if (controls) controls.autoRotate = autoRotateOn.current && !interaction.rings;
@@ -469,18 +558,18 @@ function SceneContents() {
     claimHeld.current = claimFrame(gl, camera as THREE.PerspectiveCamera, orbitRef.current, shadowGroupRef.current, size, move.current, claimHeld.current);
   });
 
-  // Project each part to screen for the DOM overlay
+  // Project each part to screen for the DOM overlay (only when hotspots are listening in overview).
   const v = useRef(new THREE.Vector3());
   const layout = useMemo(() => getSwordLayout(config), [config]);
   useFrame(() => {
     const group = swordGroupRef.current;
-    if (!group || claimCamera.isActive()) return;
+    if (!group || !introRef.current.done || !hasAnchorListeners() || claimCamera.isActive()) return;
     for (const { id } of STATIONS) {
       v.current.set(0, anchorY(id, layout), 0).applyMatrix4(group.matrixWorld).project(camera);
       const a = anchors[id];
       a.x = (v.current.x + 1) / 2 * size.width;
       a.y = (1 - v.current.y) / 2 * size.height;
-      a.visible = v.current.z < 1 && introRef.current.done;
+      a.visible = v.current.z < 1;
     }
     publishAnchors();
   });
@@ -504,19 +593,24 @@ function SceneContents() {
       if (config.archetype === 'greatsword') prepareGreatHilts(gl);
       if (config.archetype === 'falchion') prepareFalchion(gl);
       if (config.archetype === 'vikingSword') prepareNorthernHilts(gl);
-      // The sword is in: build the programs of every other choice in the background (see warmPrograms).
+      prefetchScrollArt();
+      // The sword is in: build the programs of every other choice in the background (see warmPrograms),
+      // and gently warm the opening Form of every other sword type so switching types feels instant.
       setTimeout(() => warmPrograms(gl, scene, camera, useConfigStore.getState().config.archetype), WARM_DELAY_MS);
+      setTimeout(() => prepareAllArchetypesIdle(gl, useConfigStore.getState().config.archetype), PREFETCH_TYPES_DELAY_MS);
     }
   });
 
   // The sword reads the store itself: a station change, a drag or a glide re-renders this component, never the sword.
   const sword = useMemo(() => <Sword />, []);
-  // The sword never moves under its shadow (only the camera does), so the shadow is drawn for a moment after the
-  // sword changes (drei's ContactShadows counts its frames from its last render), not in every frame of a glide.
+  // The sword never moves under its shadow (only the camera does), so re-bake for just two frames when the silhouette
+  // changes or modelled fittings finish arriving — never on colour, age, steel finish or engraving edits.
   const restored = useContextRestored();
-  const shadow = useMemo(() => <ContactShadows key={restored} position={[0, shadowY, 0]} blur={2} opacity={0.4} far={4} frames={SHADOW_FRAMES} />,
+  const shadowKey = shadowSilhouetteKey(config);
+  const ready = useFittingsReady(config);
+  const shadow = useMemo(() => <ContactShadows key={restored} position={[0, shadowY, 0]} resolution={SHADOW_RESOLUTION} blur={2} opacity={0.4} far={4} frames={SHADOW_FRAMES} />,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [shadowY, config, restored]);
+    [shadowY, shadowKey, ready, restored]);
   return (
     <>
       <OrbitControls

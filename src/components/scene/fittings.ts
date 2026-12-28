@@ -1,15 +1,59 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Mesh, TextureLoader, MathUtils, type Texture, Float32BufferAttribute, type BufferGeometry, type WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { armingBar, armingCap, fittedCap, longswordBar } from '../../lib/hilt';
 import { bastardParts } from '../../lib/bastardHilt';
 import { greatCaps, greatFiles, greatParts } from '../../lib/greatsword';
 import { falchionCaps, falchionFiles, falchionParts } from '../../lib/falchion';
 import { VIKING_HALF, vikingBinding, vikingCap, vikingFiles, vikingGuard } from '../../lib/vikingHilt';
 import { LOW_TIER } from '../../lib/tier';
-import type { SwordConfig } from '../../store/configStore';
+import { interaction } from '../../lib/anchors';
+import { applyForm, formsOf } from '../../lib/forms';
+import { SWORD_TYPE_ORDER } from '../../presets/swordTypes';
+import { typeConfig, type ArchetypeKey, type SwordConfig } from '../../store/configStore';
 import { estocBraid, smoothCasting } from './estocForge';
 import { estocChoice, estocCounters, estocFiles, type EstocPart } from '../../lib/estoc';
+
+// One shared loader per asset kind instead of allocating a new loader per file.
+// MeshoptDecoder decodes EXT_meshopt_compression GLBs losslessly in WASM (~0.5 ms per fitting).
+const gltfLoader = new GLTFLoader();
+gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+const textureLoader = new TextureLoader();
+
+// Paced GPU texture upload: at most one relief/cuts texture uploaded per idle frame, never during camera glides
+// or drags, so a burst of prefetched parts never causes a frame hitch.
+const uploadedByRenderer = new WeakMap<WebGLRenderer, WeakSet<Texture>>();
+const uploadQueue: { gl: WebGLRenderer; tex: Texture }[] = [];
+let uploadRaf = 0;
+
+function flushTextureQueue() {
+  uploadRaf = 0;
+  if (uploadQueue.length === 0) return;
+  if (interaction.gliding || interaction.dragging) {
+    uploadRaf = requestAnimationFrame(flushTextureQueue);
+    return;
+  }
+  while (uploadQueue.length > 0) {
+    const next = uploadQueue.shift()!;
+    if (next.gl.getContext().isContextLost()) continue;
+    let seen = uploadedByRenderer.get(next.gl);
+    if (!seen) { seen = new WeakSet(); uploadedByRenderer.set(next.gl, seen); }
+    if (seen.has(next.tex)) continue;
+    seen.add(next.tex);
+    next.gl.initTexture(next.tex);
+    break;
+  }
+  if (uploadQueue.length > 0) uploadRaf = requestAnimationFrame(flushTextureQueue);
+}
+
+function queueTextureUpload(gl: WebGLRenderer, tex: Texture) {
+  if (gl.getContext().isContextLost()) return;
+  const seen = uploadedByRenderer.get(gl);
+  if (seen?.has(tex)) return;
+  uploadQueue.push({ gl, tex });
+  if (!uploadRaf) uploadRaf = requestAnimationFrame(flushTextureQueue);
+}
 
 const armFiles = { halfRing: 'half-ring', halfLeaf: 'half-leaf' };
 const capFiles = {
@@ -67,9 +111,9 @@ function load(part: Fitting) {
 async function readPart(part: Fitting) {
   const path = `${import.meta.env.BASE_URL}models/${files[part]}${LOW_TIER ? '-low' : ''}`;
   const [{ scene }, relief, cuts] = await Promise.all([
-    new GLTFLoader().loadAsync(`${path}.glb`),
-    new TextureLoader().loadAsync(`${path}.webp`),
-    ['conyers', 'arms', 'beasts'].includes(part) ? new TextureLoader().loadAsync(`${path}-cuts.webp`) : null,
+    gltfLoader.loadAsync(`${path}.glb`),
+    textureLoader.loadAsync(`${path}.webp`),
+    ['conyers', 'arms', 'beasts'].includes(part) ? textureLoader.loadAsync(`${path}-cuts.webp`) : null,
   ]);
   if (cuts) { cuts.anisotropy = 4; incisions[part] = cuts; }
   relief.anisotropy = 4;
@@ -349,16 +393,66 @@ export function prepareEstoc(gl: WebGLRenderer, station?: 'guard' | 'pommel' | '
   warmSets(gl, parts.map(part => choices[part]));
 }
 
-function warmSets(gl: WebGLRenderer, sets: Assembly[]) {
+function warmSets(gl: WebGLRenderer | null, sets: Assembly[]) {
   for (const set of sets) {
     set.request().then(() => {
-      if (gl.getContext().isContextLost()) return;
+      if (!gl || gl.getContext().isContextLost()) return;
       for (const part of Object.keys(set.read() ?? {}) as Fitting[]) {
         const map = tooling[part].value, cuts = incisions[part];
-        if (map) gl.initTexture(map);
-        if (cuts) gl.initTexture(cuts);
+        if (map) queueTextureUpload(gl, map);
+        if (cuts) queueTextureUpload(gl, cuts);
       }
     });
+  }
+}
+
+/** Starts loading the startup sword's fittings as soon as the scene chunk arrives (during the entry screen). */
+export function prefetchStartupSword(config: SwordConfig) {
+  warmSets(null, fittingSets(config));
+}
+
+/** Warms the initial Form of a sword type (hover/focus on its card, or background idle prefetch). */
+export function prepareArchetype(gl: WebGLRenderer | null, key: ArchetypeKey) {
+  warmSets(gl, fittingSets(typeConfig(key)));
+}
+
+/** Warms a specific Form's fittings for the active sword type (hover/focus in FormSwitcher). */
+export function prepareForm(gl: WebGLRenderer | null, config: SwordConfig, formId: string) {
+  const form = formsOf(config).find((f) => f.id === formId);
+  if (form) warmSets(gl, fittingSets(applyForm(config, form)));
+}
+
+const idlePause = () => new Promise<void>((resolve) => {
+  const check = () => {
+    if (interaction.gliding || interaction.dragging) { setTimeout(check, 180); return; }
+    if ('requestIdleCallback' in window) requestIdleCallback(() => resolve(), { timeout: 600 });
+    else setTimeout(resolve, 120);
+  };
+  check();
+});
+
+const prefetchedRenderers = new WeakSet<WebGLRenderer>();
+
+/** Gently warms the opening Form of every other sword type in idle, so switching types feels instant. */
+export async function prepareAllArchetypesIdle(gl: WebGLRenderer, current: ArchetypeKey) {
+  if (prefetchedRenderers.has(gl)) return;
+  prefetchedRenderers.add(gl);
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  if (conn?.saveData) return;
+  for (const key of SWORD_TYPE_ORDER) {
+    if (key === current) continue;
+    await idlePause();
+    if (gl.getContext().isContextLost()) return;
+    const sets = fittingSets(typeConfig(key));
+    await Promise.all(sets.map((s) => s.request()));
+    if (gl.getContext().isContextLost()) return;
+    for (const set of sets) {
+      for (const part of Object.keys(set.read() ?? {}) as Fitting[]) {
+        const map = tooling[part].value, cuts = incisions[part];
+        if (map) queueTextureUpload(gl, map);
+        if (cuts) queueTextureUpload(gl, cuts);
+      }
+    }
   }
 }
 
@@ -379,6 +473,11 @@ function fittingSets(config: SwordConfig) {
 
 export function fittingsReady(config: SwordConfig) {
   return fittingSets(config).every(set => set.read());
+}
+
+/** Subscribes to whether the current sword's modelled fittings have all arrived. */
+export function useFittingsReady(config: SwordConfig) {
+  return useSyncExternalStore(subscribe, () => fittingsReady(config));
 }
 
 /** Share the live sword's requests, with one retry for each failed set and one deadline for the whole sword. */

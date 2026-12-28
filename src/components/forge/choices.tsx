@@ -3,16 +3,17 @@ import { useConfigStore, type GripMaterial, type GuardStyle, type PommelStyle, t
 import { naturalGripColor } from '../../presets/materialRecipes';
 import { SWORD_TYPES } from '../../presets/swordTypes';
 import { ageLabel, DEFAULT_GRIP_SHAPE, ENAMEL_NOTE, INLAYS, inlayOffered, HILT_NOTE, FALCHION_NOTES, GREAT_ENDS, GREAT_NOTES, MESSER_CAPS, dyesFor, dyeSwatch, GRIP_SHAPES, GRIP_SHAPE_OFFERED, ECUSSON_NOTE, ECUSSON_YEARS, RING_CHOICES, TERMINALS, EDGE_CHOICES, FITTINGS, GRIPS, GUARDS, POMMELS, RICASSO_CHOICES, SECTIONS, SECTION_CHOICES, STEELS, type StationId } from '../../presets/forge';
-import { greatShape, currentForm, woodIsHorn, currentProfile, keepsGuard, overlaps, periodNote, profileBlade, profilesOf, type PeriodNote } from '../../lib/forms';
+import { greatShape, currentForm, woodIsHorn, currentProfile, overlaps, periodNote, profileBlade, profilesOf, type PeriodNote } from '../../lib/forms';
 import { bladeSpec, profileSpec } from '../../lib/bladeSpec';
 import { POMMEL_FORM } from '../../presets/pommelProfiles';
 import { GUARDS_BY_TYPE } from '../../presets/guardShapes';
 import { greatParts, isFormBar } from '../../lib/greatsword';
 import { falchionParts, isFormCross } from '../../lib/falchion';
-import { HILT_OPTIONS, defaultTerminal, hiltSpec, wearsModelledLongBar } from '../../lib/hilt';
+import { HILT_OPTIONS, defaultTerminal, hiltSpec } from '../../lib/hilt';
 import { estocParts } from '../../lib/estoc';
 import { vikingGuard } from '../../lib/vikingHilt';
 import { PartArt } from './PartArt';
+import { falchionCross, gripArtName, guardArtName, pommelArtName } from './partArtNames';
 import { offersPatternWelded } from '../../presets/finishCharacter';
 import { CONYERS_CROSS_NOTE, ENGRAVED_FACE_NOTE, FALCHION_FACES, GUARD_ENGRAVINGS } from '../../presets/engravings';
 
@@ -22,13 +23,6 @@ import { CONYERS_CROSS_NOTE, ENGRAVED_FACE_NOTE, FALCHION_FACES, GUARD_ENGRAVING
 export type Choice = { id: string; name: string; era?: string; period: boolean; off: PeriodNote | null; selected: boolean; note: string; anchor?: string; anchorUrl?: string; art: ReactNode; apply: () => void };
 export type OptionRow = { label: string; kind: 'dots' | 'chips' | 'list' | 'age'; value?: number; set?: (v: number) => void; items: { id: string; name: string; swatch?: string; selected: boolean; off?: PeriodNote | null; apply: () => void }[] };
 export type StationChoices = { cards: Choice[]; rows: OptionRow[]; note: string };
-
-/** The cross a falchion's guard card stands for. A style not worn yet is shown as it would arrive. */
-function falchionCross(config: SwordConfig, style: GuardStyle) {
-  const form = currentForm(config);
-  const guard = style === config.guard.style ? config.guard : { ...config.guard, style, mm: style === form?.guard ? form.guardMm : undefined };
-  return falchionParts({ ...config, guard }).cross;
-}
 
 /** A part of the falchion in its own words, where it differs from the shared profile. */
 function falchionWords(config: SwordConfig, station: StationId, id: string): { name?: string; note: string } | undefined {
@@ -80,7 +74,6 @@ export function useStationChoices(station: StationId | null): StationChoices | n
   const arch = config.archetype, preset = SWORD_TYPES[arch];
   // "Own age" = in use during the current Form's years; everything else sits under Other ages.
   const form = currentForm(config), years = form?.years ?? [0, 3000] as [number, number];
-  const hersirInlay = inlayOffered(config) && config.guard.wire === 'stripes';
   const ofAge = (y?: [number, number]) => overlaps(y, years);
   const off = (part: { id: string; years?: [number, number] }, own?: string) => (form && own ? periodNote(part, form, own) : null);
   // A Form's own part always counts as of its age (the badge agrees: it never marks one).
@@ -150,21 +143,8 @@ export function useStationChoices(station: StationId | null): StationChoices | n
     if (engraved !== null) engraving('guard', engraved);
     const motif = engraved ? GUARD_ENGRAVINGS[arch] : null;
     if (motif) extraNote = `${extraNote} ${falchionParts(config).cross === 'conyers' ? CONYERS_CROSS_NOTE : motif.note}`.trim();
-    const guardArt = (style: typeof config.guard.style) => {
-      if (arch === 'greatsword' && form?.guard === style && isFormBar(greatParts({ ...config, guard: { ...config.guard, style } })!.bar)) {
-        return `guard-greatsword-${form.id}`;
-      }
-      if (arch === 'falchion' && form && isFormCross(falchionCross(config, style))) return `guard-falchion-${form.id}`;
-      if (arch === 'vikingSword' && form?.guard === style && form.id === config.form) {
-        // A switch back restores the Form's span. An older Gicelin can still wear the stock long bar.
-        const guard = config.guard.style === style ? config.guard : { ...config.guard, style, cm: form.guardCm, mm: form.guardMm };
-        const ownFinish = form.id === 'hersirH' ? hersirInlay : form.id !== 'frankishFive' || config.finish.hardwareTone === form.fittings;
-        if (ownFinish && keepsGuard({ ...config, guard }, form)) return `guard-vikingSword-${form.id}`;
-      }
-      return `guard-${arch}-${style}${arch === 'armingSword' && style === 'longBar' && wearsModelledLongBar(config, style) !== 'cross' ? '-plain' : ''}`;
-    };
     // A measured section belongs to the form's own cross: another style drops it, the form's style brings it back.
-    cards = GUARDS.filter((g) => GUARDS_BY_TYPE[arch].includes(g.id)).sort((a, b) => GUARDS_BY_TYPE[arch].indexOf(a.id) - GUARDS_BY_TYPE[arch].indexOf(b.id)).map((g) => ({ ...g, period: ofForm(g, form?.guard), off: off(g, form?.guard), selected: config.guard.style === g.id, art: <PartArt name={guardArt(g.id)} bleed />, apply: () => update('guard', { style: g.id, mm: g.id === form?.guard ? form.guardMm : undefined }) }));
+    cards = GUARDS.filter((g) => GUARDS_BY_TYPE[arch].includes(g.id)).sort((a, b) => GUARDS_BY_TYPE[arch].indexOf(a.id) - GUARDS_BY_TYPE[arch].indexOf(b.id)).map((g) => ({ ...g, period: ofForm(g, form?.guard), off: off(g, form?.guard), selected: config.guard.style === g.id, art: <PartArt name={guardArtName(config, g.id)} bleed />, apply: () => update('guard', { style: g.id, mm: g.id === form?.guard ? form.guardMm : undefined }) }));
     // With an inlay or an engraving chosen, the inspector's "After …" names its own source, as its note does.
     const source = motif?.anchor ? motif : inlay?.anchor ? inlay : null;
     if (source) cards = cards.map((c) => (c.selected ? { ...c, anchor: source.anchor, anchorUrl: source.anchorUrl } : c));
@@ -183,37 +163,10 @@ export function useStationChoices(station: StationId | null): StationChoices | n
       const { disc } = falchionParts(config), own = disc === 'arms' || disc === 'beasts' ? FALCHION_FACES[disc] : undefined;
       if (p.engraved) extraNote = own ? own[p.enamel ? 'enamel' : 'engraved'] : p.enamel ? ENAMEL_NOTE : ENGRAVED_FACE_NOTE;
     }
-    const pommelArt = (style: typeof config.pommel.style) => {
-      if (arch === 'greatsword') return `pommel-greatsword-${form && form.id === config.form && form.pommel === style ? form.id : style}`;
-      if (arch === 'falchion') {
-        const { disc } = falchionParts({ ...config, pommel: { ...config.pommel, style } });
-        return `pommel-falchion-${form && (disc === 'arms' || disc === 'beasts') ? form.id : style}`;
-      }
-      if (arch === 'armingSword') return style === 'wheel' ? 'pommel-wheel' : `pommel-armingSword-${style}`;
-      if (arch === 'vikingSword' && form?.pommel === style && form.id === config.form) {
-        // The Kent crown has its own die. The other three share their shape with a plain steel choice.
-        const own = form.id === 'hersirH' ? hersirInlay : form.id === 'jarlThree' || config.finish.hardwareTone === form.fittings;
-        if (own) return `pommel-vikingSword-${form.id}`;
-      }
-      return `pommel-${arch}-${style}`;
-    };
-    cards = POMMELS.map((g) => ({ ...g, period: ofForm(g, form?.pommel), off: off(g, form?.pommel), selected: config.pommel.style === g.id, art: <PartArt name={pommelArt(g.id)} />, apply: () => update('pommel', { style: g.id }) }));
+    cards = POMMELS.map((g) => ({ ...g, period: ofForm(g, form?.pommel), off: off(g, form?.pommel), selected: config.pommel.style === g.id, art: <PartArt name={pommelArtName(config, g.id)} />, apply: () => update('pommel', { style: g.id }) }));
   }
   if (station === 'grip') {
-    // A Messer's grip is wooden scales, bare or leather-covered.
-    const gripArt = (material: typeof config.finish.gripMaterial) => {
-      if (material === 'wood' && woodIsHorn(config)) return 'grip-longsword-milanese';
-      // These Forms have a grip colour of their own, unlike the type's picture of the material.
-      if (form && material === form.grip && ['whittlesea', 'italianGothic', 'gothicStiff', 'earlyTwoHander'].includes(form.id)) return `grip-${arch}-${form.id}`;
-      if (arch === 'armingSword') return material === 'leather' ? 'grip-leather' : `grip-armingSword-${material}`;
-      if (arch === 'falchion') {
-        // The Messer's tooled leather, the Thorpe's ribbed hide and the bare scales of a knife hilt look unlike the type's own wraps.
-        const { handle, knife } = falchionParts({ ...config, finish: { ...config.finish, gripMaterial: material } });
-        return `grip-falchion-${form && (handle === 'scales' || handle === 'hide') ? form.id : knife && material === 'wood' ? 'scales' : material}`;
-      }
-      return `grip-${arch}-${material}`;
-    };
-    cards = GRIPS.filter((g) => config.grip.hilt !== 'messer' || g.id === 'wood' || g.id === 'leather').map((g) => ({ ...g, period: ofForm(g, form?.grip), off: off(g, form?.grip), selected: config.finish.gripMaterial === g.id, art: <PartArt name={gripArt(g.id)} bleed />, apply: () => update('finish', { gripMaterial: g.id }) }));
+    cards = GRIPS.filter((g) => config.grip.hilt !== 'messer' || g.id === 'wood' || g.id === 'leather').map((g) => ({ ...g, period: ofForm(g, form?.grip), off: off(g, form?.grip), selected: config.finish.gripMaterial === g.id, art: <PartArt name={gripArtName(config, g.id)} bleed />, apply: () => update('finish', { gripMaterial: g.id }) }));
     // Falchion: a sword hilt or the Messer's knife hilt.
     if (arch === 'falchion') {
       const knife = config.grip.hilt === 'messer';

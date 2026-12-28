@@ -8,11 +8,6 @@
 @import "@fontsource/alegreya/latin-600.css";
 @import "@fontsource/alegreya/latin-400-italic.css";
 @import "@fontsource/alegreya/latin-500-italic.css";
-@import "@fontsource/inter/400.css";
-@import "@fontsource/inter/500.css";
-@import "@fontsource/inter/600.css";
-@import "@fontsource/jetbrains-mono/400.css";
-@import "@fontsource/jetbrains-mono/500.css";
 
 @import "./tokens.css";
 
@@ -134,6 +129,11 @@ body::after {
   will-change: transform;
 }
 
+
+.cc-atmosphere[data-paused] .cc-atmosphere__mote,
+.cc-atmosphere[data-paused] .cc-atmosphere__mote-core {
+  animation-play-state: paused;
+}
 
 /* Reduced motion: the dust holds still (the embers do not mount at all, see Embers.tsx). */
 @media (prefers-reduced-motion: reduce) {

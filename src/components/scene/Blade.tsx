@@ -10,6 +10,7 @@ import { BLUNT, LENS_BEVEL, LONG_BEVEL, TIP_THICK_T, bladeHalfThickness, bladeSe
 import { falchionBlade } from './falchionBlade';
 import { LOW_TIER } from '../../lib/tier';
 import { steelMaterial, updateSteel } from './steel';
+import { useCachedGeometry } from './geoCache';
 
 // The blade is built ring by ring along its length from a cross-section perimeter (presets/bladeSections.ts)
 // and the outline in lib/bladeSpec.ts. Ridges and edges keep hard normals, so each facet catches its own
@@ -21,16 +22,14 @@ const RIDGED = new Set(['diamond', 'hexagonal', 'hollow', 'square', 'triangular'
 
 const EDGE_NICK_POSITIONS = [0.23, 0.36, 0.51, 0.67, 0.82];
 const SPINE_NICK_POSITIONS = [0.31, 0.58, 0.76];
-// Nicks appear once the sword has been carried and deepen with age (share of the half-width, up to NICK_REACH: a nick is
-// at most a couple of millimetres deep however broad the blade; as a share of a falchion's 8 cm belly they read as
-// regular scallops along the edge).
-const nickDepth = (age: number) => (age <= 1 / 3 ? 0 : age <= 2 / 3 ? (age - 1 / 3) * 3 * 0.026 : 0.026 + (age - 2 / 3) * 3 * 0.016);
+// Nicks appear once the sword has been carried and deepen with age (scaled on the GPU via surfNick * uBladeNicks,
+// so scrubbing the Age slider never rebuilds the blade mesh).
 const NICK_REACH = 0.03;
 const nickRadius = (index: number) => 0.010 + index * 0.0015;
 // How far to either side an estoc's facets run together where they are too thin for the screen (share of the half-width).
 const BROAD = 0.2;
 
-function edgeWear(t: number, side: 'edge' | 'spine', depth: number): number {
+function edgeWear(t: number, side: 'edge' | 'spine', depth = 1): number {
   if (depth <= 0 || t < 0.13 || t > 0.94) return 0;
   const positions = side === 'edge' ? EDGE_NICK_POSITIONS : SPINE_NICK_POSITIONS;
   const sideDepth = side === 'edge' ? depth : depth * 0.55;
@@ -61,7 +60,7 @@ function refine(per: ProfilePoint[], hard: Set<number>, steps = 4): { pts: Profi
 // Rings at t: evenly spaced along the outline rather than along the blade, so where the edge sweeps fast
 // (the point, the clip) there are more of them and the curve stays smooth. Along the straight body the
 // spacing is the base one (length / base).
-function ringStations(s: BladeSpec, base: number, nicks: number): number[] {
+function ringStations(s: BladeSpec, base: number, withNicks: boolean): number[] {
   if (s.archetype === 'greatsword') return greatStations(s);
   const addChips = (ts: number[]) => {
     for (const centre of [.081, .296]) {
@@ -74,7 +73,7 @@ function ringStations(s: BladeSpec, base: number, nicks: number): number[] {
     const ts = Array.from({ length: 34 }, (_, i) => i / 35);
     for (let i = 16; i >= 0; i--) ts.push(1 - .06 * (i / 16) ** 2);
     for (let i = 0; i < 10; i++) ts.push(s.fullerEnd - .019 * i);
-    if (nicks) for (const positions of [EDGE_NICK_POSITIONS, SPINE_NICK_POSITIONS]) {
+    if (withNicks) for (const positions of [EDGE_NICK_POSITIONS, SPINE_NICK_POSITIONS]) {
       positions.forEach((centre, i) => {
         for (const offset of [-1, -.5, 0, .5, 1]) ts.push(centre + offset * (.010 + i * .0015));
       });
@@ -101,14 +100,14 @@ function ringStations(s: BladeSpec, base: number, nicks: number): number[] {
   if (s.typeXX) {
     // The XX has two straight tapers. Keep the full sampling of the
     // shoulder, the lifts of the stone and the ends of the cutting land.
-    const chips = nicks ? [...EDGE_NICK_POSITIONS, ...SPINE_NICK_POSITIONS] : [];
+    const chips = withNicks ? [...EDGE_NICK_POSITIONS, ...SPINE_NICK_POSITIONS] : [];
     return ts.filter((t, i) => i % 9 === 0 || t > .98 || Math.abs(t - s.taperEnd) < .037
       || Math.abs(t - s.fullerStart - .025) < .033 || Math.abs(t - s.fullerEnd + .025) < .033
       || chips.some(c => Math.abs(t - c) < .016));
   }
   if (s.acutePoint) {
     // Spend rings on the changing section, the nicks and the last bevel.
-    const chips = nicks ? [...EDGE_NICK_POSITIONS, ...SPINE_NICK_POSITIONS] : [];
+    const chips = withNicks ? [...EDGE_NICK_POSITIONS, ...SPINE_NICK_POSITIONS] : [];
     return ts.filter((t, i) => i % 7 === 0 || t >= .94 || (t > .68 && i % 2 === 0)
       || (s.fuller !== 'none' && (Math.abs(t - s.fullerStart - .025) < .029 || Math.abs(t - s.fullerEnd + .062) < .059))
       || chips.some(c => Math.abs(t - c) < .016));
@@ -125,7 +124,7 @@ function ringStations(s: BladeSpec, base: number, nicks: number): number[] {
   if (s.archetype === 'vikingSword' && s.section === 'lenticular'
       && s.fuller === 'single' && !s.ricasso && !s.flame) {
     const end = Math.min(s.fullerEnd - 0.1, s.taperEnd - (s.shoulder > 0 ? s.shoulder * 0.5 + 0.01 : 0.13));
-    if (!nicks) return ts.filter((t, i) => i % 8 === 0 || t >= end);
+    if (!withNicks) return ts.filter((t, i) => i % 8 === 0 || t >= end);
     // Sample the lip, flanks and floor of each nick, leaving the straight spans sparse.
     const chips = [EDGE_NICK_POSITIONS, SPINE_NICK_POSITIONS].flatMap(side =>
       side.map((centre, i) => ({ centre, radius: nickRadius(i) })));
@@ -137,7 +136,7 @@ function ringStations(s: BladeSpec, base: number, nicks: number): number[] {
   }
   if (s.archetype === 'bastardSword') {
     // Reserve close stations for the fuller runout, chips and the last few mm of the point.
-    const chips = nicks ? [...EDGE_NICK_POSITIONS, ...SPINE_NICK_POSITIONS] : [];
+    const chips = withNicks ? [...EDGE_NICK_POSITIONS, ...SPINE_NICK_POSITIONS] : [];
     const body = ts.filter((t, i) => t < .965 && (i % 8 === 0
       || (i % 2 === 0 && (s.swiss ? (t > .45 && t < .58) || t > .8 : t > .72))
       || chips.some(c => Math.abs(c - t) < .014)));
@@ -155,13 +154,13 @@ function ringStations(s: BladeSpec, base: number, nicks: number): number[] {
   return ts;
 }
 
-function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
+function buildBladeGeometry(s: BladeSpec): THREE.BufferGeometry {
   if (s.archetype === 'falchion' && s.singleEdged) {
-    const rings = ringStations(s, LOW_TIER ? 96 : 180, nicks);
-    return falchionBlade(s, rings, (t, back) => edgeWear(t, back ? 'spine' : 'edge', nicks) * Math.min(s.halfWidth, NICK_REACH));
+    const rings = ringStations(s, LOW_TIER ? 96 : 180, true);
+    return falchionBlade(s, rings, (t, back) => edgeWear(t, back ? 'spine' : 'edge', 1) * Math.min(s.halfWidth, NICK_REACH));
   }
   const estoc = s.archetype === 'estoc', great = s.archetype === 'greatsword';
-  const stations = ringStations(s, estoc ? 84 : s.flame ? 360 : 240, nicks), segments = stations.length - 1;
+  const stations = ringStations(s, estoc ? 84 : s.flame ? 360 : 240, !estoc), segments = stations.length - 1;
   const hard = sectionCreases(s.section);
   if (estoc && s.section === 'square') for (const j of [6, 8, 20, 22]) hard.add(j);
   if (estoc && s.section === 'triangular') for (const j of [3, 5, 9, 11]) hard.add(j);
@@ -189,6 +188,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   const ground = (great || s.archetype === 'longsword') && s.section === 'diamond';
   const edgeness = plain.map(([px]) => (s.singleEdged && px > 0 ? 0 : Math.min(1, Math.max(0, (Math.abs(px) - 0.8) / 0.17))));
   const recesses: number[][] = [];
+  const nickDeltas: number[][] = [];
   for (let i = 0; i <= segments; i++) {
     const t = stations[i], y = (t - 0.5) * s.length;
     const { spine, edge, ricasso, shift } = halfWidths(s, t);
@@ -196,7 +196,8 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
     const unworn = 1 - ricasso;
     const chip = (centre: number) => Math.max(0, 1 - Math.abs(t - centre) * s.length / 0.00093);
     const nick = arming ? 0.00016 * (chip(0.081) - 0.65 * chip(0.296)) : 0;
-    const spineW = spine - edgeWear(t, 'spine', nicks) * unworn * Math.min(spine, NICK_REACH), edgeW = edge - edgeWear(t, 'edge', nicks) * unworn * Math.min(edge, NICK_REACH);
+    const spineNick = estoc ? 0 : edgeWear(t, 'spine', 1) * unworn * Math.min(spine, NICK_REACH);
+    const edgeNick = estoc ? 0 : edgeWear(t, 'edge', 1) * unworn * Math.min(edge, NICK_REACH);
     const hook = edgePath?.[i-hookStart];
     const gothic = great && s.roundPoint && !s.montante;
     const thick = great ? s.halfThick * (gothic ? 1-.95*t**1.67 : 1-t*(1-TIP_THICK_T)) * Math.min(1, Math.sqrt(Math.max(0, (1-t)/(gothic ? .012 : .03))))
@@ -208,6 +209,8 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
     fullerAt.push(blend);
     const recess: number[] = [];
     recesses.push(recess);
+    const nDelta: number[] = [];
+    nickDeltas.push(nDelta);
     rings.push(withHilt(plain, hilt, hiltBlend(t, s)).map(([px, pz], j) => {
       const ft = s.acutePoint ? fullerBlend(t, s, px) : blend;
       const nx = ft > 0 ? px + (fullered[j][0] - px) * ft : px;
@@ -223,12 +226,13 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
       if (ricasso > 0 && nz !== 0) nz += ricasso * Math.sign(nz) * Math.max(0, BLUNT - Math.abs(nz));
       // Keep the small chips inside the cutting bevel.
       const cut = nick && nx * nick > 0 ? nick * Math.max(0, (Math.abs(nx) - 0.965) / 0.035) : 0;
-      if (pointed && i === segments) return new THREE.Vector3(0, y, 0);
+      if (pointed && i === segments) { nDelta.push(0); return new THREE.Vector3(0, y, 0); }
       // A narrow chamfer breaks the blunt arris before the cutting bevel begins.
       if (great && ricasso && nz) {
         nz -= Math.sign(nz) * ricasso * .119 * THREE.MathUtils.smoothstep(Math.abs(nx), .927, .97);
       }
       if (hook && spur && Math.abs(px) >= .879) {
+        nDelta.push(0);
         const reach = s.ricasso?.hooks === 'crescent' ? .054 : .023;
         const land = THREE.MathUtils.smoothstep(hook.x, 0, .003);
         const narrow = THREE.MathUtils.smoothstep(hook.x, reach*.71, reach);
@@ -240,7 +244,8 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
         const taper = gothic ? 1-.95*(h/s.length)**1.67 : 1-h/s.length*(1-TIP_THICK_T);
         return new THREE.Vector3(x,h-s.length/2,THREE.MathUtils.lerp(nz,gauge,land)*s.halfThick*taper);
       }
-      return new THREE.Vector3(shift - cut + nx * (nx >= 0 ? spineW : edgeW) + (great ? off : off * nx * nx * nx * nx), y, nz * thick);
+      nDelta.push(-nx * (nx >= 0 ? spineNick : edgeNick));
+      return new THREE.Vector3(shift - cut + nx * (nx >= 0 ? spine : edge) + (great ? off : off * nx * nx * nx * nx), y, nz * thick);
     }));
   }
 
@@ -290,7 +295,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   for (let j = 0; j < N; j++) { slotA[j] = M; slotB[j] = crease[j] ? M + 1 : M; M += crease[j] ? 2 : 1; }
 
   const planes = s.acutePoint && (s.section === 'hexagonal' || s.sweptPoint && s.section === 'diamond');
-  const positions: number[] = [], normals: number[] = [], uvs: number[] = [], index: number[] = [], edgeAttr: number[] = [], recessAttr: number[] = [], zoneAttr: number[] = [];
+  const positions: number[] = [], normals: number[] = [], uvs: number[] = [], index: number[] = [], edgeAttr: number[] = [], recessAttr: number[] = [], zoneAttr: number[] = [], nickAttr: number[] = [];
   const around = new THREE.Vector3(), along = new THREE.Vector3(), n = new THREE.Vector3(), out = new THREE.Vector3();
   // The perimeter winds consistently, so the cross product already points outward; only a degenerate
   // case (the collapsed point ring) falls back to the direction from the ring's centre.
@@ -352,7 +357,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
         positions.push(v.x, v.y, v.z); normals.push(nrm.x, nrm.y, nrm.z); uvs.push(u, station);
         const edge = narrowLand ? +(Math.abs(x) > bevel) : ground ? +(Math.abs(x) > 0.93) : edgeness[j];
         edgeAttr.push(flat ? THREE.MathUtils.lerp(edge, +(Math.abs(x) > .91), flat) : edge);
-        recessAttr.push(recesses[i][j]); zoneAttr.push(cross, station, side);
+        recessAttr.push(recesses[i][j]); zoneAttr.push(cross, station, side); nickAttr.push(nickDeltas[i][j]);
         if (!estoc) {
           const land = lands[j][+after];
           const chartOf = (width: number) => (great ? .08 : width * N) / s.length;
@@ -407,9 +412,9 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   }
   // Caps at the base (inside the guard) and the point.
   const base = positions.length / 3;
-  positions.push(0, -s.length / 2, 0); normals.push(0, -1, 0); uvs.push(0.5, 0); edgeAttr.push(0); recessAttr.push(0); zoneAttr.push(0, 0, 0);
+  positions.push(0, -s.length / 2, 0); normals.push(0, -1, 0); uvs.push(0.5, 0); edgeAttr.push(0); recessAttr.push(0); zoneAttr.push(0, 0, 0); nickAttr.push(0);
   const tip = base + 1;
-  positions.push(0, s.length / 2, 0); normals.push(0, 1, 0); uvs.push(0.5, 1); edgeAttr.push(1); recessAttr.push(0); zoneAttr.push(0, 1, 0);
+  positions.push(0, s.length / 2, 0); normals.push(0, 1, 0); uvs.push(0.5, 1); edgeAttr.push(1); recessAttr.push(0); zoneAttr.push(0, 1, 0); nickAttr.push(0);
   for (let j = 0; j < N; j++) {
     index.push(base, slotA[(j + 1) % N], slotA[j]);
     if (!collapsedTip) index.push(tip, segments * M + slotA[j], segments * M + slotA[(j + 1) % N]);
@@ -421,6 +426,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   geo.setAttribute('surfEdge', new THREE.Float32BufferAttribute(edgeAttr, 1));
   geo.setAttribute('surfRecess', new THREE.Float32BufferAttribute(recessAttr, 1));
   geo.setAttribute('surfZone', new THREE.Float32BufferAttribute(zoneAttr, 3));
+  geo.setAttribute('surfNick', new THREE.Float32BufferAttribute(nickAttr, 1));
   geo.setAttribute(estoc ? 'surfBroad' : 'surfFace', new THREE.Float32BufferAttribute([...(estoc ? broadAttr : faceAttr), 0, 0, 0, 0, 0, 0, 0, 0], 4));
   geo.setIndex(index);
   geo.computeBoundingSphere();
@@ -456,14 +462,10 @@ const ECUSSON_CLEAR = 0.03;
 const BAND = 0.006, BAND_PAST = 0.0005;
 
 export function Blade({ sleeve, spec, color, steelFinish, age, ecusson = false }: BladeProps) {
-  // The spec is rebuilt on every config change; rebuild the geometry only when it really differs.
+  // The spec is rebuilt on every config change; rebuild/fetch from LRU cache only when the geometry spec differs.
+  // Edge nicks are scaled on the GPU (surfNick * uBladeNicks), so scrubbing age never rebuilds the blade mesh.
   const key = JSON.stringify(spec);
-  // Nicks are geometry: rebuilt only when their depth changes by a step, so scrubbing the age stays smooth
-  // (and a sword younger than Carried never rebuilds at all).
-  const nicks = spec.archetype === 'estoc' ? 0 : Math.round(nickDepth(age) * 500) / 500;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const geo = useMemo(() => buildBladeGeometry(spec, nicks), [key, nicks]);
-  useEffect(() => () => geo.dispose(), [geo]);
+  const geo = useCachedGeometry(`blade|${key}`, () => buildBladeGeometry(spec));
 
   const ric = spec.ricasso, cover = ric?.cover;
   const rHalfW = spec.halfWidth * (spec.montante ? RICASSO.toledo : RICASSO.width), ricassoLen = ric ? ric.t * spec.length : 0;

@@ -3,7 +3,7 @@ import { MathUtils, type BufferGeometry, type Texture } from 'three';
 import type { GuardTerminal, SwordConfig } from '../../store/configStore';
 import type { SwordMaterialRecipes } from '../../presets/materialRecipes';
 import { ENGRAVE_ROWS, GUARD_ENGRAVINGS } from '../../presets/engravings';
-import { engraveUniforms, setFaceEngraving, setGuardEngraving, surface } from './surface';
+import { engraveUniforms, fittingUniforms, setFaceEngraving, setFittingUniforms, setGuardEngraving, surface } from './surface';
 import { incisions, isFalchionFitting } from './fittings';
 import { fitSkin, wheelNeck } from './bastardFit';
 import { Grip } from './Grip';
@@ -60,20 +60,29 @@ export function FalchionMetal({ part, geo, config, materials, x = 0, y, z = 0, l
     }
   }, [eng, engraved, guard, stock, face, wheel, enamel, part, tone, style]);
   const wearId = stock ? style + (end === 'quatrefoil' ? '-quatrefoil' : '') : undefined;
-  const finish = surface(copper ? 'copper' : 'iron', eng, undefined, { fitting: part, falchion: true, wearId });
+  const kind = copper ? 'copper' : 'iron';
+  const metalBag = useMemo(() => fittingUniforms(), []);
+  useLayoutEffect(() => {
+    setFittingUniforms(metalBag, kind, { fitting: part, falchion: true, wearId }, eng);
+  }, [metalBag, kind, part, wearId, eng]);
+  const finish = surface(kind, eng, undefined, { fitting: part, falchion: true, wearId, fittingBag: metalBag });
   const { color, roughness } = materials.hardware;
   const metal = norwich ? '#92969a' : color;
   const polish = norwich ? .054 : tone === 'steel' && isFalchionFitting(part) ? .139 : .06;
   return (
     <mesh geometry={geometry} position={[x, y, z]} scale={[1, lengthScale, z < 0 ? -1 : 1]}>
-      <meshStandardMaterial key={finish.key + part + (wearId ?? '')} {...finish.props} color={metal} metalness={1} roughness={roughness - polish} />
+      <meshStandardMaterial key={finish.key} {...finish.props} color={metal} metalness={1} roughness={roughness - polish} />
     </mesh>
   );
 }
 
 export function FalchionGrip({ part, geo, materials, disc, shaved, y, lengthScale }: Placement & { part: Cover; disc?: FalchionDisc; shaved?: number; geo: BufferGeometry; materials: SwordMaterialRecipes }) {
   const { color, roughness } = materials.grip;
-  const finish = surface('leather', undefined, undefined, { fitting: part });
+  const gripBag = useMemo(() => fittingUniforms(), []);
+  useLayoutEffect(() => {
+    setFittingUniforms(gripBag, 'leather', { fitting: part });
+  }, [gripBag, part]);
+  const finish = surface('leather', undefined, undefined, { fitting: part, fittingBag: gripBag });
   const geometry = useMemo(() => {
     const seated = disc ? seatGrip(geo, disc) : geo;
     return shaved ? shaveTimber(seated, shaved, true) : seated;
@@ -83,7 +92,7 @@ export function FalchionGrip({ part, geo, materials, disc, shaved, y, lengthScal
   const gloss = part === 'ash' ? .495 : roughness - (part === 'scales' ? .148 : .045);
   return (
     <mesh geometry={geometry} position={[0, y, 0]} scale={[1, lengthScale ?? 1, 1]}>
-      <meshStandardMaterial key={finish.key + part} {...finish.props} color={tint} metalness={0} roughness={gloss} />
+      <meshStandardMaterial key={finish.key} {...finish.props} color={tint} metalness={0} roughness={gloss} />
     </mesh>
   );
 }

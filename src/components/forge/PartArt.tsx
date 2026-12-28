@@ -4,5 +4,5 @@
 const BASE = import.meta.env.BASE_URL;
 
 export function PartArt({ name, bleed = false }: { name: string; bleed?: boolean }) {
-  return <img className={bleed ? 'part-art bleed' : 'part-art'} src={`${BASE}parts/${name}.webp`} alt="" loading="lazy" decoding="async" draggable={false} />;
+  return <img className={bleed ? 'part-art bleed' : 'part-art'} src={`${BASE}parts/${name}.webp`} alt="" decoding="async" draggable={false} />;
 }
