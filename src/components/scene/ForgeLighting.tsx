@@ -294,6 +294,8 @@ function SplitEnvironment({ fire, steady, resolution, gain, cover, setWorkshop, 
       sum.current.texture.name = 'forge.sum';
       d.gain.setRGB(-1, -1, -1);
     }
+    // While behind EntryScreen, once the initial environment atlas is live, skip steady-state firelight sums.
+    if (!captured && !useConfigStore.getState().entered && scene.environment === sum.current.texture) return;
     // Pace steady-state firelight PMREM summing to ~30 Hz (and skip negligible changes) while still updating
     // immediately whenever the environment recaptures or the workshop crossfade moves.
     const now = performance.now();

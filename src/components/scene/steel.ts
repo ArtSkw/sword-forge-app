@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { ArchetypeKey, SteelFinish } from '../../store/configStore';
+import { typeConfig, type ArchetypeKey, type SteelFinish } from '../../store/configStore';
 import { getBladePhysicalRecipe } from '../../presets/materialRecipes';
 import { offersPatternWelded } from '../../presets/finishCharacter';
 import { surface } from './surface';
@@ -36,6 +36,17 @@ export function updateSteel(finish: SteelFinish, color: string, age: number, arc
   m.clearcoat = phys.clearcoat;
   m.clearcoatRoughness = phys.clearcoatRoughness;
   m.anisotropy = phys.anisotropy;
+}
+
+/** The opening Form's blade steel material for a sword type, configured for program warming. */
+export function openingSteel(type: ArchetypeKey): THREE.MeshPhysicalMaterial {
+  const cfg = typeConfig(type);
+  const swiss = type === 'bastardSword' && cfg.blade.profile === 'fullered';
+  const f = cfg.finish.steelFinish;
+  const m = steelMaterial(f, type, swiss), phys = getBladePhysicalRecipe(0, f, type);
+  m.clearcoat = phys.clearcoat;
+  m.anisotropy = phys.anisotropy;
+  return m;
 }
 
 /** The steels not made yet (`first`'s before the others), made now with the values that decide their program (clearcoat, anisotropy), for warming. */

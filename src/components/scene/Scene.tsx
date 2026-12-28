@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { Sword } from './Sword';
+import { prebuildOpeningBlades } from './bladeGeometry';
 import { bastardParts } from '../../lib/bastardHilt';
 import {
   prefetchStartupSword as prefetchStartup,
@@ -55,8 +56,6 @@ const MAX_POLAR = Math.PI * 0.85;
 const AUTO_ROTATE_RESUME_MS = 10000;
 const SWORD_INTRO_DELAY = 2.6;
 const SWORD_INTRO_DURATION = 1.2;
-const WARM_DELAY_MS = 600;
-const PREFETCH_TYPES_DELAY_MS = 1800;
 // The sword stays still under its contact shadow: two frames catch any updated matrices after a silhouette change
 // or fitting arrival, instead of re-rendering the shadow every frame for seconds.
 const SHADOW_FRAMES = 2;
@@ -273,11 +272,13 @@ function SceneContents() {
   const formsOpen = useConfigStore((s) => s.formsOpen);
   const reading = useConfigStore((s) => s.reading);
   const claiming = useConfigStore((s) => s.claiming);
+  const entered = useConfigStore((s) => s.entered);
   const { camera, size, gl, scene } = useThree();
   const getThree = useThree((s) => s.get);
   const swordGroupRef = useRef<THREE.Group>(null);
   const shadowGroupRef = useRef<THREE.Group>(null);
-  const introRef = useRef({ done: false });
+  const introRef = useRef({ done: false, startAt: -1, prewarmed: false });
+  const [introRevealed, setIntroRevealed] = useState(false);
 
   useEffect(() => {
     setKeepsakeScene({
@@ -321,7 +322,7 @@ function SceneContents() {
     mq.addEventListener('change', on); return () => mq.removeEventListener('change', on);
   }, []);
   const autoRotateOn = useRef(false);
-  useEffect(() => { autoRotateOn.current = autoRotate && station === null && !reading && !claiming && !motionReduced.current; });
+  useEffect(() => { autoRotateOn.current = entered && autoRotate && station === null && !reading && !claiming && !motionReduced.current; });
   const lastFramed = useRef<{ station: StationId | null; reading: boolean; reframe: number; geo: string; sheet: number } | null>(null);
   const fittedDist = useRef(OVERVIEW_DISTANCE);   // the overview's distance as last set by the fit, not by the user
   const zoomKept = useRef(false);
@@ -575,9 +576,32 @@ function SceneContents() {
   });
 
   useFrame(({ clock, gl, scene, camera }) => {
+    // Once the PMREM environment is live (behind EntryScreen), immediately warm the 20 priority shaders
+    // for all 7 opening sword types, fetch & upload all 7 opening Forms, and prebuild the 7 opening blades.
+    if (!introRef.current.prewarmed && scene.environment) {
+      introRef.current.prewarmed = true;
+      const arch = useConfigStore.getState().config.archetype;
+      warmPrograms(gl, scene, camera, arch);
+      prepareAllArchetypesIdle(gl, arch);
+      prebuildOpeningBlades(arch);
+      prefetchScrollArt();
+    }
     if (introRef.current.done || !swordGroupRef.current) return;
+    if (!useConfigStore.getState().entered) {
+      swordGroupRef.current.visible = false;
+      return;
+    }
     const elapsed = clock.elapsedTime;
-    const progress = Math.min(1, Math.max(0, (elapsed - SWORD_INTRO_DELAY) / SWORD_INTRO_DURATION));
+    if (introRef.current.startAt < 0) introRef.current.startAt = elapsed;
+    const progress = Math.min(1, Math.max(0, (elapsed - introRef.current.startAt - SWORD_INTRO_DELAY) / SWORD_INTRO_DURATION));
+    if (progress <= 0) {
+      swordGroupRef.current.visible = false;
+      return;
+    }
+    if (!swordGroupRef.current.visible) {
+      swordGroupRef.current.visible = true;
+      setIntroRevealed(true);
+    }
     swordGroupRef.current.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         const mat = (obj as THREE.Mesh).material as THREE.MeshStandardMaterial;
@@ -593,11 +617,6 @@ function SceneContents() {
       if (config.archetype === 'greatsword') prepareGreatHilts(gl);
       if (config.archetype === 'falchion') prepareFalchion(gl);
       if (config.archetype === 'vikingSword') prepareNorthernHilts(gl);
-      prefetchScrollArt();
-      // The sword is in: build the programs of every other choice in the background (see warmPrograms),
-      // and gently warm the opening Form of every other sword type so switching types feels instant.
-      setTimeout(() => warmPrograms(gl, scene, camera, useConfigStore.getState().config.archetype), WARM_DELAY_MS);
-      setTimeout(() => prepareAllArchetypesIdle(gl, useConfigStore.getState().config.archetype), PREFETCH_TYPES_DELAY_MS);
     }
   });
 
@@ -610,7 +629,7 @@ function SceneContents() {
   const ready = useFittingsReady(config);
   const shadow = useMemo(() => <ContactShadows key={restored} position={[0, shadowY, 0]} resolution={SHADOW_RESOLUTION} blur={2} opacity={0.4} far={4} frames={SHADOW_FRAMES} />,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [shadowY, shadowKey, ready, restored]);
+    [shadowY, shadowKey, ready, introRevealed, restored]);
   return (
     <>
       <OrbitControls
@@ -630,9 +649,9 @@ function SceneContents() {
       />
       {/* The forge in the background plate lights the sword (see ForgeLighting) */}
       <ForgeLighting inspect={station !== null} />
-      <group ref={shadowGroupRef}>{shadow}</group>
+      <group ref={shadowGroupRef}>{introRevealed && shadow}</group>
       {/* Presentation tilt: ~23° lean so blade reads as diagonal, not vertical */}
-      <group ref={swordGroupRef} rotation={SWORD_ROTATION}>
+      <group ref={swordGroupRef} visible={introRevealed} rotation={SWORD_ROTATION}>
         {sword}
       </group>
     </>
@@ -647,7 +666,7 @@ function AdaptiveResolution({ onChange }: { onChange: (dpr: number) => void }) {
   const last = useRef(0), pending = useRef<number | null>(null);
   useFrame(() => {
     const s = useConfigStore.getState();
-    if (claimCamera.isActive() || s.exporting || s.covered) { last.current = 0; return; }
+    if (!s.entered || claimCamera.isActive() || s.exporting || s.covered) { last.current = 0; return; }
     const now = performance.now(), dt = last.current ? now - last.current : 0;
     last.current = now;
     const level = dt ? governor.frame(dt, now) : null;

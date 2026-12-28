@@ -9,6 +9,8 @@ import { ForgeUI } from '../forge/ForgeUI';
 import { makeAudioLayer, makePlaylist } from '../../lib/audio';
 import { LOW_TIER } from '../../lib/tier';
 import { plateShift, setFireVideo } from '../../lib/forgeFire';
+import { prefetchImages } from '../../lib/prefetch';
+import { SWORD_TYPE_ORDER } from '../../presets/swordTypes';
 import { useViewportSize } from '../../hooks/useViewportSize';
 
 const ENTRY_EXIT_MS = 520;
@@ -156,6 +158,8 @@ export function AppShell({ children }: AppShellProps) {
   const audioCleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
+    // Warm the 7 small type-card pictures (92 KB total) while EntryScreen plays.
+    prefetchImages(SWORD_TYPE_ORDER.map((k) => `${import.meta.env.BASE_URL}type-cards/${k}.webp`));
     return () => {
       audioCleanupRef.current?.();
       audioCleanupRef.current = null;
@@ -164,7 +168,10 @@ export function AppShell({ children }: AppShellProps) {
 
   useEffect(() => {
     if (!entryExiting) return;
-    const timeout = window.setTimeout(() => setHasEntered(true), ENTRY_EXIT_MS);
+    const timeout = window.setTimeout(() => {
+      setHasEntered(true);
+      useConfigStore.getState().setEntered(true);
+    }, ENTRY_EXIT_MS);
     return () => window.clearTimeout(timeout);
   }, [entryExiting]);
 
@@ -194,7 +201,11 @@ export function AppShell({ children }: AppShellProps) {
           negative layer keeps it under the scene's canvas, which composites above it only from a stacking level. */}
       {hasEntered && <div id="claim-under" style={{ position: 'absolute', inset: 0, zIndex: -1, pointerEvents: 'none' }} />}
 
-      {hasEntered && <div style={{ position: 'absolute', inset: 0 }}>{children}</div>}
+      {/* Scene mounts immediately behind EntryScreen so WebGL, PMREM, the 20 priority shaders and all 7 opening
+          sword types pre-warm during the ~4 s title reveal, making the very first switch instant on cold loads. */}
+      <div style={{ position: 'absolute', inset: 0, opacity: hasEntered ? 1 : 0, pointerEvents: hasEntered ? 'auto' : 'none' }}>
+        {children}
+      </div>
 
       {/* backwards, not both: an animation still filling after it ends cuts the UI's frosted glass off from the 3D scene. */}
       {hasEntered && (
