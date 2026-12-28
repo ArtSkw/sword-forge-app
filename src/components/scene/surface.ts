@@ -4,7 +4,7 @@ import { chaseTools, chasing } from './armingChase';
 import { BLUING, OXIDE_REFLECTION } from './bluing';
 import { BLADE_REFLECTION, FILING, HANDLED_HIDE, STOCK_METAL } from './bastardSteel';
 import { bladeScratches } from './bladeScratches';
-import { northernBronze, northernInlay, northernMark, northernMetal, northernWeld } from './vikingMetal';
+import { northernBronze, northernInlay, northernLight, northernMark, northernMetal, northernWeld } from './vikingMetal';
 import { northernCord, northernWire } from './vikingWinding';
 import { greatBinding, greatBounce, greatPolish, greatTraces, greatWire, markSeed } from './greatSurface';
 import { falchionBrush, falchionNormal, falchionCuts, falchionDragon, falchionGlass, falchionGrip, falchionLight, falchionMetal, falchionPolish, falchionSatin, falchionStone } from './falchionFinish';
@@ -775,19 +775,28 @@ ${falchion ? falchionStone : `      #ifdef SURF_SWISS
 // driven by the part's shape), under the age layers: file strokes, forge-black scale over hammer facets, or a cast
 // skin with pinholes, by tone; the edges and rims rubbed brighter; gilt burnished and frosted, thinning on the high
 // points and wearing through on the edges and bosses with age.
+// The finish map spans ±1 at the 2nd and 98th percentiles. Bright strokes sit
+// on the shoulder of the tone curve. Bias the dark file marks a little more.
+// The part axes locate rubbed corners. The bake adds blue for raised edges and
+// subtracts it for sheltered valleys. The Kent graver map occupies its upper half.
+// On the pyramid, close the chart at the summit and file along the ridge.
+// The file follows the bar on the two flats. The palm faces opposite ways on
+// the upper and lower bars. Exclude the crown and the turned pommels.
+//
+// Forge-black scale wears through to graphite at the shoulders. The hollows
+// keep a brown-black oxide. hBlackK controls how much survives at each age.
+// Cast pinholes are a shade darker than the alloy. On gilt metal, the file
+// leaves pale frost beyond the burnisher's reach. High spots thin to red,
+// then broad patches of base metal appear. The valleys retain their gold.
 const finishHilt = (traces: boolean, falchion?: boolean) => /* glsl */ `
     #if defined(SURF_GREAT) || defined(SURF_FALCHION)
       vec3 stock = diffuseColor.rgb;
     #endif
     vec4 hT = hiltSample(uHiltA.x);
-    // The part's edges, rims, bosses and corners: where the normal lies between two of the part's own axes (the
-    // fittings are built axis-aligned). Broad, stable in orbit (no screen derivatives) and the same on both tiers.
     vec3 hAn = abs(normalize(vSurfNormal));
     float hEdge = smoothstep(0.05, 0.26, 1.0 - max(hAn.x, max(hAn.y, hAn.z)));
     #ifdef SURF_BAKED
-      // The blue channel runs from sheltered valleys through neutral to rubbed edges.
       #if defined(SURF_NORTH) && defined(SURF_NORSE)
-        // The two chased pieces keep the graver depth above the normal chart.
         vec2 reliefUV = vSurfUv, sheetSlope = vec2(0.);
         if (uNorse == 1 || uNorse == 2) reliefUV.y *= .5;
         vec3 relief = texture2D(uRelief, reliefUV).rgb;
@@ -806,7 +815,6 @@ const finishHilt = (traces: boolean, falchion?: boolean) => /* glsl */ `
         if (uGreat && abs(vWire.w-.53)<.005) relief = mix(vec3(.5),relief,smoothstep(.008,.0105,length(vSurfPos.xy)));
       #endif
       #ifdef SURF_NORSE
-        // The polar chart closes at the summit of the lowered pyramid.
         #ifdef SURF_NORTH
         if (uNorse == 0) relief = mix(vec3(.5), relief, smoothstep(-.014, -.010, vSurfPos.y));
         #else
@@ -826,9 +834,12 @@ const finishHilt = (traces: boolean, falchion?: boolean) => /* glsl */ `
         cavity *= .66;
         vec2 plane = vSurfPos.xy + vSurfPos.z * vec2(.37, -.42);
         #ifdef SURF_NORTH
-          // On the cap the file travels along the ridge, even at the summit.
           bool pyramid = uNorse == 0 && vWire.y * 56. + 1000. * vSurfPos.y > 20.;
           if (pyramid) plane = vec2(vSurfPos.x, .68 * vSurfPos.z + .16 * vSurfPos.y);
+          bool lowerBar = !pyramid && (uNorse < 2 || (uNorse >= 4 && uNorse <= 6));
+          bool upperBar = (pyramid || uNorse == 2 || uNorse >= 13) && vSurfPos.y > .017;
+          float barFlat = lowerBar || upperBar ? smoothstep(.91, .988, hAn.y) : 0.;
+          plane = mix(plane, vec2(vSurfPos.x, 1.68 * vSurfPos.z + .032 * vSurfPos.x), barFlat);
           if (uNorse == 13) cavity *= .43 + .57 * smoothstep(.001, .0026, vSurfPos.y);
         #endif
         vec3 tool = texture2D(uHeroMap, plane / vec2(.038, .049)).rgb;
@@ -844,14 +855,12 @@ const finishHilt = (traces: boolean, falchion?: boolean) => /* glsl */ `
       #endif
       hEdge = max(0.46 * hEdge, smoothstep(0.0, 0.35, relief.b - 0.5));
     #endif
-    // ±1 at the maps' 2nd and 98th percentiles; the file passes a little steeper, so their bundles read on bright steel.
     float hFiled = clamp((hT.r - 0.5) * 4.0, -1.0, 1.0), hBlack = clamp((hT.g - 0.5) * 3.0, -1.0, 1.0), hCast = clamp((hT.b - 0.5) * 3.0, -1.0, 1.0);
     #ifdef SURF_HERO
       float cavity = vSurfRecess;
       vec4 vWire = vec4(vSurfRecess * .59, 0., vSurfZone.x, 0.);
       hEdge = vSurfEdge;
     #endif
-    // Handling softens the maker's marks on the high points; rust takes them.
     float hKeep = (1.0 - 0.3 * aPatina - 0.5 * aRust) * uHiltReady;
     float hMarks = (uHiltMix.x * hFiled + uHiltMix.y * hBlack + uHiltMix.z * hCast) / max(uHiltMix.x + uHiltMix.y + uHiltMix.z, 1e-3);
     #if defined(SURF_NORTH) && defined(SURF_NORSE)
@@ -906,19 +915,12 @@ const finishHilt = (traces: boolean, falchion?: boolean) => /* glsl */ `
         }
       #endif
     #endif
-    // Bright metal sits on the tone curve's shoulder: the marks lean a little dark.
     float hTex = (hMarks < 0.0 ? 1.2 : 0.9) * hMarks * uHiltA.y * SURF_HILT_K;
     diffuseColor.rgb *= 1.0 + hTex * hKeep;
-    // Edges and rims rubbed bright by the file, the cloth and the hand (more with use).
-    // How much of a forge-black tone this is (dark iron 1, filed tones 0): its age path is its own (below).
     float hBlackK = clamp((uHiltMix.y - 0.3) / 0.7, 0.0, 1.0);
     diffuseColor.rgb *= 1.0 + uHiltB.y * hEdge * (1.0 + 0.8 * aWear + 0.6 * aPatina * hBlackK) * uHiltReady;
-    // Fire scale: a darker, bluer skin of the same iron over the facets (blue-black ↔ graphite, about the ±28 % of
-    // §1.2), still a metal, dull; the brush took it off the edges and the facets' highest spots only.
-    // With use the scale wears through to grey iron where the hand and the cloth reach (the forge-black tones most).
     float hScale = smoothstep(0.92 - uHiltMix.w, 1.2 - uHiltMix.w, 1.0 - hT.g + 0.25 * uHiltMix.y) * (1.0 - 0.85 * hEdge) * uHiltReady * (1.0 - 0.3 * aWear - 0.25 * aPatina * hBlackK);
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.53, 0.64), hScale);
-    // Casting porosity: small pinholes in brass and bronze, a shade darker than the metal (near-black read as dirt).
     float hPin = smoothstep(0.15, 0.07, hT.b) * min(1.0, uHiltMix.z * 1.4) * (1.0 - uHiltA.w) * uHiltReady;
     #ifdef SURF_BAKED
       hPin *= cavity;
@@ -926,31 +928,22 @@ const finishHilt = (traces: boolean, falchion?: boolean) => /* glsl */ `
     diffuseColor.rgb *= 1.0 - 0.35 * hPin;
     float hWorn = 0.0, hFrost = 0.0;
     if (uHiltA.w > 0.5) {
-      // Fire-gilt: burnished rich gold on the faces, paler matte "frosted" gold where the burnisher did not reach
-      // (the cast map's cloud). Frosted gold is lifted and paler, so its rougher reflection of the dark room does not
-      // read as a dark smudge.
       hFrost = smoothstep(-0.1, 0.7, hCast) * (1.0 - hEdge) * uHiltReady;
       float gLum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
       diffuseColor.rgb = mix(diffuseColor.rgb * vec3(1.0, 0.9, 0.7), mix(diffuseColor.rgb, vec3(gLum), 0.18) * 0.98, 0.6 * hFrost);
-      // Carried: the gold thins on the high points (edges, bosses), the reddish base showing through faintly.
       diffuseColor.rgb *= mix(vec3(1.0), vec3(0.93, 0.8, 0.66), aWear * hEdge * (0.6 + 0.4 * hT.g));
-      // Heirloom → Excavated: worn through to the dark base metal in broad patches on the edges and bosses, broken up
-      // by the map; the gold stays in the recesses and on the flats.
       float wa = 0.9 * aPatina + 0.6 * aRust;
       hWorn = smoothstep(1.1 - 0.6 * wa, 1.35 - 0.6 * wa, 0.75 * hEdge + 0.5 * hT.g) * step(0.01, wa) * uHiltReady;
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.13, 0.075), 0.85 * hWorn);
     }
     float hRough = (-uHiltA.z * hMarks) * hKeep + 0.15 * hScale + 0.2 * hPin + 0.3 * hWorn + 0.14 * hFrost - 0.05 * hEdge;
     #ifdef SURF_HERO
-      // The broad flats need a softer reflection than the rounded edges.
       hRough += .047 + .025 * (1. - hEdge);
     #endif
     #ifdef SURF_NORSE
-      // Bare graphite on the high shoulders. Oxide remains in the seat and the hollows.
       float rub = hBlackK * (1.0 - cavity) * (1.0 - 0.6 * aPatina);
       diffuseColor.rgb *= (.68 + .32 * filing + .15 * bruise + .23 * hEdge + rub * (.55 + .72 * hEdge))
                          * (1.0 - .52 * cavity - .47 * pits);
-      // Brown-black oxide stays between the silver bars and across bare iron.
       diffuseColor.rgb *= mix(vec3(1.), vec3(.72, .591, .481), hBlackK * (1. - .47 * hEdge) * (1. - aRust));
       if (uNorthernGilt || ((uLongsword || uBastardType) && uHiltA.w > .5)) {
         diffuseColor.rgb = longGilt(.2 + .62 * hEdge * (1. - cavity), cavity, hWorn) * (.96 + .16 * filing - .2 * pits);
@@ -1358,6 +1351,7 @@ function compile(recipe: Recipe) {
   if (recipe.north) defines.SURF_NORTH = '';
   if (recipe.pattern) defines.SURF_PATTERN = '';
   const hiltMetal = k === 'iron' || k === 'copper', northCopper = k === 'copper' && !!recipe.north && !!baked;
+  const northernFitting = recipe.north && norse && hiltMetal;
   const traces = !!(recipe.great && baked && hiltMetal);
   if (hiltMetal || k === 'leather') defines.SURF_HILT = '';
   // Plain turned parts (ferrules, block) are a little cleaner (× 0.9; × 0.7 read as plain); wound wire × 0.4 (its turns vary).
@@ -1510,6 +1504,9 @@ function compile(recipe: Recipe) {
       diffuseColor.rgb = mix(diffuseColor.rgb, eGlass, sField);
     }` : '';
   // Fittings read their corrosion pits from the detail sample (sDP), one triplanar sample less than a sample of its own.
+  // Fittings share the detail sample for scratches and corrosion pits. Tarnish
+  // darkens the iron first. Wiping keeps the edges bright and lifts early bloom
+  // from the grip side of the Kent sheet. Bare iron oxidises faster than the blade.
   // Stages of age, each easing in over its own span: scratches (Carried), a honed edge (Carried–Heirloom),
   // patina in recesses and softened polish (Heirloom), pits, rust and rot (Excavated).
   const color = `${recipe.estoc && k === 'blade' ? THIN_FACETS : ''}
@@ -1604,7 +1601,7 @@ function compile(recipe: Recipe) {
     ${traces ? 'const float sWear = 0.;' : k === 'blade' ? `
     // The second set of scratches is turned 14°, so scabbard scratches cross the grind at a slight angle.
     float sWear = clamp((max(surfSample(${f(d.wearTile)}).r, texture2D(uSurfMap, mat2(0.9703, 0.2419, -0.2419, 0.9703) * vSurfPos.yx / ${f(d.wearTile * 0.73)}).r * 0.85) - 0.52) * 3.0, 0.0, 1.0) * aWear;` : `
-    float sWear = clamp((max(surfSample(${f(d.wearTile)}).r, surfSample(${f(d.wearTile * 0.73)}).r * 0.85) - 0.52) * 3.0, 0.0, 1.0) * aWear;`}
+    float sWear = clamp((max(${northernFitting && d.wearTile === d.tile ? 'sDP' : `surfSample(${f(d.wearTile)})`}.r, surfSample(${f(d.wearTile * 0.73)}).r * 0.85) - 0.52) * 3.0, 0.0, 1.0) * aWear;`}
     ${HIDE_LAP}
     #ifdef SURF_HIDE
       // Pores stay open on the lap and compress under the thumb.
@@ -1612,13 +1609,11 @@ function compile(recipe: Recipe) {
       diffuseColor.rgb *= 1. + .83 * pores;
     #endif
     float sPit = (1.0 - ${hiltMetal ? 'sDP' : `surfSample(${f(d.rustTile)})`}.g) * uSurfReady;
-    float patches = smoothstep(0.32, 0.72, surfNoise(vSurfPos * ${f(pf[0])}) * 0.7 + surfNoise(vSurfPos * ${f(pf[1])}) * 0.3${k === 'blade' ? ' + 0.3 * fSkinRaw + 0.3 * fZone' : hiltMetal ? ' + 0.3 * hScale' : ''});
+    float patches = ${northernFitting ? 'aPatina == 0. ? 0. : ' : ''}smoothstep(0.32, 0.72, surfNoise(vSurfPos * ${f(pf[0])}) * 0.7 + surfNoise(vSurfPos * ${f(pf[1])}) * 0.3${k === 'blade' ? ' + 0.3 * fSkinRaw + 0.3 * fZone' : hiltMetal ? ' + 0.3 * hScale' : ''});
     float sRust = smoothstep(1.0 - 0.5 * aRust, 1.22 - 0.5 * aRust, sPit) * patches * aRust${hiltMetal ? ' * mix(1.0, hWorn, uHiltA.w)' : ''};
-    // Darkening where the tarnish map is dark; edges and high points stay bright (they are wiped and honed).
     ${inlay ? `float sTarnMap = surfTarnish(${f(tt)});` : ''}
     float sTarnish = smoothstep(0.22, 0.82, 1.0 - ${inlay ? 'sTarnMap' : `surfTarnish(${f(tt)})`}${k === 'blade' ? ' + fTarnishBias' : ''}) * aTarnish${k === 'blade' ? ' * (1.0 - 0.85 * vSurfEdge) * (1.0 - 0.75 * uFinC.w)' : hiltMetal ? ' * hAgeK' : ''};
     #if defined(SURF_NORTH) && defined(SURF_NORSE) && !defined(SURF_INLAY)
-      // Wiping lifts early bloom from the sheet, especially the grip side of the bar.
       if (uSheet && (uNorse == 1 || uNorse == 2)) {
         float bloom = uNorse == 1 ? .13 + .48 * hAn.z : .76;
         sTarnish *= mix(bloom, 1., smoothstep(.38, .69, uSurfAge));
@@ -1646,13 +1641,10 @@ function compile(recipe: Recipe) {
     diffuseColor.rgb *= mix(1.0, 0.72, aTarnish) * (1.0 - 0.35 * sTarnish);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.17, 0.12), aRust * (0.35 + 0.4 * patches));` : ''}
     ${k === 'blade' || k === 'iron' ? `
-    // Old steel darkens through grey-brown tarnish in patches (never a uniform pale dulling).
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.36, 0.32, 0.27), clamp(sTarnish * 1.2, 0.0, 0.9)${k === 'iron' ? ' * hAgeDark' : ''});
     diffuseColor.rgb *= mix(1.0, 0.86, aPatina) * mix(1.0, 0.6, aRust);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.085, 0.045), sRust * 0.85);` : ''}
     ${k === 'iron' ? `
-    // Iron fittings go grey-brown from Carried, then brown-black, and rust over by Excavated (a hilt is
-    // handled less than a blade is cleaned, so it darkens sooner and more evenly).
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.38, 0.33), min(1.0, aTarnish * 0.6 + aPatina * 0.4) * hAgeK * hAgeDark);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.036, 0.018), aRust * (0.5 + 0.45 * patches) * mix(1.0, hWorn, uHiltA.w));` : ''}
     ${k === 'leather' ? `
@@ -1830,7 +1822,7 @@ function compile(recipe: Recipe) {
       if (uBow || uBandedWheel) normal = cutNormal(normal, chase);
     #endif
     ${k === 'blade' ? 'normal = surfBump(normal, fSkin, 0.0004 * surfFade(uFinA.y));' : ''}
-    ${metalPart ? `normal = surfBump(normal, sPit * aRust, ${baked ? '0.00028' : '0.0025'} * (0.35 + sRust) * surfFade(${f(d.rustTile)})${inlay ? ' * (1.0 - iMetal)' : ''});` : ''}
+    ${metalPart ? `${northernFitting ? 'if (aRust > 0.) ' : ''}normal = surfBump(normal, sPit * aRust, ${baked ? '0.00028' : '0.0025'} * (0.35 + sRust) * surfFade(${f(d.rustTile)})${inlay ? ' * (1.0 - iMetal)' : ''});` : ''}
     ${hiltMetal && !baked ? `// Hammer facets (8–15 mm, so they read as shading where albedo alone read as cloud): the forge-black map as a
     // shallow, even height on hammered hilts (Viking, greatsword: every iron tone; dark iron lightly everywhere).
     // The map is mip-filtered, so the fade only guards against facets smaller than a few pixels.
@@ -1878,7 +1870,7 @@ function compile(recipe: Recipe) {
       .replace('#include <common>', `#include <common>\n${GLSL_FRAGMENT}${traces ? '\nuniform vec2 uGreatPart;' : ''}${northCopper ? '\nuniform bool uPaleBronze;' : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${color}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${rough}`)
-      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${metal}`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${metal}${northernFitting ? 'metalnessFactor *= 1. - .31 * scatterFace' + (inlay ? ' * (1. - .48 * iSkin);' : ';') : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${relief}`)
       // Dried, grimed leather, cord and wood lose their sheen: the room's cool reflection on them fades with age,
       // so an old grip goes black-brown rather than blue-grey.
@@ -1920,6 +1912,7 @@ function compile(recipe: Recipe) {
         }` : ''}
       #endif
       #ifdef SURF_BAKED
+        ${northernFitting ? northernLight : ''}
         if (uEstoc > .5) {
           float glancing = smoothstep(.025, .48, abs(dot(nonPerturbedNormal, normalize(vViewPosition))));
           reflectedLight.indirectSpecular *= .31 + .69 * glancing;

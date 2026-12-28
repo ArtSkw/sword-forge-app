@@ -8,6 +8,9 @@ const marks: Partial<Record<Fitting, number>> = {
 };
 export const northernMark = (part?: Fitting) => part ? marks[part] ?? 0 : 0;
 
+// The inside of the guard can be left filed or worked like the sides.
+const INLAY_HAND_FACE = true;
+
 // The pale alloy of A456: brown in the beds, bright where the hand and the cloth rub.
 const castBronze = `vec3 alloy = mix(vec3(.275,.148,.061), vec3(.568,.352,.163), rub);
             diffuseColor.rgb = alloy * (1. - .64 * bed + .08 * hCast + .19 * strokes - .42 * pits);
@@ -185,6 +188,20 @@ export const northernMetal = /* glsl */ `
           diffuseColor.rgb *= 1. - .23 * seam;
           hRough += .067 * seam + .041 * peen;
         }
+      }
+      float palm = barFlat * (upperBar || vSurfNormal.y < 0. ? 1. : 0.);
+      float scatterFace = uNorse >= 10 && uNorse <= 12 ? smoothstep(.83,.99,-vSurfNormal.y) : palm;
+      float seat = 0.;
+      if (barFlat > 0.) {
+        seat = length(mm.xz * vec2(1.,1.36)) - (upperBar ? 14.6 : 16.);
+        float file = (tool.r - .5) * uHeroReady;
+        float rim = 1. - barFlat;
+        float shade = palm * (1. - smoothstep(-1.,5.,seat));
+        float rub = (.57 + .31 * rim + .29 * file + .12 * hFiled) * (1. - aPatina);
+        vec3 bare = mix(diffuseColor.rgb, vec3(.216,.21,.198), hBlackK * rub);
+        diffuseColor.rgb = mix(diffuseColor.rgb, bare * (1. + .33 * file + .14 * hFiled + .47 * rim), barFlat);
+        diffuseColor.rgb *= 1. - .62 * shade;
+        hRough = mix(hRough, .026 - .14 * hBlackK - .15 * file - .11 * rim + .12 * shade, barFlat);
       }`;
 
 // Develop the face in millimetres, including the round ends of both bars.
@@ -207,10 +224,19 @@ export const northernInlay = /* glsl */ `
       float rise = 0., rivet = 0.;
       bool crown = false;
       float joint = 100., strand = 0., laidWidth = .73;
+      float inside = 0., rubbed = 0.;
       #ifdef SURF_NORSE
         vec2 xy = mm.xy;
         float ax = abs(xy.x);
         vec2 laid = vWire.xy * vec2(160.,56.) - vec2(80.,16.);
+        if (${INLAY_HAND_FACE} && !lozenge && palm > .5) {
+          at = mm.xz;
+          extent = vec2(100.,10.5);
+          spacing = upperBar ? 3.06 : 2.45;
+          inside = smoothstep(.5,.96,palm) * smoothstep(1.7,2.4,seat);
+          if (pyramid && vWire.z < .1) inside = 0.;
+          rubbed = 1. - smoothstep(2.,21.,seat);
+        } else {
         #if SURF_INLAY == 1
           at = laid;
           if (uNorse == 4 || uNorse == 6) {
@@ -339,6 +365,7 @@ export const northernInlay = /* glsl */ `
             at.y = sign(mm.z) * min(extent.y - .52, mix(over, max(over,face), smoothstep(.33,.90,over / depth)));
           }
         #endif
+        }
       #else
         #if SURF_INLAY == 1
           at = 1000. * vEngraveUv;
@@ -389,51 +416,65 @@ export const northernInlay = /* glsl */ `
       vec2 footprint = sqrt(dx * dx + dy * dy);
       vec2 pixel = max(vec2(.01), pitch * footprint);
       float fine = (1. - smoothstep(.12,.42,max(footprint.x,footprint.y)))
-                 * (1. - smoothstep(.16,.47,max(pixel.x,pixel.y)));
+                 * (1. - smoothstep(.16,.47,max(pixel.x,lozenge ? pixel.y : .48 * pixel.y)));
       float fade = 1. - smoothstep(.096,.31,max(pixel.x,pixel.y));
       float aa = clamp(.58 * fwidth(rim), .034, .65);
       float wall = smoothstep(-aa,aa,rim);
-      if (!lozenge) {
-        cell.y += (.028 * sin(.62 * at.x + .26 * at.y) + .012 * sin(1.69 * at.x) + .013 * hFiled) * fine;
-        cell.x += .5 * mod(floor(cell.y),2.);
-        cell.x += (.027 * sin(1.31 * at.y + .41 * at.x) + .019 * hFiled) * fine * drift;
-      }
-      float stamp = floor(cell.x);
-      if (around || wrappedBar) stamp = mod(stamp,wrappedBar ? 2. * columns : columns);
-      stamp += 173. * floor(cell.y);
-      float hand = fract(52.982 * fract(.06711 * stamp + .013 * mod(stamp,7.)));
-      float shift = fract(hand * 15.71) - .5;
-      vec2 local = (fract(cell) - .5) * pitch;
-      local.x += .087 * shift * pitch.x * drift;
-      vec2 dist = abs(local) - pitch * vec2(.25 + .098 * (hand-.5),.501);
-      dist.y += .44 * smoothstep(.29,.50,shift);
-      float cut = max(dist.x,dist.y);
-      vec2 slope = vec2(.049 * local.x / pitch.x + .033 * (hand-.5),.013 * local.y / pitch.y);
-      if (lozenge) {
-        vec2 d = fract(cell) - .5;
-        float side = abs(d.x) + abs(d.y) - .408;
-        cut = abs(side) * min(pitch.x,pitch.y) - .294;
-        slope = .031 * sign(d) * clamp(side * 13.,-1.,1.);
-      }
-      float edge = max(.085,.76 * mix(pixel.y,pixel.x,lozenge ? .5 : smoothstep(-.11,.11,dist.x-dist.y)));
-      float fill = mix(lozenge ? .404 : .493, 1. - smoothstep(-edge,edge,cut),fine);
+      float cordMask = 1.;
+      #ifdef SURF_NORSE
+        cordMask = 1. - smoothstep(.05,.5,barFlat);
+        wall = max(inside, wall * cordMask);
+      #endif
       float age = smoothstep(.4,.95,aTarnish);
       float keep = (1. - .73 * age) * (1. - .91 * aRust);
-      float wear = (.09 + .24 * aWear) * hand * hand * fine;
-      float grain = cos(15.07964 * local.x) * (1. - smoothstep(.077,.19,pixel.x)) * fine;
-      vec3 silver = mix(vec3(.363,.347,.308),vec3(.22,.193,.15),age)
-                  * (1. + .17 * (hand-.5) * fine + .16 * hFiled - .18 * (1. - sTarnMap) + .035 * grain);
-      vec3 ground = vec3(.143,.070,.041) * (1. + .28 * hCast + .24 * hFiled + .14 * (1. - hBlackK));
-      float field = wall * keep;
-      diffuseColor.rgb = mix(diffuseColor.rgb,ground,.87 * field);
-      hRough = mix(hRough, .041 - .116 * hBlackK - .028 * hFiled, field);
-      iMetal = field * fill * (1. - wear) * (1. - rivet);
-      diffuseColor.rgb = mix(diffuseColor.rgb,silver,iMetal);
-      iRough = .352 + .062 * aWear + .12 * wear + .21 * age - .028 * hFiled
-             + .071 * (hand-.5) * fine + .014 * grain;
-      slope.x += .009 * grain;
-      vec2 gradient = -slope * iMetal * fade * pitch;
-      vec2 wireSlope = vec2(dot(gradient,dx),dot(gradient,dy));
+      vec2 wireSlope = vec2(0.);
+      if (wall > 0.) {
+        float fill = lozenge ? .404 : .493, hand = .5, grain = 0.;
+        vec2 slope = vec2(0.);
+        if (fine > 0.) {
+          if (!lozenge) {
+            cell.y += (.028 * sin(.62 * at.x + .26 * at.y) + .012 * sin(1.69 * at.x) + .013 * hFiled) * fine;
+            cell.x += .5 * mod(floor(cell.y),2.);
+            cell.x += (.027 * sin(1.31 * at.y + .41 * at.x) + .019 * hFiled) * fine * drift;
+          }
+          float stamp = floor(cell.x);
+          if (around || wrappedBar) stamp = mod(stamp,wrappedBar ? 2. * columns : columns);
+          stamp += 173. * floor(cell.y);
+          hand = fract(52.982 * fract(.06711 * stamp + .013 * mod(stamp,7.)));
+          float shift = fract(hand * 15.71) - .5;
+          vec2 local = (fract(cell) - .5) * pitch;
+          local.x += .087 * shift * pitch.x * drift;
+          vec2 dist = abs(local) - pitch * vec2(.25 + .098 * (hand-.5),.501);
+          dist.y += .44 * smoothstep(.29,.50,shift);
+          float cut = max(dist.x,dist.y);
+          slope = vec2(.32 * local.x / pitch.x + .061 * (hand-.5),.019 * local.y / pitch.y);
+          if (lozenge) {
+            vec2 d = fract(cell) - .5;
+            float side = abs(d.x) + abs(d.y) - .408;
+            cut = abs(side) * min(pitch.x,pitch.y) - .294;
+            slope = .031 * sign(d) * clamp(side * 13.,-1.,1.);
+          }
+          float edge = max(.085,.76 * mix(pixel.y,pixel.x,lozenge ? .5 : smoothstep(-.11,.11,dist.x-dist.y)));
+          fill = mix(fill, 1. - smoothstep(-edge,edge,cut),fine);
+          grain = cos(15.07964 * local.x) * (1. - smoothstep(.077,.19,pixel.x)) * fine;
+        }
+        float wear = (.09 + .24 * aWear + .16 * rubbed) * hand * hand * fine;
+        vec3 silver = mix(vec3(.345,.336,.309),vec3(.22,.193,.15),age)
+                    * (1. + .22 * (hand-.5) * fine + .16 * hFiled - .18 * (1. - sTarnMap) + .046 * grain);
+        float copper = smoothstep(-.04,.82, .52 * hCast + .4 * hFiled + .95 * (sDetail-.5) + .13 * (hand-.5) * fine);
+        vec3 ground = mix(vec3(.094,.042,.026), vec3(.204,.096,.052), copper)
+                    * (1. + .24 * hFiled + .14 * (1. - hBlackK));
+        float field = wall * keep;
+        diffuseColor.rgb = mix(diffuseColor.rgb,ground,.93 * field);
+        hRough = mix(hRough, .02 - .175 * hBlackK - .13 * copper - .053 * hFiled, field);
+        iMetal = field * fill * (1. - wear) * (1. - rivet);
+        diffuseColor.rgb = mix(diffuseColor.rgb,silver,iMetal);
+        iRough = .267 + .044 * aWear + .12 * wear + .21 * age - .044 * hFiled
+               + .063 * (hand-.5) * fine + .024 * grain;
+        slope.x += .019 * grain;
+        vec2 gradient = -(slope * iMetal + vec2(.048 * hFiled,.039 * hCast) * (field - iMetal)) * fade * pitch;
+        wireSlope = vec2(dot(gradient,dx),dot(gradient,dy));
+      }
 
       float across = -rim - .74;
       float along = margin.x < margin.y ? at.y : at.x;
@@ -444,21 +485,40 @@ export const northernInlay = /* glsl */ `
         along = strand;
         width = laidWidth;
       }
-      float roll = abs(across) / width;
       float thread = (along - 1.19 * abs(across)) / (1.09 * width);
-      float resolve = 1. - smoothstep(.17,.48,fwidth(thread));
-      float twist = cos(6.283185 * thread) * resolve;
       float cordEdge = abs(across) - width;
-      float strandRoll = clamp(2. * roll - 1., -1., 1.);
-      iRopeM = (1. - smoothstep(-aa,aa,cordEdge)) * keep * min(1.,width / aa);
-      vec3 rope = vec3(.317,.244,.157) * (.93 + .22 * twist + .14 * hFiled - .34 * strandRoll*strandRoll);
-      diffuseColor.rgb = mix(diffuseColor.rgb,rope,iRopeM);
-      iSkin = max(iMetal,iRopeM);
-      iSilR = .334 - .052 * twist + .19 * age;
       vec2 turn = vec2(dFdx(across),dFdy(across));
       vec2 lay = vec2(dFdx(thread),dFdy(thread));
-      wireSlope -= (.39 * turn * sign(across) * strandRoll + .24 * lay * width * sin(6.283185 * thread)) * resolve * iRopeM;
+      iRopeM = (1. - smoothstep(-aa,aa,cordEdge)) * keep * min(1.,width / aa) * cordMask;
+      if (iRopeM > 0.) {
+        float resolve = 1. - smoothstep(.17,.48,abs(lay.x) + abs(lay.y));
+        float twist = cos(6.283185 * thread) * resolve;
+        float strandRoll = clamp(2. * abs(across) / width - 1., -1., 1.);
+        vec3 rope = vec3(.317,.244,.157) * (.93 + .22 * twist + .14 * hFiled - .34 * strandRoll*strandRoll);
+        diffuseColor.rgb = mix(diffuseColor.rgb,rope,iRopeM);
+        iSilR = .334 - .052 * twist + .19 * age;
+        wireSlope -= (.39 * turn * sign(across) * strandRoll + .24 * lay * width * sin(6.283185 * thread)) * resolve * iRopeM;
+      }
+      iSkin = max(iMetal,iRopeM);
 `;
+
+// The underside reflects the dark floor. The file grooves scatter part
+// of the incident light across the face. Keep the warm specular reflection
+// separate from this broad, less coloured return.
+export const northernLight = /* glsl */ `
+        if (scatterFace > 0.) {
+          vec3 scattered = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
+          float energy = dot(scattered, vec3(.32,.54,.14));
+          float amount = .84 * scatterFace;
+          reflectedLight.directDiffuse *= 1. - amount;
+          reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse,
+            vec3(.96,.986,1.) * (2.24 * energy / (1. + 17. * energy)), amount);
+        }
+        #ifdef SURF_INLAY
+          float grazing = (1. - smoothstep(.095,.59,dot(nonPerturbedNormal,normalize(vViewPosition)))) * (1. - iRopeM);
+          reflectedLight.indirectSpecular *= 1. - .84 * grazing;
+          reflectedLight.directSpecular *= 1. - .73 * grazing;
+        #endif`;
 
 // A plane through three twisted billets. The middle rod has the opposite
 // lay. As the fuller runs out, the cut gets shallower and follows the taper.
