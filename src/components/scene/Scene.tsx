@@ -278,6 +278,7 @@ function SceneContents() {
   useEffect(() => { autoRotateOn.current = autoRotate && station === null && !reading && !claiming && !motionReduced.current; });
   const lastFramed = useRef<{ station: StationId | null; reading: boolean; reframe: number; geo: string; sheet: number } | null>(null);
   const fittedDist = useRef(OVERVIEW_DISTANCE);   // the overview's distance as last set by the fit, not by the user
+  const zoomKept = useRef(false);
   // Edit mode can be turned by hand; a double-click glides back to the part's shot.
   const [reframe, setReframe] = useState(0);
   // Re-frame triggers: double-click (edit mode) or Reset view. In the overview the reset effect below runs
@@ -401,7 +402,9 @@ function SceneContents() {
     } else {
       m.toTarget.set(0, 0, 0);
       const fit = overviewFit(axisOf(layout.total), m.fromSph.phi, w, h);
-      const zoomed = !m.active && Math.abs(m.fromDist / fittedDist.current - 1) > ZOOM_KEPT;
+      // A move still waiting for its frames (the scene is stopped behind History & use) keeps what was found when it began.
+      const zoomed = m.active ? zoomKept.current : Math.abs(m.fromDist / fittedDist.current - 1) > ZOOM_KEPT;
+      zoomKept.current = refit && zoomed;
       m.toDist = refit && (zoomed || !resizeOnly) ? Math.max(m.fromDist, fit) : Math.max(OVERVIEW_DISTANCE, fit);
       if (!refit || !zoomed) fittedDist.current = m.toDist;
       m.toShift = readingView ? READING_SHIFT : 0; m.toShiftY = 0;

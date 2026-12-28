@@ -640,6 +640,7 @@
 .forge .cl-line { left: 0; right: 0; height: 20px; margin: 0; pointer-events: none; transition: top 620ms var(--ease-io); }
 .forge .cl-line > span { position: absolute; left: 0; right: 0; top: 0; text-align: center; white-space: nowrap; }
 .forge .cl-meta { font: 400 14px/1.35 var(--text); color: var(--gold-meta); font-variant-numeric: lining-nums tabular-nums; }
+.forge .claim[data-side] .cl-meta { white-space: normal; text-wrap: balance; }
 .forge .cl-verb { font: italic 400 14px/1.35 var(--text); color: rgba(216, 192, 138, .72); }
 .forge .cl-swap { display: inline-block; animation: cl-swap 180ms var(--ease-out) both; }
 @keyframes cl-swap { from { opacity: 0; transform: translateY(4px); } }
