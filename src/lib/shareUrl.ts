@@ -22,7 +22,7 @@ import type { ArchetypeKey, SwordConfig } from '../store/configStore';
 const HASH_PREFIX = 's=';
 const MAX_NAME_LEN = 40;
 // The version each type writes in its links, 3 where none is given. Bump it when a Form of the type changes.
-const LINK_VERSION: Partial<Record<ArchetypeKey, number>> = { armingSword: 4, longsword: 6, bastardSword: 4, estoc: 5, greatsword: 5, falchion: 4, vikingSword: 5 };
+const LINK_VERSION: Partial<Record<ArchetypeKey, number>> = { armingSword: 4, longsword: 6, bastardSword: 4, estoc: 5, greatsword: 5, falchion: 4, vikingSword: 4 };
 // Forms given a grip colour of their own, and the version that did it: an earlier link that names no colour keeps the
 // type's natural one, as it was shown then.
 const GRIP_COLOUR_SINCE: Partial<Record<ArchetypeKey, Record<string, number>>> = {
@@ -263,9 +263,9 @@ export function decodeSwordHash(hashIn: string): { config: SwordConfig; bladeNam
     if (version < 3 && arch === 'armingSword' && config.form === 'imperial' && !(isRecord(data.p) && 'style' in data.p)) {
       config.pommel = { ...config.pommel, style: 'disc' };
     }
-    // Gicelin used the stock span through v3, then a short bowed bar in v4.
-    if (version < 5 && arch === 'vikingSword' && config.form === 'gicelin' && !(isRecord(data.g) && 'cm' in data.g)) {
-      config.guard = { ...config.guard, cm: version === 4 ? 14.2 : undefined };
+    // The Gicelin cross was the stock long bar before it was measured.
+    if (version < 4 && arch === 'vikingSword' && config.form === 'gicelin' && !(isRecord(data.g) && 'cm' in data.g)) {
+      config.guard = { ...config.guard, cm: undefined };
     }
     // The earlier Montante carried a single bow under its cross.
     if (version < 5 && arch === 'greatsword' && config.form === 'montante' && !(isRecord(data.g) && 'rings' in data.g)) {
@@ -442,7 +442,7 @@ if (import.meta.env.DEV) {
   const gicelin = (v: number, cm?: number) => decodeSwordHash('s=' + toBase64Url(JSON.stringify({
     v, a: 'vikingSword', f: 'gicelin', g: { cm, engraved: true },
   })))?.config.guard;
-  if (gicelin(3)?.cm !== undefined || !gicelin(3)?.engraved || gicelin(3, 18)?.cm !== 18 || gicelin(4)?.cm !== 14.2 || gicelin(5)?.cm !== 16.5)
+  if (gicelin(3)?.cm !== undefined || !gicelin(3)?.engraved || gicelin(3, 18)?.cm !== 18 || gicelin(4)?.cm !== 16.5)
     console.error('[shareUrl] the Gicelin cross changed span');
   for (const f of ['castillon', 'milanese']) {
     const earlier = decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v: 3, a: 'longsword', f })))?.config;

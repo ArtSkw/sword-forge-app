@@ -353,7 +353,6 @@ export const northernInlay = /* glsl */ `
             at.y = sign(mm.z) * min(extent.y - .52, mix(over, max(over,face), smoothstep(.33,.90,over / depth)));
           }
         #endif
-        }
       #else
         #if SURF_INLAY == 1
           at = 1000. * vEngraveUv;
@@ -403,8 +402,9 @@ export const northernInlay = /* glsl */ `
       }
       vec2 footprint = sqrt(dx * dx + dy * dy);
       vec2 pixel = max(vec2(.01), pitch * footprint);
-      float fine = (1. - smoothstep(.12,.42,max(footprint.x,footprint.y)))
-                 * (1. - smoothstep(.16,.47,max(pixel.x,lozenge ? pixel.y : .48 * pixel.y)));
+      // Bars stay drawn down to about two and a half pixels a pair; the diamonds are finer and go sooner.
+      float fine = lozenge ? (1. - smoothstep(.12,.42,max(footprint.x,footprint.y))) * (1. - smoothstep(.16,.47,max(pixel.x,pixel.y)))
+                 : 1. - smoothstep(.22,.46,max(footprint.x,footprint.y));
       float fade = 1. - smoothstep(.096,.31,max(pixel.x,pixel.y));
       float aa = clamp(.58 * fwidth(rim), .034, .65);
       float wall = smoothstep(-aa,aa,rim);

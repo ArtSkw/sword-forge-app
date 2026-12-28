@@ -46,6 +46,7 @@ const vikingWords = (config: SwordConfig, station: StationId, id: string) => {
   if (config.archetype !== 'vikingSword') return;
   const { guard, form } = config;
   if (station === 'pommel' && id === 'disc') return { note: 'A thick disc with a broad bevel around each face. The tang is hammered shut at the rim.' };
+  if (station === 'pommel' && id === 'lobed5') return { note: 'Five rounded lobes, tallest in the middle, over a short, square-ish upper guard: the Frankish hilt.' };
   if (station === 'guard' && id === 'longBar' && form === 'gicelin' && (guard.style !== 'longBar' || vikingGuard(config) === 'vikingGicelin'))
     return { note: 'A slim iron cross with rounded ends that turn slightly towards the point.' };
   if (station === 'guard' && id === 'vikingBar' && form === 'jarlThree' && !guard.engraved && !(inlayOffered(config) && guard.wire))

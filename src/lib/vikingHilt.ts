@@ -18,7 +18,7 @@ export function vikingGuard({ archetype, form, guard }: SwordConfig) {
   }
   if (style === 'vikingCurved' && (!cm || cm === 11.2)) return 'vikingCurved';
   if (style === 'longBar') {
-    if (form === 'gicelin' && (cm === 16.5 || cm === 14.2)) return 'vikingGicelin';
+    if (form === 'gicelin' && cm === 16.5) return 'vikingGicelin';
     if (!cm || cm === 19) return 'vikingLong';
   }
 }

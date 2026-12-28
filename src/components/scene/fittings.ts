@@ -94,8 +94,8 @@ async function readPart(part: Fitting) {
 }
 
 // Resize the mouth independently of the span. Preserve both terminals.
-export function fitMouth(cross: BufferGeometry, halfWidth: number, span?: number, swept = false) {
-  if (!span && halfWidth === 0.028) return cross;
+export function fitMouth(cross: BufferGeometry, halfWidth: number, swept = false) {
+  if (halfWidth === 0.028) return cross;
   const geo = cross.clone();
   const pos = geo.getAttribute('position');
   const end = Math.min(0.062, cross.boundingBox!.max.x - 0.005);
@@ -105,9 +105,7 @@ export function fitMouth(cross: BufferGeometry, halfWidth: number, span?: number
     // Resize just the recess on a bent cross. Stretching a length of arm
     // would change the curvature both at the shoulder and at the end.
     const socket = swept ? MathUtils.smoothstep(pos.getY(i), .001, .004) * (1 - MathUtils.smoothstep(Math.abs(pos.getZ(i)), .004, .007)) : 1;
-    const arm = span ? x * (span / cross.boundingBox!.max.x - 1) : 0;
-    pos.setX(i, x * (1 + (scale - 1) * socket) + arm);
-    if (span) geo.getAttribute('engraveUv').setX(i, x + arm);
+    pos.setX(i, x * (1 + (scale - 1) * socket));
   }
   geo.computeBoundingBox();
   geo.computeBoundingSphere();

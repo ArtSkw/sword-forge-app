@@ -79,23 +79,6 @@ function requestToolMarks() {
   map.anisotropy = 16;
   HERO_MAP.value = map;
 }
-// Pattern-welded core (baked offline): grey, light = iron, dark = steel; along the blade, tileable
-// left-right over 9 cm, the core's width top to bottom. Loaded on first use, eased in like the finish.
-const PATTERN = { map: null as THREE.Texture | null, ready: { value: 0 } };
-function patternMap() {
-  if (!PATTERN.map) {
-    PATTERN.map = new THREE.TextureLoader().load(`${BASE}textures/pattern-weld${LOW_TIER ? '-512' : ''}.webp`, () => {
-      const t0 = performance.now();
-      const step = (now: number) => { PATTERN.ready.value = Math.min(1, (now - t0) / 400); if (PATTERN.ready.value < 1) requestAnimationFrame(step); };
-      requestAnimationFrame(step);
-    });
-    PATTERN.map.wrapS = THREE.RepeatWrapping;
-    PATTERN.map.wrapT = THREE.ClampToEdgeWrapping;
-    PATTERN.map.colorSpace = THREE.NoColorSpace;
-    PATTERN.map.anisotropy = 16;
-  }
-  return PATTERN.map;
-}
 export type Wrap = 'strip' | 'cord' | 'wire';
 // The helix pitch of each wrap (m per turn), as built in Grip.tsx.
 const WRAP: Record<Wrap, { index: number; pitch: number }> = { strip: { index: 1, pitch: 0.017 }, cord: { index: 2, pitch: 0.0021 }, wire: { index: 3, pitch: 0.0013 } };
@@ -266,7 +249,7 @@ type Recipe = {
   fitting?: Fitting;
   barSpan?: number;
   mapping: 'blade' | 'triplanar';
-  pattern?: boolean;   // blade only: the pattern-welded core (one extra fetch, its own program)
+  pattern?: boolean;   // blade only: the pattern-welded core (its own program)
   quiet?: boolean;     // fittings: turned parts (ferrules, guard block) take the tone's marks at × 0.9
   wrap?: Wrap;         // grips: the helix of a wound strip, cord or wire (from the grip's own uv)
   kind: 'blade' | 'iron' | 'copper' | 'leather' | 'wood';
@@ -421,10 +404,6 @@ vec4 hiltSample(float tile) {
     return texture2D(uHiltMap, p.yz) * w.x + texture2D(uHiltMap, p.xz + 0.37) * w.y + texture2D(uHiltMap, p.xy + 0.71) * w.z;
   #endif
 }
-#endif
-#ifdef SURF_PATTERN
-uniform sampler2D uPattern;
-uniform float uPatReady;
 #endif
 #ifdef SURF_INLAY
 uniform vec2 uInlayGuard;
@@ -754,17 +733,8 @@ ${falchion ? falchionStone : `      #ifdef SURF_SWISS
       diffuseColor.rgb *= 1. - .18 * expose + .205 * fPat;
       fRough = mix(fRough, .119 + .012 * pressure, expose)
              + .119 * smoothstep(.71, .94, rim) * (1. - smoothstep(1., 1.3, rim)) * bed;
-      #elif defined(SURF_VIKING)
-      ${northernWeld}
       #else
-      float pMask = (1.0 - smoothstep(uFinE.z - 0.05, uFinE.z, abs(vSurfZone.x))) * (1.0 - smoothstep(0.86, 0.93, vSurfZone.y)) * uPatReady;
-      float pv = texture2D(uPattern, vec2(vSurfPos.y / 0.09, 0.5 + vSurfZone.x / (2.0 * uFinE.z))).r;
-      fPat = clamp((pv - 0.5) * 2.8, -1.0, 1.0) * pMask;
-      // Leaning dark, as the other marks do: a lift barely shows on bright steel near the tone curve's shoulder.
-      // The welded core sits a step darker than the plain edge steel either side (grey on grey, never a near-white
-      // braid under the bright edit-mode dome), and its iron lifts only a little.
-      diffuseColor.rgb *= (1.0 - 0.25 * pMask) * (1.0 + uFinA.w * (fPat < 0.0 ? 1.2 : 0.2) * fPat * (1.0 + 0.15 * aTarnish));
-      fRough -= 0.12 * fPat;
+      ${northernWeld}
       #endif
       fTarnishBias -= 0.06 * fPat;
     }
@@ -1659,7 +1629,11 @@ function compile(recipe: Recipe) {
     if (vSurfRecess < -1.5) {
       // Dark waxed ash. Let the early wood and late wood read through the wax.
       float grain = dot(diffuseColor.rgb, vec3(.3, .59, .11));
-      diffuseColor.rgb *= vec3(.138, .109, .073) * (.61 + 2.8 * grain);
+      #ifdef SURF_NORTH
+        diffuseColor.rgb *= vec3(.42, .32, .205) * (.36 + 4.3 * grain);
+      #else
+        diffuseColor.rgb *= vec3(.138, .109, .073) * (.61 + 2.8 * grain);
+      #endif
     }
     // (Colours here are linear: 0.01 is near black.)
     // Wood darkens with oil and hands, then dries grey and splits; buried, it rots dark.
@@ -1859,7 +1833,6 @@ function compile(recipe: Recipe) {
     if (k === 'wood') shader.uniforms.uArmingGrip = FIN_HILT.uArmingGrip;
     if (k === 'blade') Object.assign(shader.uniforms, FIN_BLADE, { uFinMap: { value: FIN_MAP }, uFinReady: FIN_READY });
     if (recipe.north && baked) Object.assign(shader.uniforms, NORTHERN);
-    if (recipe.pattern && !recipe.arming && !recipe.viking) Object.assign(shader.uniforms, { uPattern: { value: patternMap() }, uPatReady: PATTERN.ready });
     if (inlay) { Object.assign(shader.uniforms, INLAY); }
     if (eg) Object.assign(shader.uniforms, ENGRAVE_OFF);
     shader.defines = { ...shader.defines, ...defines };
