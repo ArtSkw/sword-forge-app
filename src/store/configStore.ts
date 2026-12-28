@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { SWORD_TYPES } from '../presets/swordTypes';
 import { applyForm, formsOf } from '../lib/forms';
 import { carryEngraving } from '../lib/falchion';
-import { decodeSwordFromUrl } from '../lib/shareUrl';
+import { decodeSwordFromUrl, encodeSwordUrl } from '../lib/shareUrl';
 import type { BladeShape, RicassoCover, StationId } from '../presets/forge';
 import type { Section } from '../presets/bladeSections';
 
@@ -101,6 +101,9 @@ interface ConfigStore {
   setReading: (on: boolean) => void;
   claiming: boolean;
   setClaiming: (on: boolean) => void;
+  // A short message over the forge that goes by itself ('' is none).
+  notice: string;
+  setNotice: (text: string) => void;
   // True while the 4K keepsake renderer temporarily takes over the WebGL canvas.
   exporting: boolean;
   setExporting: (on: boolean) => void;
@@ -121,6 +124,7 @@ export function typeConfig(key: ArchetypeKey): SwordConfig {
 
 const SHARED = decodeSwordFromUrl();
 const DEFAULT_CONFIG = SHARED?.config ?? typeConfig('armingSword');
+const ADDRESS_RESTS_MS = 400;
 const DEFAULT_NAME = SHARED?.bladeName ?? '';
 
 export const useConfigStore = create<ConfigStore>((set) => ({
@@ -148,6 +152,8 @@ export const useConfigStore = create<ConfigStore>((set) => ({
   setReading: (on) => set({ reading: on, station: null, claiming: false, formsOpen: false }),
   claiming: false,
   setClaiming: (on) => set({ claiming: on, station: null, reading: false, formsOpen: false }),
+  notice: '',
+  setNotice: (text) => set({ notice: text }),
   exporting: false,
   setExporting: (on) => set({ exporting: on }),
   covered: false,
@@ -155,3 +161,26 @@ export const useConfigStore = create<ConfigStore>((set) => ({
   sheetPx: 200,
   setSheetPx: (px) => set({ sheetPx: px }),
 }));
+
+// The address and the sword keep together. A link opened in this tab (pasted over the address, or Back) brings its
+// sword; while the address carries a sword, it follows the changes made to it, so copying or reloading it gives the
+// sword on screen. An address without one stays plain.
+if (typeof window !== 'undefined') {
+  let timer = 0;
+  window.addEventListener('hashchange', () => {
+    const linked = decodeSwordFromUrl();
+    if (!linked) return;
+    // Claim is busy with the sword it opened with: start again on the new one.
+    if (useConfigStore.getState().claiming) { window.location.reload(); return; }
+    clearTimeout(timer);
+    useConfigStore.setState({ config: linked.config, bladeName: linked.bladeName, station: null, reading: false, formsOpen: false });
+  });
+  useConfigStore.subscribe((s, prev) => {
+    if (s.config === prev.config && s.bladeName === prev.bladeName) return;
+    clearTimeout(timer);
+    // Once the changes rest: browsers limit how often an address may change.
+    timer = window.setTimeout(() => {
+      if (decodeSwordFromUrl()) window.history.replaceState(window.history.state, '', encodeSwordUrl(s.config, s.bladeName));
+    }, ADDRESS_RESTS_MS);
+  });
+}

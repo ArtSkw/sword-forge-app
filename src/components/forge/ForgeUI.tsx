@@ -11,25 +11,38 @@ import { audioState, playCling, playStrike, type StrikeVoice } from '../../lib/a
 import { sanitizeBladeName } from '../../lib/shareUrl';
 import { useStationChoices, type Choice, type StationChoices } from './choices';
 import { HistoricalScroll } from './HistoricalScroll';
-import { loadClaimDialog, preloadClaim } from '../../lib/keepsakeMeta';
+import { loadClaim, preloadClaim } from '../../lib/keepsakeMeta';
 import { AgeSlider } from './AgeSlider';
 
 // Claim ("Keep this sword") loads on demand: preloadClaim fetches it as the pointer or the focus reaches its button,
 // or the More menu opens, so it is here by the click. openClaim opens it once its code is here (at once after a
 // preload), so the dialog mounts in the same render as `claiming`, with no Suspense fallback. If the person moved on
-// while the code loaded (a station or the reading opened), Claim stays shut; if it cannot load, the next click retries.
+// while the code loaded (a station or the reading opened), Claim stays shut; if it cannot load, a note says so and the
+// next click tries again.
 let ClaimModal: ComponentType | null = null;
 const openClaim = (then?: () => void) => {
   const before = useConfigStore.getState();
   const from = [before.station, before.reading];
-  loadClaimDialog().then((m) => {
+  before.setNotice('');
+  loadClaim().then((m) => {
     ClaimModal = m.ClaimModal;
     const now = useConfigStore.getState();
     if (now.station !== from[0] || now.reading !== from[1]) return;
     now.setClaiming(true);
     then?.();
-  }, () => undefined);
+  }, () => useConfigStore.getState().setNotice('The keepsakes did not load. Check your connection and try again.'));
 };
+
+const NOTICE_MS = 5000;
+function Notice() {
+  const notice = useConfigStore((s) => s.notice), setNotice = useConfigStore((s) => s.setNotice);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(''), NOTICE_MS);
+    return () => clearTimeout(t);
+  }, [notice, setNotice]);
+  return <div className="notice" role="status">{notice && <span>{notice}</span>}</div>;
+}
 
 const ageName = (age: number) => { const l = ageLabel(age); return l.between ? `${l.between[0]} → ${l.between[1]}` : l.stop.name; };
 const BASE = import.meta.env.BASE_URL;
@@ -605,6 +618,7 @@ export function ForgeUI() {
         </div>
         <HistoricalScroll />
         {claiming && ClaimModal && <ClaimModal />}
+        <Notice />
         <Tooltip mode={mode} />
       </div>
     </div>
