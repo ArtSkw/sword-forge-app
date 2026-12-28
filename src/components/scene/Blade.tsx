@@ -26,6 +26,7 @@ const SPINE_NICK_POSITIONS = [0.31, 0.58, 0.76];
 // regular scallops along the edge).
 const nickDepth = (age: number) => (age <= 1 / 3 ? 0 : age <= 2 / 3 ? (age - 1 / 3) * 3 * 0.026 : 0.026 + (age - 2 / 3) * 3 * 0.016);
 const NICK_REACH = 0.03;
+const nickRadius = (index: number) => 0.010 + index * 0.0015;
 // How far to either side an estoc's facets run together where they are too thin for the screen (share of the half-width).
 const BROAD = 0.2;
 
@@ -34,7 +35,7 @@ function edgeWear(t: number, side: 'edge' | 'spine', depth: number): number {
   const positions = side === 'edge' ? EDGE_NICK_POSITIONS : SPINE_NICK_POSITIONS;
   const sideDepth = side === 'edge' ? depth : depth * 0.55;
   return positions.reduce((wear, center, index) => {
-    const d = Math.abs(t - center) / (0.010 + index * 0.0015);
+    const d = Math.abs(t - center) / nickRadius(index);
     return d >= 1 ? wear : wear + sideDepth * (0.5 + Math.cos(d * Math.PI) * 0.5);
   }, 0);
 }
@@ -112,13 +113,27 @@ function ringStations(s: BladeSpec, base: number, nicks: number): number[] {
       || (s.fuller !== 'none' && (Math.abs(t - s.fullerStart - .025) < .029 || Math.abs(t - s.fullerEnd + .062) < .059))
       || chips.some(c => Math.abs(t - c) < .016));
   }
+  // The final Viking rings converge in both width and depth. Sample the turn
+  // by radius on rounded blades and keep the apex of a straight taper sharp.
+  if (s.archetype === 'vikingSword') {
+    const n = s.shoulder > 0 ? 17 : 8;
+    ts.splice(ts.findIndex(t => t >= .98));
+    for (let i = n; i >= 0; i--) ts.push(1 - .02 * (i / n) ** 2);
+  }
   // Along the straight section of the broad blades the width and thickness
   // both taper linearly. Keep the dense rings at the fuller runout, point and nicks.
-  if (s.archetype === 'vikingSword' && s.shoulder > 0 && s.section === 'lenticular'
+  if (s.archetype === 'vikingSword' && s.section === 'lenticular'
       && s.fuller === 'single' && !s.ricasso && !s.flame) {
-    const end = Math.min(s.fullerEnd - 0.1, s.taperEnd - s.shoulder * 0.5 - 0.01);
-    const chips = nicks ? [...EDGE_NICK_POSITIONS, ...SPINE_NICK_POSITIONS] : [];
-    return ts.filter((t, i) => i % 8 === 0 || t >= end || chips.some((centre) => Math.abs(t - centre) < 0.026));
+    const end = Math.min(s.fullerEnd - 0.1, s.taperEnd - (s.shoulder > 0 ? s.shoulder * 0.5 + 0.01 : 0.13));
+    if (!nicks) return ts.filter((t, i) => i % 8 === 0 || t >= end);
+    // Sample the lip, flanks and floor of each nick, leaving the straight spans sparse.
+    const chips = [EDGE_NICK_POSITIONS, SPINE_NICK_POSITIONS].flatMap(side =>
+      side.map((centre, i) => ({ centre, radius: nickRadius(i) })));
+    const rings = ts.filter((t, i) => (i % 12 === 0 || t >= end) && !chips.some(c => Math.abs(t - c.centre) <= c.radius));
+    for (const { centre, radius } of chips) {
+      for (const u of [-1, -.5, 0, .5, 1]) rings.push(centre + u * radius);
+    }
+    return rings.sort((a, b) => a - b);
   }
   if (s.archetype === 'bastardSword') {
     // Reserve close stations for the fuller runout, chips and the last few mm of the point.
@@ -158,7 +173,8 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   const plainR = refine(bladeSection(s, false), hard, steps), fullerR = refine(bladeSection(s, true), hard, steps);
   const acute = s.archetype === 'bastardSword';
   const pointed = s.acutePoint || s.typeXX || acute;
-  const collapsedTip = pointed || s.longRunout || estoc;
+  const drawnPoint = s.archetype === 'vikingSword';
+  const collapsedTip = pointed || s.longRunout || estoc || drawnPoint;
   const plain = plainR.pts, fullered = fullerR.pts, crease = plainR.crease;
   const hiltPer = sectionAtHilt(s.section), hilt = hiltPer ? refine(hiltPer, hard, steps).pts : null;
   const N = plain.length;
@@ -308,7 +324,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
         // normal from the last open ring so the arrises run right to the point.
         if (estoc && i === segments) nrm.fromArray(normals, normals.length - M * 3);
         const back = estoc && s.section === 'triangular' && nrm.z < 0;
-        const side = great && ground ? Math.sign(x*v.z) * (1-fullerAt[i]) * (crowned+.28*flat)
+        const side = drawnPoint ? -1 : great && ground ? Math.sign(x*v.z) * (1-fullerAt[i]) * (crowned+.28*flat)
           : !back && ridged && !table && Math.abs(nrm.x) > 0.02 ? Math.sign(nrm.x) * Math.sign(nrm.z) * (1 - fullerAt[i]) : 0;
         // Project the two-hander's grind in blade space so the anisotropy follows the steel
         // straight across the root of each spur, even as the perimeter doubles.

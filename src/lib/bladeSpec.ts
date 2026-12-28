@@ -211,7 +211,10 @@ function taper(s: BladeSpec, t: number) {
     const slope = (mid - hw) / te;
     return hw + slope * t - (hw + slope) * u * u * (6 - 4 * u + u * u) / 3;
   }
-  const r = Math.min(Math.max(s.shoulder, s.archetype === 'bastardSword' ? .13 : MIN_ROUND), 0.9 * (1 - te), 0.5 * te);
+  // Draw the late Viking point out over the whole shoulder. A short shoulder
+  // leaves an abrupt corner when looking along the edge from the grip.
+  const ease = s.archetype === 'bastardSword' ? .13 : s.archetype === 'vikingSword' ? .125 : MIN_ROUND;
+  const r = Math.min(Math.max(s.shoulder, ease), 0.9 * (1 - te), 0.5 * te);
   return Math.max(0, corner(t, te, mid, -(hw - mid) / te, -mid / (1 - te), r));
 }
 

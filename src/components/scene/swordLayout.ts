@@ -1,3 +1,4 @@
+import { vikingGuard } from '../../lib/vikingHilt';
 import type { SwordConfig } from '../../store/configStore';
 import { guardDef, guardHalfHeight } from '../../presets/guardShapes';
 import { POMMEL_HALF_HEIGHTS, POMMEL_SCALE } from '../../presets/pommelProfiles';
@@ -21,13 +22,13 @@ const JOIN = 0.0005;
 export function getSwordLayout(config: SwordConfig, fitted = true) {
   const bladeLen    = bladeSpec(config).length;
   const gripLen     = gripLengthM(config);
-  const bar = wearsModelledLongBar(config);
+  const bar = vikingGuard(config) ?? wearsModelledLongBar(config);
   const hand = bastardParts(config);
   const lateBar = hand.bar === 'quillons' ? undefined : hand.bar;
   const lateCap = hand.cap === 'writhen' ? undefined : hand.cap;
   const estoc = estocParts(config);
   const great = fitted ? greatParts(config) : undefined;
-  const guardHalf = great ? greatSeat(great.bar, config.guard.style) : lateBar ? barHeight(lateBar, config.guard.style === 'flatBroad') : estoc.bar ? estocSeats[estoc.bar].height : bar ? BAR_HALF[bar] : guardHalfHeight(guardDef(config.guard.style, config.archetype, config.guard.cm, config.guard.mm));
+  const guardHalf = great ? greatSeat(great.bar, config.guard.style) : lateBar ? barHeight(lateBar, config.guard.style === 'flatBroad') : estoc.bar ? estocSeats[estoc.bar].height : bar && bar !== 'bar' ? BAR_HALF[bar] : guardHalfHeight(guardDef(config.guard.style, config.archetype, config.guard.cm, config.guard.mm));
   // A Messer ends in a short cap over the grip instead of a pommel.
   const cap = fittedCap(config);
   const pommelHalfH = great ? greatCapHalf(great.cap, config.pommel.style) : lateCap ? BASTARD_CAP[lateCap].height / 2 : estoc.cap ? estocCaps[estoc.cap] : cap ? CAP_HALF[cap] : falchionCap(config) ?? POMMEL_HALF_HEIGHTS[config.pommel.style] * (POMMEL_SCALE[config.archetype] ?? 1);

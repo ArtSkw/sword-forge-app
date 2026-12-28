@@ -4,7 +4,7 @@ import { ContactShadows, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { Sword } from './Sword';
 import { bastardParts } from '../../lib/bastardHilt';
-import { prepareBastardHilts, prepareEarlyHilts, prepareEstoc, prepareFalchion, prepareGreatHilts, prepareHandFittings, prepareLobes, prepareLongParts } from './fittings';
+import { prepareBastardHilts, prepareEarlyHilts, prepareEstoc, prepareFalchion, prepareGreatHilts, prepareHandFittings, prepareLobes, prepareLongParts, prepareNorthernHilts } from './fittings';
 import { warmPrograms } from './warmPrograms';
 import { setScreenshotSource } from '../../lib/screenshot';
 import { setKeepsakeScene } from '../../lib/keepsakeSource';
@@ -325,6 +325,7 @@ function SceneContents() {
   useEffect(() => {
     if (config.archetype === 'longsword' && (station === 'guard' || station === 'pommel')) prepareLongParts(gl, station);
   }, [station, config.archetype, gl]);
+  useEffect(() => { if (introRef.current.done && config.archetype === 'vikingSword') prepareNorthernHilts(gl); }, [config.archetype, gl]);
   useEffect(() => { if (station === 'pommel' && config.archetype === 'vikingSword') prepareLobes(gl); }, [station, config.archetype, gl]);
 
   // Glide to the chosen part (or back to the whole sword) whenever the station or reading changes.
@@ -492,6 +493,7 @@ function SceneContents() {
       if (config.archetype === 'longsword') prepareLongParts(gl);
       if (config.archetype === 'greatsword') prepareGreatHilts(gl);
       if (config.archetype === 'falchion') prepareFalchion(gl);
+      if (config.archetype === 'vikingSword') prepareNorthernHilts(gl);
       // The sword is in: build the programs of every other choice in the background (see warmPrograms).
       setTimeout(() => warmPrograms(gl, scene, camera, useConfigStore.getState().config.archetype), WARM_DELAY_MS);
     }

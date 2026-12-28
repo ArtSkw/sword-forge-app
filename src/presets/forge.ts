@@ -102,7 +102,7 @@ export const MESSER_CAPS: { id: MesserCap; name: string; era: string; years: [nu
 // across the guards and the cap. A treatment of iron hilts: with brass, bronze or gilt fittings it is not offered.
 export const INLAYS: { id: 'none' | WireInlay; name: string; note: string; anchor?: string; anchorUrl?: string }[] = [
   { id: 'none', name: 'None', note: '' },
-  { id: 'stripes', name: 'Stripes', note: 'Silver wire hammered into the iron in short upright bars, each course standing over the gaps of the last. A cord of silver and copper runs along the pommel’s seam.',
+  { id: 'stripes', name: 'Stripes', note: 'Silver wire hammered into the iron in short upright bars, each course standing over the gaps of the last.',
     anchor: 'Petersen, De Norske Vikingesverd, type H', anchorUrl: 'https://id33158.securedata.net/svaerd/petersen/ptsn089h.html' },
   { id: 'lozenge', name: 'Lozenges', note: 'A skin of hammered silver wire, broken by small dark lozenges: after the lattice of Petersen’s type V.',
     anchor: 'Finnish Heritage Agency KM 15175:1' },

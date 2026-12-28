@@ -37,18 +37,12 @@ const PYRAMID = { a: 0.025, c: 0.0105, h: 0.031 };
 const crownTop = (style: VikingStyle) => POMMEL_HALF_HEIGHTS[style] - 2 * VIKING_POMMELS[style].upper.halfHeight + 0.0012;   // tucked a little into the guard
 type VikingStyle = 'pyramid' | 'lobed3' | 'lobed5';
 
-/**
- * Where the wire inlay finds the parts of a Viking pommel (its own coordinates): the upper guard's size, centre and
- * powers (its underside, and so the seam with the cap, follows from them), and the cap's top, point and taper.
- */
+// The wire beds on the procedural pommel while the fitted casting loads.
 export function vikingInlayFrame(style: VikingStyle) {
-  const { halfWidth, halfHeight, halfDepth } = VIKING_POMMELS[style].upper, top = crownTop(style);
+  const { halfWidth, halfHeight } = VIKING_POMMELS[style].upper;
   return {
-    upper: [halfWidth, halfHeight, halfDepth, POMMEL_HALF_HEIGHTS[style] - halfHeight] as const,
-    // |x/w|^px + |z/d|^pz + |y/h|^py = 1 (from d.x² + d.y² + d.z² = 1), and 1/py to solve for y.
-    pow: [2 / UPPER_POW.x, 2 / UPPER_POW.z, UPPER_POW.y / 2] as const,
-    // The pyramid's flat faces run between its two rounded ends: their straight half-length shrinks to the point.
-    crown: (style === 'pyramid' ? [top, top - PYRAMID.h, PYRAMID.a - PYRAMID.c, 0] : [top, top - 0.04, 0, 1]) as [number, number, number, number],
+    upper: [halfWidth, halfHeight, POMMEL_HALF_HEIGHTS[style] - halfHeight] as const,
+    crown: [crownTop(style), style === 'pyramid' ? 0 : 1] as const,
   };
 }
 

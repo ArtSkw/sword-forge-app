@@ -1,3 +1,4 @@
+import { VIKING_HALF } from './vikingHilt';
 import type { ArchetypeKey, GuardStyle, GuardTerminal, SwordConfig } from '../store/configStore';
 import { GUARD_DEFS } from '../presets/guardShapes';
 import { POMMEL_FORM } from '../presets/pommelProfiles';
@@ -69,7 +70,7 @@ export const showsEnamel = ({ grip, pommel }: SwordConfig) =>
 export const silverWire = ({ archetype, finish }: SwordConfig) =>
   archetype === 'armingSword' && finish.hardwareTone === 'gilt' && finish.gripMaterial === 'wire' && !finish.legacyGoldWire;
 
-export const BAR_HALF = { normanBar: .0067, imperialBar: .00535, cross: GUARD_DEFS.longBar.secY };
+export const BAR_HALF = { ...VIKING_HALF, normanBar: .0067, imperialBar: .00535, cross: GUARD_DEFS.longBar.secY };
 export const CAP_HALF = {
   normanCap: .0193, imperialCap: .02225, castillonTail: .048, milaneseTail: .036,
   longWheel: .027, longDisc: .027, longOrnate: .027, longTrefoil: .0275,

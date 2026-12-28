@@ -7,6 +7,7 @@ import { greatLeaf } from './greatLeaf';
 import { greatSeat, type GreatBar } from '../../lib/greatsword';
 import { BAR_HALF, type armingBar, type longswordBar } from '../../lib/hilt';
 import { BASTARD_SPAN, barHeight, type LateBar } from '../../lib/bastardHilt';
+import type { vikingGuard } from '../../lib/vikingHilt';
 import { fitMouth } from './fittings';
 import type { ArchetypeKey, GuardMm, GuardStyle, GuardTerminal, HardwareTone } from '../../store/configStore';
 import { engraveUniforms, setGuardEngraving, finerMetal, surface } from './surface';
@@ -441,7 +442,7 @@ type CrossguardProps = {
   leaf?: THREE.BufferGeometry;
   ring?: THREE.BufferGeometry;
   estocBar?: keyof typeof estocSeats;
-  bar?: ReturnType<typeof armingBar | typeof longswordBar>;
+  bar?: ReturnType<typeof armingBar | typeof longswordBar | typeof vikingGuard>;
   lateBar?: LateBar;
   bow?: THREE.BufferGeometry;
   greatBar?: GreatBar;
@@ -533,7 +534,7 @@ export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, greatBar
   const eng = useMemo(() => engraveUniforms('guard'), []);
   const hero = archetype === 'longsword';
   const stock = archetype === 'estoc' && !estocBar && !!cross;
-  const fitting = greatBar ?? (cross && (stock || lateBar === 'longBar' ? terminal : lateBar ?? estocBar ?? (archetype === 'vikingSword' ? 'bar' : bastard ? 'quillons' : longBar)));
+  const fitting = greatBar ?? (cross && (stock || lateBar === 'longBar' ? terminal : lateBar ?? estocBar ?? (archetype === 'vikingSword' ? longBar ?? 'bar' : bastard ? 'quillons' : longBar)));
   const drawnLong = !!cross && hero && !!longBar && longBar.startsWith('long');
   const round = drawnLong || fitting === 'castillonBar' || fitting === 'milaneseBar';
   // The écusson rises from the cross over the blade; a thick blade swells the cross's centre (fitToBlade).
@@ -572,7 +573,7 @@ export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, greatBar
   const greatStock = greatBar && style !== 'scottish' && (greatBar === terminal || greatBar === 'quatrefoilBar');
   const stockIron = bastard || !!greatStock && metal === 'iron';
   const bar = surface(metal, eng, inlaid ? 'guard' : undefined, {
-    hero: !fitting && !inlaid && finerMetal(archetype), fitting, bastard: stockIron, great: !!greatBar, wearId: style, barSpan: drawn ? def.width / 2 : undefined,
+    hero: !fitting && !inlaid && finerMetal(archetype), fitting, bastard: stockIron, great: !!greatBar, wearId: style, north: archetype === 'vikingSword', barSpan: drawn ? def.width / 2 : undefined,
   });
   const end = armEnd(def, terminal);
   const tipR = Math.max(end.sy, end.sz);
@@ -604,7 +605,8 @@ export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, greatBar
     : cross && drawnLong ? fitLongBar(cross, style, def, terminal, withEcusson && ecFaces)
     : cross && round ? fitRoundBar(cross, def.width, integral ? withEcusson && ecFaces : undefined)
     : cross && (lateBar || fitting === 'quillons') ? cross
-    : cross ? fitMouth(cross, blade.halfWidth) : buildGuardGeometry(def, terminal, hero, bastard || great || archetype === 'falchion'), [archetype, cross, greatBar, greatStock, stock, estocBar, seatZ, depth, billet, lateBar, fitting, round, drawn, drawnLong, style, blade.halfWidth, def, terminal, hero, bastard, great, integral, withEcusson, ecFaces]);
+    : cross ? fitMouth(cross, blade.halfWidth, fitting === 'vikingGicelin' || fitting === 'vikingCurved')
+    : buildGuardGeometry(def, terminal, hero, bastard || great || archetype === 'falchion'), [archetype, cross, greatBar, greatStock, stock, estocBar, seatZ, depth, billet, lateBar, fitting, round, drawn, drawnLong, style, blade.halfWidth, def, terminal, hero, bastard, great, integral, withEcusson, ecFaces]);
   const motif = GUARD_ENGRAVINGS[archetype], clear = greatBar ? greatBow ? .066 : .031 : clearCentre(block, withEcusson, rings);
   const reach = drawn ? engravedReach(def, terminal, blade.halfWidth) : drawnLong ? broadEngravedReach(def, terminal) : undefined;
   const boxes = useMemo(() => {
