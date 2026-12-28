@@ -46,4 +46,13 @@ export const OXIDE_REFLECTION = /* glsl */ `
             reflectedLight.indirectSpecular *= tint;
             reflectedLight.directSpecular *= tint;
           }
+          // Dark iron turned from every light mirrors only the dark floor and falls to flat black.
+          // It keeps a trace of the room, so the file marks and the form still read there.
+          if (hBlackK > .5) {
+            vec3 left = reflectedLight.indirectSpecular + reflectedLight.directSpecular;
+            float turned = 1. - abs(dot(normal, normalize(vViewPosition)));
+            reflectedLight.indirectSpecular += (blued ? vec3(.010, .0155, .028) : vec3(.0172, .018, .0195))
+              * exp(-max(left.r, max(left.g, left.b)) / .032)
+              * (.8 + .5 * turned + 1.1 * filing + .5 * pressure) * (1. - .6 * cavity);
+          }
         #endif`;
