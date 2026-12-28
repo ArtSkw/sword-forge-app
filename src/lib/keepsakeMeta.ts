@@ -121,6 +121,12 @@ export function loadClaimDialog() {
   return (dialogChunk ??= import('../components/forge/ClaimModal').catch((e) => { dialogChunk = null; throw e; }));
 }
 
+/** What Claim cannot open without: the dialog and the renderer that takes its pictures. */
+export async function loadClaim() {
+  const [dialog] = await Promise.all([loadClaimDialog(), import('./keepsakeRenderer')]);
+  return dialog;
+}
+
 /**
  * The dialog's and the renderer's code, the title plate's type and the forge's backdrop, fetched ahead (as the pointer
  * or the focus reaches "Keep this sword", or the More menu opens), so Claim opens at once.

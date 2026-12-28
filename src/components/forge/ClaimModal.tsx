@@ -116,9 +116,31 @@ type Geo = {
   segs: number; sb: { x: number; y: number; w: number }; line: number; links: number;
   done: { sb: number; line: number; links: number };
   title: number; set: Rect; solo: Rect; labels: number;
+  /** A phone on its side: the picture on the left, everything else in this column on the right */
+  side?: { x: number; w: number };
 };
 
+/** The finished set in a row, for the row's height: the card, and the other two at 0.6 of it (keepsakeRenderer.arrangeSet) */
+const ROW_ASPECT = 0.6 * META.study.aspect + META.card.aspect + 0.6 * META.wallpaper.aspect;
+
+/** A phone on its side has no height for the picture and the controls under it: they stand side by side. */
+function sideLayout(W: number, H: number): Geo {
+  const edge = 24, w = Math.min(320, Math.max(272, W * 0.36)), side = { x: W - edge - w, w };
+  const pic: Rect = { x: edge, y: 20, w: side.x - 2 * edge, h: H - 40 };
+  const mid = H / 2, top = mid - 76, sb = top + 58;          // tabs 44, button 56 and a line of 20, in the middle
+  const doneSb = mid - 8;                                     // the title hangs over it, the line and links under it
+  const gap = pic.w > 900 ? 64 : 18, rowH = Math.min(H - 72, (pic.w - 2 * gap) / ROW_ASPECT);
+  return {
+    P: false, W, H, side,
+    vf: pic, vfSet: pic, strip: { y: sb + 108, h: 32 },
+    segs: top + 7, sb: { x: side.x, y: sb, w }, line: sb + 74, links: sb + 108,
+    done: { sb: doneSb, line: doneSb + 74, links: doneSb + 108 },
+    title: H - doneSb + 20, set: { ...pic, y: (H - rowH) / 2, h: rowH }, solo: pic, labels: 0,
+  };
+}
+
 function layout(W: number, H: number): Geo {
+  if (W >= 560 && H <= 500 && W > H) return sideLayout(W, H);
   if (W < 700) {
     const w = W - 40;
     const set: Rect = { x: 28, y: 158, w: W - 56, h: H - 399 };
@@ -151,9 +173,8 @@ function layout(W: number, H: number): Geo {
   // Finished set (done): size from the actual 3-piece row width (matches keepsakeRenderer.arrangeSet) and centre the
   // entire composition vertically (title → 50 px → keepsakes → labels → 44 px → button/subtext/links) with equal top & bottom.
   const setW = W * 0.876, setGap = setW > 900 ? 64 : 18;
-  const arSum = 0.6 * META.study.aspect + META.card.aspect + 0.6 * META.wallpaper.aspect;
   const maxCardH = Math.max(160, Math.min(540, H - 366 - 88));
-  const cardH = Math.max(160, Math.min(maxCardH, (setW - 2 * setGap) / arSum));
+  const cardH = Math.max(160, Math.min(maxCardH, (setW - 2 * setGap) / ROW_ASPECT));
   const doneH = 86 + 50 + cardH + 54 + 44 + 132;
   const donePad = Math.max(36, Math.round((H - doneH) / 2));
   const title = donePad - 8;
@@ -324,7 +345,9 @@ function ClaimDialog() {
   const setBladeName = useConfigStore((s) => s.setBladeName);
   const { width: W, height: H } = useViewportSize();
   const G = useMemo(() => layout(W, H), [W, H]);
-  const P = G.P;
+  const P = G.P, compact = P || !!G.side;
+  /** On a phone's side the lines that otherwise run across the screen keep to the column. */
+  const column: CSSProperties = G.side ? { left: G.side.x, width: G.side.w } : {};
 
   const [RM] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [shareFiles] = useState(() => {
@@ -1071,7 +1094,7 @@ function ClaimDialog() {
       moves, fades in where it already stands, or slides beside the one it changes places with. */
   type Move = 'fly' | 'hold' | 'seat' | 'slide';
   type Place = { r: Rect; o: number; z: number; move?: Move; lit?: boolean; pick?: boolean; editable?: boolean };
-  const solo = (k: KeepsakeId) => fitIn(META[k].aspect, G.solo, P ? 'center' : 'bottom');
+  const solo = (k: KeepsakeId) => fitIn(META[k].aspect, G.solo, compact ? 'center' : 'bottom');
   const travel = RM ? 0 : Math.min(140, W * 0.13);
   const place = (k: KeepsakeId): Place => {
     const i = ORDER.indexOf(k);
@@ -1094,11 +1117,13 @@ function ClaimDialog() {
   // hole is the whole screen: the frame closes in from the edges with the camera, and opens out with it.
   const FULL: Rect = { x: 0, y: 0, w: W, h: H };
   const hr = hole ?? (!entered || closing ? FULL : places[cur].r);
+  // Where the panels meet they stand on whole pixels: between two of them a part of one shows as a hairline.
+  const mTop = Math.round(hr.y), mEnd = Math.round(hr.y + hr.h), mScale = (mEnd - mTop) / H;
   const maskPanels: CSSProperties[] = [
-    { transform: `translate3d(0, ${hr.y - H}px, 0)` },
-    { transform: `translate3d(0, ${hr.y + hr.h}px, 0)` },
-    { transform: `translate3d(${hr.x - W}px, ${hr.y}px, 0) scaleY(${hr.h / H})` },
-    { transform: `translate3d(${hr.x + hr.w}px, ${hr.y}px, 0) scaleY(${hr.h / H})` },
+    { transform: `translate3d(0, ${mTop - H}px, 0)` },
+    { transform: `translate3d(0, ${mEnd}px, 0)` },
+    { transform: `translate3d(${hr.x - W}px, ${mTop}px, 0) scaleY(${mScale})` },
+    { transform: `translate3d(${hr.x + hr.w}px, ${mTop}px, 0) scaleY(${mScale})` },
   ];
 
   // The frame: one gilt line and its four corner mounts on the hole's edge, moving with it.
@@ -1130,7 +1155,7 @@ function ClaimDialog() {
   const segAll = allHover && phase === 'choose';
   const tabline = {
     '--tx': `${segAll ? segW / 2 : ((activeSeg + 0.5) * segW) / ORDER.length}px`,
-    '--sx': segAll ? ((segW * 0.9) / 100).toFixed(3) : P ? '0.6' : '0.88',
+    '--sx': segAll ? ((segW * 0.9) / 100).toFixed(3) : compact ? '0.6' : '0.88',
   } as CSSProperties;
 
   // The button is as wide as its longest label, so it keeps its size as they change.
@@ -1173,7 +1198,8 @@ function ClaimDialog() {
       ref={rootRef}
       className="claim"
       data-state={stateAttr}
-      data-dev={P ? 'phone' : 'desktop'}
+      data-dev={compact ? 'phone' : 'desktop'}
+      data-side={G.side ? '' : undefined}
       data-inspect={inspect}
       role="dialog"
       aria-modal="true"
@@ -1191,7 +1217,7 @@ function ClaimDialog() {
       <canvas className="cl-embers" ref={embersRef} style={{ width: W, height: H }} aria-hidden="true" />
 
       {/* On desktop each keepsake of the finished set is named under it. */}
-      {!P && ORDER.map((k) => {
+      {!compact && ORDER.map((k) => {
         const p = places[k], on = phase === 'done' && !closing && p.o > 0;
         return (
           <div key={k} className="cl-label" data-move={p.move} style={{ transform: `translate3d(${p.r.x + p.r.w / 2}px, ${G.labels}px, 0)`, opacity: on ? 1 : 0 }} aria-hidden={!on}>
@@ -1230,7 +1256,7 @@ function ClaimDialog() {
                 </div>
                 <canvas className="cl-front" ref={(c) => { frontRefs.current[k] = c; }} />
                 {k !== 'card' && R && (
-                  <Plate k={k} b={base[k]} name={plate} sub={subtitle} editable={!!p.editable && !closing} exact={P && META[k].aspect > 1}
+                  <Plate k={k} b={base[k]} name={plate} sub={subtitle} editable={!!p.editable && !closing} exact={compact && META[k].aspect > 1}
                     onName={(v) => { setPlate(v); setBladeName(v); }} onEnter={() => snd('strike-finish', 1, 0.16)}
                     onEdit={(on) => { if (!on) editBox.current = null; if (k === 'study') setEditing(on); }} />
                 )}
@@ -1255,10 +1281,11 @@ function ClaimDialog() {
           clicking the keepsake brings the set back. */}
       {([-1, 1] as const).map((d) => {
         const at = look.at || look.from || 'card', wide = solo('study'), r = solo(at);
+        const inset = G.side ? 52 : 0;   // on a phone's side the picture takes the whole width: they stand on its edges
         const seen = SEEN(P), k = seen[seen.indexOf(at) + d], on = phase === 'done' && !!inspect && !closing && !!k;
         return (
           <div key={d} className="cl-nav" data-d={d < 0 ? 'prev' : 'next'} data-on={on || undefined} inert={!on || undefined}
-            style={{ transform: `translate3d(${d < 0 ? wide.x : wide.x + wide.w}px, ${r.y + r.h / 2}px, 0)` }}>
+            style={{ transform: `translate3d(${(d < 0 ? wide.x : wide.x + wide.w) - d * inset}px, ${r.y + r.h / 2}px, 0)` }}>
             <button ref={(el) => { navRefs.current[d] = el; }} type="button" onClick={() => stepTo(d)}
               aria-label={k ? `${d < 0 ? 'Previous' : 'Next'}: ${META[k].name}` : undefined}>
               <span className="cl-nav-in" aria-hidden="true">
@@ -1276,13 +1303,13 @@ function ClaimDialog() {
 
       <div className="cl-flare" ref={flareRef} aria-hidden="true" />
 
-      <div className="cl-title" data-on={(phase === 'done' && !closing) || undefined} data-long={title.length > 20 || undefined} style={{ top: G.title }}>
+      <div className="cl-title" data-on={(phase === 'done' && !closing) || undefined} data-long={title.length > 20 || undefined} style={{ ...column, [G.side ? 'bottom' : 'top']: G.title }}>
         <h2 className="cl-name">{title}</h2>
         <div className="cl-rule" aria-hidden="true" />
         <p className="cl-sub"><span className="cl-yours">is yours.</span></p>
       </div>
 
-      <div className="cl-strip ui in-forging" style={{ top: G.strip.y, height: G.strip.h }} aria-hidden="true">
+      <div className="cl-strip ui in-forging" style={{ ...column, top: G.strip.y, height: G.strip.h }} aria-hidden="true">
         {ORDER.map((k, i) => (
           <i key={k} className="cl-slot" data-active={(phase === 'forging' && i === idx && !items[k]) || undefined} data-full={!!items[k] || undefined}
             style={{ width: G.strip.h * META[k].aspect, height: G.strip.h }}>
@@ -1308,7 +1335,7 @@ function ClaimDialog() {
               onClick={() => select(k)}
               onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && k === sel) { e.preventDefault(); strike(); } }}
             >
-              {P ? SHORT[k] : META[k].name}
+              {compact ? SHORT[k] : META[k].name}
             </button>
           );
         })}
@@ -1341,13 +1368,13 @@ function ClaimDialog() {
         </div>
       </div>
 
-      <p className="cl-line" style={{ top: phase === 'done' ? G.done.line : G.line }}>
+      <p className="cl-line" style={{ ...column, top: phase === 'done' ? G.done.line : G.line }}>
         <span className="cl-meta ui in-choose" style={{ '--d': '680ms' } as CSSProperties}>{error || fact}</span>
         <span className="cl-verb ui in-forging"><span key={verb} className="cl-swap">{verb}</span></span>
         <span className="cl-meta ui in-done" style={{ '--d': '500ms' } as CSSProperties}>{fact}</span>
       </p>
 
-      <div className="cl-links ui in-done" style={{ top: G.done.links, '--d': '420ms' } as CSSProperties} inert={phase !== 'done' || closing || undefined}>
+      <div className="cl-links ui in-done" style={{ ...column, top: G.done.links, '--d': '420ms' } as CSSProperties} inert={phase !== 'done' || closing || undefined}>
         {canShare && <button type="button" className="cl-link" onClick={share}>Share</button>}
         <button type="button" className="cl-link" onClick={copyLink}>Copy link</button>
       </div>

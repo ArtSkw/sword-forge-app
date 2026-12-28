@@ -4,6 +4,7 @@ import { Lightformer } from '@react-three/drei';
 import * as THREE from 'three';
 import { LOW_TIER } from '../../lib/tier';
 import { fireOnScreen, readFire } from '../../lib/forgeFire';
+import { useContextRestored } from './useContextRestored';
 import { snoise } from '../../lib/noise';
 import { getLiveKeepsakeMood, setKeepsakeLightingSync, type KeepsakeMood } from '../../lib/keepsakeSource';
 import { claimCamera } from '../../lib/claimCamera';
@@ -310,6 +311,7 @@ function SplitEnvironment({ fire, steady, resolution, gain, cover, setWorkshop, 
 
 export function ForgeLighting({ inspect = false }: { inspect?: boolean }) {
   const { size, camera } = useThree();
+  const restored = useContextRestored();
   const fov = (camera as THREE.PerspectiveCamera).fov;
   // The fire's place on screen, in steps (a resize re-renders the environment only when it moves visibly).
   const ndc = fireOnScreen(size.width, size.height);
@@ -452,7 +454,7 @@ export function ForgeLighting({ inspect = false }: { inspect?: boolean }) {
       {/* Captured once (again after a resize moves the fire); summed every frame with the fire's level and the
           workshop's share; turned with the view above. */}
       <SplitEnvironment
-        resolution={LOW_TIER ? 128 : 256} gain={fireGain} cover={cover} setWorkshop={setWorkshopCover} captureKey={`${fx}|${fy}`}
+        resolution={LOW_TIER ? 128 : 256} gain={fireGain} cover={cover} setWorkshop={setWorkshopCover} captureKey={`${fx}|${fy}|${restored}`}
         fire={<>
           <Room hearth={hearth} part="fire" />
           {/* The hearth itself, deep in the room where it shows on screen */}
