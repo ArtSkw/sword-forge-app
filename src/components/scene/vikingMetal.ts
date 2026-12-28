@@ -8,9 +8,6 @@ const marks: Partial<Record<Fitting, number>> = {
 };
 export const northernMark = (part?: Fitting) => part ? marks[part] ?? 0 : 0;
 
-// The inside of the guard can be left filed or worked like the sides.
-const INLAY_HAND_FACE = true;
-
 // The pale alloy of A456: brown in the beds, bright where the hand and the cloth rub.
 const castBronze = `vec3 alloy = mix(vec3(.275,.148,.061), vec3(.568,.352,.163), rub);
             diffuseColor.rgb = alloy * (1. - .64 * bed + .08 * hCast + .19 * strokes - .42 * pits);
@@ -224,19 +221,10 @@ export const northernInlay = /* glsl */ `
       float rise = 0., rivet = 0.;
       bool crown = false;
       float joint = 100., strand = 0., laidWidth = .73;
-      float inside = 0., rubbed = 0.;
       #ifdef SURF_NORSE
         vec2 xy = mm.xy;
         float ax = abs(xy.x);
         vec2 laid = vWire.xy * vec2(160.,56.) - vec2(80.,16.);
-        if (${INLAY_HAND_FACE} && !lozenge && palm > .5) {
-          at = mm.xz;
-          extent = vec2(100.,10.5);
-          spacing = upperBar ? 3.06 : 2.45;
-          inside = smoothstep(.5,.96,palm) * smoothstep(1.7,2.4,seat);
-          if (pyramid && vWire.z < .1) inside = 0.;
-          rubbed = 1. - smoothstep(2.,21.,seat);
-        } else {
         #if SURF_INLAY == 1
           at = laid;
           if (uNorse == 4 || uNorse == 6) {
@@ -423,7 +411,7 @@ export const northernInlay = /* glsl */ `
       float cordMask = 1.;
       #ifdef SURF_NORSE
         cordMask = 1. - smoothstep(.05,.5,barFlat);
-        wall = max(inside, wall * cordMask);
+        wall *= cordMask;
       #endif
       float age = smoothstep(.4,.95,aTarnish);
       float keep = (1. - .73 * age) * (1. - .91 * aRust);
@@ -458,7 +446,7 @@ export const northernInlay = /* glsl */ `
           fill = mix(fill, 1. - smoothstep(-edge,edge,cut),fine);
           grain = cos(15.07964 * local.x) * (1. - smoothstep(.077,.19,pixel.x)) * fine;
         }
-        float wear = (.09 + .24 * aWear + .16 * rubbed) * hand * hand * fine;
+        float wear = (.09 + .24 * aWear) * hand * hand * fine;
         vec3 silver = mix(vec3(.345,.336,.309),vec3(.22,.193,.15),age)
                     * (1. + .22 * (hand-.5) * fine + .16 * hFiled - .18 * (1. - sTarnMap) + .046 * grain);
         float copper = smoothstep(-.04,.82, .52 * hCast + .4 * hFiled + .95 * (sDetail-.5) + .13 * (hand-.5) * fine);
