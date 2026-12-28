@@ -1,18 +1,15 @@
 import * as THREE from 'three';
 import { markWarmedPrograms, surface } from './surface';
-import { unmadeSteels } from './steel';
+import { openingSteel, unmadeSteels } from './steel';
 import { emberMaterials } from './ember';
 import { interaction } from '../../lib/anchors';
+import { SWORD_TYPE_ORDER } from '../../presets/swordTypes';
 import { useConfigStore, type ArchetypeKey } from '../../store/configStore';
 
-// Every shader program the sword can ask for, built ahead of use. A part's material is made when the part first
-// shows (a knob, a wire grip, pattern-welded steel) and disposed when the part is swapped out, its program with it;
-// each time, the program was compiled on the main thread as it appeared (up to 230 ms on a fast laptop, 680 ms
-// with a cold shader cache): a visible hitch on the click. Once the sword has faded in, these stand-in materials
-// compile every program in the background (KHR_parallel_shader_compile), one at a time while the browser is idle,
-// and stay alive for the session, so no program is ever dropped and no choice compiles again.
-// The sword's own first materials compiled during its fade-in, while they were transparent: the programs here are
-// the opaque ones that every later material asks for.
+// Every shader program the sword can ask for, built ahead of use.
+// Priority tier (the ~20 programs worn by the opening Form of all 7 sword types) compiles first during
+// EntryScreen so switching between any sword type on a cold load never stalls on GLSL compilation.
+// Remaining edit-mode variants compile gently in idle afterwards, and stay alive in KEEP for the session.
 
 const GEO = new THREE.BufferGeometry();
 GEO.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.001, 0, 0, 0, 0.001, 0], 3));
@@ -30,7 +27,37 @@ function standard(s: ReturnType<typeof surface> | null, params: THREE.MeshStanda
 // Kept for the session: their programs stay referenced, so swapping parts never drops one.
 const KEEP: THREE.Material[] = [];
 
-function materials(first: ArchetypeKey): THREE.Material[] {
+/** The exact fitting & grip shaders worn by each sword type's opening Form. */
+function openingFittings(type: ArchetypeKey): THREE.Material[] {
+  switch (type) {
+    case 'armingSword':
+      return [standard(surface('iron', undefined, undefined, { fitting: 'cross' })), standard(surface('leather', undefined, undefined, { fitting: 'grip' }))];
+    case 'longsword':
+      return [standard(surface('iron', undefined, undefined, { hero: true })), standard(surface('leather', undefined, undefined, { wrap: 'cord', hero: true }))];
+    case 'bastardSword':
+      return [standard(surface('iron', undefined, undefined, { fitting: 'quillons', bastard: true })), standard(surface('leather', undefined, undefined, { fitting: 'waist', bastard: true }))];
+    case 'vikingSword':
+      return [
+        standard(surface('iron', undefined, 'guard', { fitting: 'bar', north: true })),
+        standard(surface('iron', undefined, 'pommel', { fitting: 'pyramid', north: true })),
+        standard(surface('leather', undefined, undefined, { fitting: 'binding', north: true })),
+      ];
+    case 'falchion':
+      return [standard(surface('copper', undefined, undefined, { fitting: 'conyers' })), standard(surface('leather', undefined, undefined, { fitting: 'ash' }))];
+    case 'estoc':
+      return [standard(surface('iron', undefined, undefined, { fitting: 'hooks' })), standard(surface('leather', undefined, undefined, { fitting: 'saddleHide' }))];
+    case 'greatsword':
+      return [standard(surface('iron', undefined, undefined, { fitting: 'toledoBar' })), standard(surface('leather', undefined, undefined, { fitting: 'toledoHide' }))];
+  }
+}
+
+function materials(first: ArchetypeKey): { priority: THREE.Material[]; rest: THREE.Material[] } {
+  const order = [first, ...SWORD_TYPE_ORDER.filter((k) => k !== first)];
+  const priorityRaw: THREE.Material[] = [
+    ...order.flatMap((t) => [openingSteel(t), ...openingFittings(t)]),
+    ...emberMaterials(),
+  ];
+
   const long = () => [
     standard(surface('iron', undefined, undefined, { hero: true })), standard(surface('copper', undefined, undefined, { hero: true })),
     standard(surface('leather', undefined, undefined, { wrap: 'cord', hero: true })),
@@ -75,10 +102,8 @@ function materials(first: ArchetypeKey): THREE.Material[] {
     standard(surface('leather', undefined, undefined, { fitting: 'ash' })),
   ];
   const own = first === 'longsword' ? long : first === 'vikingSword' ? viking : first === 'estoc' ? estoc : first === 'bastardSword' ? bastard : first === 'greatsword' ? great : first === 'falchion' ? falchion : fitted;
-  // The sword on screen first (its modelled fittings may still be on their way), then roughly in the order people
-  // reach the rest: tones and finishes, then grips, then the rarer parts.
-  return [
-    ...own(), ...emberMaterials(),
+  const restRaw: THREE.Material[] = [
+    ...own(),
     standard(surface('iron')), standard(surface('copper')),
     standard(surface('iron', undefined, undefined, { quiet: true })), standard(surface('copper', undefined, undefined, { quiet: true })),
     ...unmadeSteels(first), ...[long, fitted, viking, estoc, bastard, great, falchion].filter((set) => set !== own).flatMap((set) => set()),
@@ -90,14 +115,28 @@ function materials(first: ArchetypeKey): THREE.Material[] {
     standard(surface('leather')), standard(null),
     standard(surface('iron', undefined, 'guard')), standard(surface('iron', undefined, 'pommel')),
   ];
+
+  // Deduplicate by program cache key so priority programs are never compiled a second time.
+  const seen = new Set<string>();
+  const dedup = (list: THREE.Material[]) => list.filter((m) => {
+    const k = m.customProgramCacheKey?.();
+    if (!k) return true;
+    const tag = `${m.type}|${k}|${'clearcoat' in m ? (m as THREE.MeshPhysicalMaterial).clearcoat > 0 : 0}|${'map' in m ? !!(m as THREE.MeshStandardMaterial).map : 0}`;
+    if (seen.has(tag)) return false;
+    seen.add(tag);
+    return true;
+  });
+  return { priority: dedup(priorityRaw), rest: dedup(restRaw) };
 }
 
-// Wait until the browser is idle and the user is not mid-glide, dragging, or opening the scroll,
-// so background shader compilation never steals a frame on browsers without parallel compile.
-const idle = () => new Promise<void>((resolve) => {
+// Fast single-frame yield while behind EntryScreen (CSS animations run on the compositor, so the 20 opening
+// shaders finish in ~1 s without blocking clicks), then gentle idle pacing once the user is in the live forge.
+const pace = (urgent: boolean) => new Promise<void>((resolve) => {
   const step = () => {
-    const busy = interaction.gliding || interaction.dragging || useConfigStore.getState().reading;
+    const s = useConfigStore.getState();
+    const busy = s.entered && (interaction.gliding || interaction.dragging || s.reading);
     if (busy) { setTimeout(step, 160); return; }
+    if (urgent && !s.entered) { requestAnimationFrame(() => resolve()); return; }
     if ('requestIdleCallback' in window) requestIdleCallback(() => resolve(), { timeout: 400 });
     else setTimeout(resolve, 60);
   };
@@ -110,13 +149,20 @@ const warmed = new WeakSet<THREE.WebGLRenderer>();
 export async function warmPrograms(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, first: ArchetypeKey) {
   if (warmed.has(gl)) return;
   warmed.add(gl);
-  const list = materials(first);
+  const { priority, rest } = materials(first);
   if (import.meta.env.DEV) {
-    markWarmedPrograms(list.map((m) => m.customProgramCacheKey?.()).filter((k): k is string => !!k));
+    markWarmedPrograms([...priority, ...rest].map((m) => m.customProgramCacheKey?.()).filter((k): k is string => !!k));
   }
   const mesh = new THREE.Mesh(GEO);
-  for (const m of list) {
-    await idle();
+  for (const m of priority) {
+    await pace(true);
+    if (gl.getContext().isContextLost()) return;
+    KEEP.push(m);
+    mesh.material = m;
+    await gl.compileAsync(mesh, camera, scene);
+  }
+  for (const m of rest) {
+    await pace(false);
     if (gl.getContext().isContextLost()) return;
     KEEP.push(m);
     mesh.material = m;

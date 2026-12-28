@@ -113,6 +113,9 @@ interface ConfigStore {
   // Phones: the edit sheet's height in px, so the camera frames the sword in the space above it.
   sheetPx: number;
   setSheetPx: (px: number) => void;
+  // True once the user has passed the entry screen; before then, Scene mounts hidden behind it to pre-warm.
+  entered: boolean;
+  setEntered: (on: boolean) => void;
 }
 
 // A type opens on its first Form (the most iconic one).
@@ -165,6 +168,8 @@ export const useConfigStore = create<ConfigStore>((set) => ({
   setCovered: (on) => set({ covered: on }),
   sheetPx: 200,
   setSheetPx: (px) => set({ sheetPx: px }),
+  entered: false,
+  setEntered: (on) => set({ entered: on }),
 }));
 
 // The address and the sword keep together. A link opened in this tab (pasted over the address, or Back) brings its

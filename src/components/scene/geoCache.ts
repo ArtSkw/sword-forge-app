@@ -24,6 +24,13 @@ function evict() {
   }
 }
 
+/** Pre-populates a geometry in the cache ahead of first render (used during EntryScreen for all 7 opening blades). */
+export function warmCachedGeometry(key: string, build: () => THREE.BufferGeometry) {
+  if (cache.has(key)) return;
+  cache.set(key, { geo: build(), refs: 0 });
+  evict();
+}
+
 /**
  * Returns a cached BufferGeometry for `key` (or builds it once via `build`).
  * If `build()` returns `shared` (an unmodified loaded GLB owned by fittings.ts), it bypasses the cache

@@ -408,7 +408,17 @@ function warmSets(gl: WebGLRenderer | null, sets: Assembly[]) {
 
 /** Starts loading the startup sword's fittings as soon as the scene chunk arrives (during the entry screen). */
 export function prefetchStartupSword(config: SwordConfig) {
-  warmSets(null, fittingSets(config));
+  const first = fittingSets(config);
+  warmSets(null, first);
+  // Once the opening sword's 3-4 files are requested, immediately queue the remaining 6 opening Forms
+  // (~2.5 MB desktop / ~0.9 MB mobile total) during EntryScreen so switching types on first entry never stalls.
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  if (conn?.saveData) return;
+  Promise.all(first.map((s) => s.request())).then(() => {
+    for (const key of SWORD_TYPE_ORDER) {
+      if (key !== config.archetype) warmSets(null, fittingSets(typeConfig(key)));
+    }
+  });
 }
 
 /** Warms the initial Form of a sword type (hover/focus on its card, or background idle prefetch). */
@@ -422,28 +432,19 @@ export function prepareForm(gl: WebGLRenderer | null, config: SwordConfig, formI
   if (form) warmSets(gl, fittingSets(applyForm(config, form)));
 }
 
-const idlePause = () => new Promise<void>((resolve) => {
-  const check = () => {
-    if (interaction.gliding || interaction.dragging) { setTimeout(check, 180); return; }
-    if ('requestIdleCallback' in window) requestIdleCallback(() => resolve(), { timeout: 600 });
-    else setTimeout(resolve, 120);
-  };
-  check();
-});
-
 const prefetchedRenderers = new WeakSet<WebGLRenderer>();
 
-/** Gently warms the opening Form of every other sword type in idle, so switching types feels instant. */
+/** Ensures the opening Form of all 7 sword types is fetched and its relief/cut maps are uploaded to the GPU (1 per frame). */
 export async function prepareAllArchetypesIdle(gl: WebGLRenderer, current: ArchetypeKey) {
   if (prefetchedRenderers.has(gl)) return;
   prefetchedRenderers.add(gl);
   const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-  if (conn?.saveData) return;
-  for (const key of SWORD_TYPE_ORDER) {
-    if (key === current) continue;
-    await idlePause();
-    if (gl.getContext().isContextLost()) return;
-    const sets = fittingSets(typeConfig(key));
+  const order = conn?.saveData ? [current] : [current, ...SWORD_TYPE_ORDER.filter((k) => k !== current)];
+  // Fetch in small parallel batches of 2 types so all 19 opening files finish during EntryScreen
+  // while textures stream onto the GPU at 1 per idle frame via queueTextureUpload.
+  for (let i = 0; i < order.length; i += 2) {
+    const batch = order.slice(i, i + 2);
+    const sets = batch.flatMap((key) => fittingSets(typeConfig(key)));
     await Promise.all(sets.map((s) => s.request()));
     if (gl.getContext().isContextLost()) return;
     for (const set of sets) {
