@@ -1,19 +1,20 @@
 import type { ArchetypeKey } from '../store/configStore';
 
 // Guard engravings: one bold motif on each arm, chosen from the sword type's own period, cut by hand and filled (dark
-// on bright metal, bright on dark iron), or chiselled in relief. The motifs are rows of one atlas (public/textures/engrave-guard.webp, Codex
-// ImageGen), each 8 times as wide as it is tall; `aspect` is how much of its row a motif
+// on bright metal, bright on dark iron), or chiselled in relief. The motifs are rows of one atlas
+// (public/textures/engrave-motifs.webp, drawn with Codex ImageGen), kept as the distance to the line's edge so they stay
+// smooth at any size. Each row is 4 times as wide as it is tall; `aspect` is how much of its row a motif
 // takes (its box, width over height), `line` its typical stroke as a share of the box's height (measured on the
 // atlas). Plain data: no three.js here.
 
-export const ENGRAVE_ROWS = 9;
+export const ENGRAVE_ROWS = 6;
 const CELL = {
   knot: { row: 0, aspect: 3.91, line: 0.105 },
-  spray: { row: 0, aspect: 3.75, line: 0.09 },
-  dragon: { row: 5, aspect: 3.29, line: 0.066 },
-  writhen: { row: 6, aspect: 3.98, line: 0.082 },
-  dragonHead: { row: 7, aspect: 2.82, line: 0.082 },
-  monster: { row: 8, aspect: 3.51, line: 0.105 },
+  spray: { row: 1, aspect: 3.75, line: 0.09 },
+  dragon: { row: 2, aspect: 3.29, line: 0.066 },
+  writhen: { row: 3, aspect: 3.98, line: 0.082 },
+  dragonHead: { row: 4, aspect: 2.82, line: 0.082 },
+  monster: { row: 5, aspect: 3.51, line: 0.105 },
 } as const;
 export type EngraveCell = (typeof CELL)[keyof typeof CELL];
 
@@ -44,8 +45,8 @@ export const GUARD_ENGRAVINGS: Record<ArchetypeKey, GuardEngraving> = {
     anchor: 'Wallace Collection A468', anchorUrl: 'https://wallacelive.wallacecollection.org/eMP/eMuseumPlus?service=ExternalInterface&module=collection&viewType=detailView&objectId=60961' },
 };
 
-// The face of a wheel, disc or ornate pommel: a cross flory in a ring (public/textures/engrave-medallion.webp: R the
-// cut, G the field that takes enamel), as large as the flat it sits on: inside the raised boss of a wheel and of an
+// The face of a wheel, disc or ornate pommel: a cross flory in a ring (public/textures/engrave-face.webp: R the
+// cut, G the field that takes enamel, both as the distance to their edge), as large as the flat it sits on: inside the raised boss of a wheel and of an
 // ornate pommel, across the flat face of a disc (radius in m).
 export const MEDALLION_RADIUS = { wheel: 0.0100, ornate: 0.0090, disc: 0.0180 } as const;
 export const ENGRAVED_FACE_NOTE = 'A cross flory in a ring, cut into the face and filled: black on bright metal, bright on dark iron.';
@@ -64,6 +65,6 @@ export const ENGRAVE_MIN_LINE = 0.0006;
 
 if (import.meta.env.DEV) {
   for (const [type, e] of Object.entries(GUARD_ENGRAVINGS)) for (const c of [e.left, e.right]) {
-    if (!(c.row >= 0 && c.row < ENGRAVE_ROWS && c.aspect > 1 && c.aspect <= 8)) console.error(`engravings: ${type} has a cell outside the atlas`, c);
+    if (!(c.row >= 0 && c.row < ENGRAVE_ROWS && c.aspect > 1 && c.aspect <= 4)) console.error(`engravings: ${type} has a cell outside the atlas`, c);
   }
 }

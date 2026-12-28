@@ -628,8 +628,8 @@ export function Crossguard({ cross, leaf, ring, estocBar, lateBar, bow, greatBar
       const centre = estocBar === 'dragons' ? .0295 : Math.max(.023, clear) + length / 2;
       return { row: cell.row, centre, length, height };
     };
-    return { left: box(motif.left), right: box(motif.right), text: motif.text, relief: !!motif.relief, rows: hero ? 1 : ENGRAVE_ROWS };
-  }, [hero, engraved, def, terminal, motif, clear, reach, cross, estocBar, stock, lateBar]);
+    return { left: box(motif.left), right: box(motif.right), text: motif.text, relief: !!motif.relief, rows: ENGRAVE_ROWS };
+  }, [engraved, def, terminal, motif, clear, reach, cross, estocBar, stock, lateBar]);
   useLayoutEffect(() => setGuardEngraving(eng, boxes, tone === 'darkIron'), [eng, boxes, tone]);
   const wrapped = blade.ricasso?.cover === 'leather';
   const root = useMemo(() => greatBar && withEcusson ? armFace(geo, 0) : undefined, [greatBar, withEcusson, geo]);

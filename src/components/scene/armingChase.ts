@@ -51,13 +51,15 @@ vec3 rosette(vec2 p) {
 vec2 chaseSlope(vec2 p, vec2 slope) {
   return vec2(dot(dFdx(p), slope), dot(dFdy(p), slope));
 }
+#endif
+#endif
+#ifdef SURF_ENGRAVE
 vec3 cutNormal(vec3 n, vec2 slope) {
   vec3 x = dFdx(-vViewPosition), y = dFdy(-vViewPosition);
   vec3 a = cross(y, n), b = cross(n, x);
   float det = dot(x, a);
   return normalize(abs(det) * n - sign(det) * (a * slope.x + b * slope.y));
 }
-#endif
 #endif`;
 
 export const chasing = /* glsl */ `
