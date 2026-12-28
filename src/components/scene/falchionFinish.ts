@@ -2,7 +2,6 @@
 // The two discs use their own charts. The dragons and the guilloche are projected
 // separately so a feather can run all the way into a turned tip.
 export const falchionCuts = /* glsl */ `
-    vec2 eSlope = vec2(0.);
     bool cutSlope = uEngOn.x > 2.5;
     if (uEngOn.x > 2.5) {
       vec3 n = normalize(vSurfNormal);
@@ -25,6 +24,15 @@ export const falchionCuts = /* glsl */ `
       }
       vec3 cut = texture2D(uEngMap, uv).rgb;
       vec3 rim = texture2D(uEngMap, uv, 1.72).rgb;
+      float lip = 1.;
+      if (wheel) {
+        // The medallion is kept as distances: drawn sharp for the cut, broad for its lip.
+        float soft = max(.02, .75 * fwidth(cut.r));
+        vec2 d = cut.rg;
+        lip = 4. * (1. - smoothstep(.04, .15, min(abs(d.r - .5), abs(d.g - .5))));
+        cut = vec3(1. - smoothstep(.5 - soft, .5 + soft, d.r), smoothstep(.5 - soft, .5 + soft, d.g), 0.);
+        rim = vec3(1. - smoothstep(.3, .7, d.r), smoothstep(.3, .7, d.g), 0.);
+      }
       float ink = (1. - cut.r) * show;
       float touch = surfNoise(p * .41);
       float depth = mix(1., .42, aRust) * (1. - .29 * hEdge) * (.77 + .42 * touch);
@@ -35,10 +43,10 @@ export const falchionCuts = /* glsl */ `
       eWall = abs(cut.g - rim.g) * show;
       if (durham) {
         // Small losses start on exposed edges of the cells.
-        float lip = smoothstep(.025, .27, bed - rim.g);
-        float chip = smoothstep(.62, .83, touch + .21 * hT.b) * lip;
+        float worn = smoothstep(.025, .27, bed - rim.g);
+        float chip = smoothstep(.62, .83, touch + .21 * hT.b) * worn;
         sField *= 1. - chip * (.84 + .16 * aPatina);
-        eWall += bed * (.19 * touch + .08 * hT.b + .21 * lip);
+        eWall += bed * (.19 * touch + .08 * hT.b + .21 * worn);
       }
       float pressure = smoothstep(.05 + .23 * touch, .94, ink);
       float etch = uEngOn.w < 1.5 ? pressure * (.61 + .24 * touch) : ink;
@@ -51,10 +59,11 @@ export const falchionCuts = /* glsl */ `
       // the reserve. Pool it into a shallow convex surface in each cell.
       vec2 texel = wheel ? vec2(.0038) : vec2(.00125, .00250);
       vec2 du = vec2(texel.x, 0.), dv = vec2(0., texel.y);
-      vec2 height = uEngOn.w < 1.5 ? vec2(.46 + .25 * touch, -.79) : vec2(.32, -.47);
+      vec2 height = uEngOn.w < 1.5 ? vec2(.46 + .25 * touch, -.79) : wheel ? vec2(-.6, -.8) : vec2(.32, -.47);
       vec2 slope = vec2(
         dot(texture2D(uEngMap, uv + du).rg - texture2D(uEngMap, uv - du).rg, height),
         dot(texture2D(uEngMap, uv + dv).rg - texture2D(uEngMap, uv - dv).rg, height));
+      slope *= lip;
       vec2 dx = dFdx(uv) / texel, dy = dFdy(uv) / texel;
       if (durham) {
         vec2 cell = (uv - vec2(uv.x < .5 ? .25 : .75, .44)) * vec2(96.8, 48.4);
@@ -205,26 +214,15 @@ export const falchionPolish = /* glsl */ `
 
 export const falchionDragon = /* glsl */ `
         {
-          // A shallow flat floor and two polished walls. Sample the lips
-          // across the drawing, even when the arm turns away from us.
-          vec2 stepUV = vec2(.0028, .0224 / uEngOn.w);
-          vec2 x = vec2(stepUV.x, 0.), y = vec2(0., stepUV.y);
-          vec4 lips = vec4(texture2D(uEngMap, eUv+x, 1.).r, texture2D(uEngMap, eUv-x, 1.).r,
-                           texture2D(uEngMap, eUv+y, 1.).r, texture2D(uEngMap, eUv-y, 1.).r);
-          vec2 grad = lips.xz - lips.yw;
-          vec2 dx = dFdx(eUv) / stepUV, dy = dFdy(eUv) / stepUV;
-          float resolve = 1. - smoothstep(1.2, 3.8, max(length(dx), length(dy)));
-          float depth = mix(1. - dot(lips, vec4(.25)), eInk, .39) * eIn;
-          float bed = smoothstep(.47, .93, depth) * (1. - .43 * aRust);
-          float bevel = smoothstep(.06, .36, depth) * (1. - bed);
+          // A shallow flat floor and two polished walls.
+          float bed = smoothstep(.25 * eSoft, 1.1 * eSoft, eDist.x) * eIn * (1. - .43 * aRust);
+          float bevel = smoothstep(-.7 * eSoft, .2 * eSoft, eDist.x) * eIn * (1. - bed);
           eKeep = 0.;
           sCut = .22 * bed;
           eCol = diffuseColor.rgb * (.78 + .19 * eN2);
           diffuseColor.rgb *= 1. + .17 * bevel - .64 * bed;
           hRough += .08 * bed - .105 * bevel;
           eHalo = 0.;
-          cutSlope = true;
-          eSlope = vec2(dot(dx, grad), dot(dy, grad)) * .65 * eIn * resolve * (1. - .42 * aRust);
         }`;
 
 export const falchionLight = /* glsl */ `

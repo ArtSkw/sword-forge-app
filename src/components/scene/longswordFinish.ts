@@ -164,8 +164,7 @@ export const HORN_GLOSS = /* glsl */ `
     reflectedLight.directSpecular *= gloss + .054;
   }`;
 
-// A spray for the two arms and the small punch on the Castillon blade.
-// Closed curves let the burin turn from a hairline onto its full edge.
+// The small punch on the Castillon blade.
 let cuts: THREE.CanvasTexture | undefined;
 export function longswordCuts() {
   if (cuts) return cuts;
@@ -176,11 +175,6 @@ export function longswordCuts() {
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = '#000';
-  ctx.fill(new Path2D('M8 68 Q45 43 90 61 C165 92 197 30 277 56 Q336 77 395 64 Q346 88 269 65 C196 42 160 103 86 69 Q51 52 8 68'));
-  ctx.fill(new Path2D('M42 47 Q80 42 98 21 Q95 36 87 40 Q123 14 157 27 Q132 27 119 43 Q143 34 162 44 Q105 62 81 49Z'));
-  ctx.fill(new Path2D('M130 90 Q188 62 211 74 Q225 78 250 75 Q241 83 230 84 Q270 90 313 103 Q269 115 207 94 Q220 104 235 109 Q206 111 182 96 Q165 86 130 90'));
-  ctx.fill(new Path2D('M227 41 Q272 34 291 17 L285 32 Q325 8 358 14 Q334 18 323 33 Q354 23 385 35 Q348 38 340 51 Q315 56 280 44 Q259 38 227 41'));
-  ctx.fill(new Path2D('M335 82 Q376 75 398 53 Q420 35 463 51 Q436 55 425 70 Q408 93 358 105 Q387 86 393 75Z'));
   for (const sign of [-1, 1]) {
     ctx.setTransform(sign, 0, 0, 1, 832, 0);
     ctx.fill(new Path2D('M0 5 Q23 28 11 50 Q5 62 5 79 L0 79Z M10 78 C12 20 73 38 45 70 C47 50 21 51 18 78Z M9 86 Q13 100 29 99 Q21 110 6 96 L0 120 L0 86Z'));

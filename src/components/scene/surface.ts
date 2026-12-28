@@ -1,3 +1,4 @@
+import { HOT_METAL, heatOf } from './ember';
 import { ESTOC_CORD, ESTOC_WIRE, ESTOC_WOOD, ESTOC_GILT } from './estocFinish';
 import { LONG_FILE, LONG_CORD, FISHTAIL_METAL, HIDE_LAP, HORN, HORN_GLOSS, LILY, PEEN_FLATS, longswordCuts } from './longswordFinish';
 import { chaseTools, chasing } from './armingChase';
@@ -82,9 +83,9 @@ function requestToolMarks() {
 export type Wrap = 'strip' | 'cord' | 'wire';
 // The helix pitch of each wrap (m per turn), as built in Grip.tsx.
 const WRAP: Record<Wrap, { index: number; pitch: number }> = { strip: { index: 1, pitch: 0.017 }, cord: { index: 2, pitch: 0.0021 }, wire: { index: 3, pitch: 0.0013 } };
-// Engravings: the guard's motifs (one atlas, presets/engravings.ts; light = the metal, dark = the cut) and the pommel
-// face's medallion (R the cut, G the field that takes enamel). Each loads on first use. Whether a part is engraved,
-// with what and where are uniforms of its own material (engraveUniforms), so no choice in the Engraving or Face rows
+// Engravings: the guard's motifs (one atlas, presets/engravings.ts) and the pommel face's medallion (R the cut, G the
+// field that takes enamel), kept as the distance to their edge (.5 on it, more inside). Each loads on first use.
+// Whether a part is engraved, with what and where are uniforms of its own material (engraveUniforms), so no choice in the Engraving or Face rows
 // ever builds a program: every fitting's program carries the code, behind a uniform branch.
 // Enamel as glass over a dark metal cell: deep and saturated (linear).
 const ENAMEL_RGB = { azure: [0.0008, 0.005, 0.075], gules: [0.17, 0.004, 0.003] } as const;
@@ -93,7 +94,7 @@ const ENGRAVE_MAPS: Record<EngraveMap, { map: THREE.Texture | null; ready: { val
 function engraveMap(name: EngraveMap) {
   const e = ENGRAVE_MAPS[name];
   if (!e.map) {
-    e.map = new THREE.TextureLoader().load(`${BASE}textures/engrave-${name}${LOW_TIER ? '-512' : ''}.webp`, () => { e.ready.value = 1; });
+    e.map = new THREE.TextureLoader().load(`${BASE}textures/engrave-${name === 'guard' ? 'motifs' : 'face'}${LOW_TIER ? '-512' : ''}.webp`, () => { e.ready.value = 1; });
     e.map.wrapS = e.map.wrapT = THREE.ClampToEdgeWrapping;
     e.map.colorSpace = THREE.NoColorSpace;
     e.map.anisotropy = 16;
@@ -122,7 +123,7 @@ type ArmBox = { row: number; centre: number; length: number; height: number };
  */
 export function setGuardEngraving(u: EngraveUniforms, motif: { left: ArmBox; right: ArmBox; text: boolean; relief: boolean; rows: number } | null, bright: boolean) {
   if (!motif) { u.uEngOn.value.setX(0); return; }
-  u.uEngMap.value = motif.rows === 1 ? longswordCuts() : engraveMap('guard');
+  u.uEngMap.value = engraveMap('guard');
   u.uEngOn.value.set(1, +bright, +motif.text + 2 * +motif.relief, motif.rows);
   u.uEngA.value.set(motif.left.row, motif.left.centre, motif.left.length, motif.left.height);
   u.uEngB.value.set(motif.right.row, motif.right.centre, motif.right.length, motif.right.height);
@@ -1393,75 +1394,85 @@ function compile(recipe: Recipe) {
     float iRopeM = 0., iMetal = 0., iSkin = 0., iRough = 0., iSilR = .274;
     ${northernInlay}
 ` : '';
-  // Engraving, cut by hand into the faces that look at you, before any age: tarnish, patina, rust and pits take the
-  // cuts with the metal round them. A cut is a groove: its wall catches the light on one side and shades the other,
-  // the graver throws up a thin burnished burr beside it, and the hand wanders a little (line weight and depth vary
-  // along a stroke, edges are never ruler-straight). On bright metal the groove holds niello, not quite black and
-  // patchy, lost in places with use; on dark iron the cut goes through the black to grey steel, which dulls and fills
-  // with grime. A relief motif is the reverse: the figure stands, its ground cut away and dark. A face medallion's
-  // field may hold enamel (champlevé: glass sunk in its metal cell, the device left as metal).
+  // Engraving, cut into the faces that look at you, before any age: tarnish, patina, rust and pits take the cuts with the
+  // metal round them. The map holds the distance to the cut's edge, so the edge is drawn a pixel soft at any size and the
+  // slope of its wall comes from the drawing, not from the difference between two pixels (which stepped and sparkled).
+  // On bright metal the groove holds niello, lost in places with use; on dark iron the cut goes through the black to
+  // grey steel, which dulls and fills with grime. A relief motif is the reverse: the figure stands, its ground cut away
+  // and dark. A face medallion's field may hold enamel (champlevé: glass in its metal cell, the device left as metal).
   const engraveCut = eg ? `
-    float sCut = 0.0, sField = 0.0, eH = 0.0, eKeep = 1.0, eHalo = 0.0, eRel = 0.0, eWall = 0.0, eGloss = 0.45;
+    float sCut = 0.0, sField = 0.0, eKeep = 1.0, eHalo = 0.0, eRel = 0.0, eWall = 0.0, eGloss = 0.45;
+    vec2 eSlope = vec2(0.);   // the cut's slope across the screen
     ${chasing}
     ${recipe.falchion ? falchionCuts : ''}
     if (uEngOn.x > 0.5${baked && !norse ? ' && !uBow' : ''}) {
       vec3 eN = normalize(vSurfNormal);
-      float eFace = smoothstep(0.18, 0.4, abs(eN.z)) * (uEngOn.x < 1.5 && uEngOn.w == 1. ? 1. : uEngReady);
-      // The hand: ±0.08 mm of wander, strokes a shade wider or narrower over a few millimetres, edges ragged at the
-      // scale of the graver's bite (0.3–0.5 mm).
+      float eFace = smoothstep(0.18, 0.4, abs(eN.z)) * uEngReady;
+      // Slow changes of tone and depth along the strokes, 2 to 4 mm across.
       float eN1 = surfNoise(vSurfPos * 520.0), eN2 = surfNoise(vSurfPos * 520.0 + 17.3), eN3 = surfNoise(vSurfPos * 240.0 + 5.1);
-      float eN4 = surfNoise(vSurfPos * 2600.0 + 9.2);
-      // (On a small motif the same wander would eat the drawing: it scales with the motif, full from 10 mm tall.)
-      float eSmall = uEngOn.x < 1.5 ? clamp(min(uEngA.w, uEngB.w) / 0.010, 0.4, 1.0) : 1.0;
-      vec2 eWob = (vec2(eN1, eN2) - 0.5) * 0.00016 * eSmall;
-      if (uEstocType) eWob *= .32;
-      vec2 eUv; float eIn;
+      // eUv: where to read the map; eQ: the same place in metres on the face; eUnit: 8 times the map's reach, in metres.
+      vec2 eUv, eQ, eStep; float eIn, eUnit;
       if (uEngOn.x < 1.5) {
         // The guard: x along the arm from the centre (m, signed), y across it from its centre line (m). The arm on the
         // viewer's left takes box A; lettering reads left to right on both arms, a figure faces out to its tip.
         float eSide = sign(vEngraveUv.x) * (eN.z < 0.0 ? -1.0 : 1.0);
         vec4 eBox = eSide < 0.0 ? uEngA : uEngB;
-        float eOut = (abs(vEngraveUv.x) + eWob.x - eBox.y) / eBox.z + 0.5;
-        float eS = eSide < 0.0 && mod(uEngOn.z, 2.0) > 0.5 ? 1.0 - eOut : eOut, eT = 0.5 + (vEngraveUv.y + eWob.y) / eBox.w;
+        float eOut = (abs(vEngraveUv.x) - eBox.y) / eBox.z + 0.5;
+        float eS = eSide < 0.0 && mod(uEngOn.z, 2.0) > 0.5 ? 1.0 - eOut : eOut, eT = 0.5 + vEngraveUv.y / eBox.w;
         eIn = step(0.0, eS) * step(eS, 1.0) * step(0.0, eT) * step(eT, 1.0);
-        // Rows are 8 times as wide as they are tall, counted from the atlas's top.
-        eUv = vec2(eS * eBox.z / eBox.w / 8.0, (uEngOn.w - eBox.x - 1.0 + clamp(eT, 0.0, 1.0)) / uEngOn.w);
+        eUnit = eBox.w;
+        eQ = vec2(eS * eBox.z, eT * eBox.w);
+        // Rows are 4 times as wide as they are tall, counted from the atlas's top.
+        eUv = vec2(eQ.x / eBox.w / 4.0, (uEngOn.w - eBox.x - 1.0 + clamp(eT, 0.0, 1.0)) / uEngOn.w);
+        eStep = vec2(1.0 / 512.0, 1.0 / 128.0 / uEngOn.w);
       } else {
-        eUv = (vSurfPos.xy + eWob) / (2.0 * uEngA.x) + 0.5;
-        #ifdef SURF_NORTH
-        float r = length(vSurfPos.xy);
-        float edge = max(.000065, fwidth(r));
+        eUnit = uEngA.x;
+        eQ = vSurfPos.xy;
+        eUv = eQ / (2.0 * uEngA.x) + 0.5;
+        eStep = vec2(1.0 / 512.0);
+        float r = length(eQ), edge = max(.000065, fwidth(r));
         eIn = 1. - smoothstep(uEngA.x - edge, uEngA.x + edge, r);
-        #else
-        eIn = 1.0 - step(uEngA.x, length(vSurfPos.xy));
-        #endif
       }
       eIn *= eFace;
       eRel = step(1.5, uEngOn.z);
-      // Sharp, and blurred over a few texels: the burr beside a cut, or the narrow ground sunk round a relief.
-      vec4 eTex = texture2D(uEngMap, eUv), eBlur = texture2D(uEngMap, eUv, 2.5);
-      if (uEstocType) eTex = mix(eTex, eBlur, .24);
-      // The line's weight wanders ±0.2 along a stroke (the graver pressed harder or lighter), its edges ragged.
-      float eInk = 1.0 - eTex.r, eTh = 0.5 + 0.4 * (eN3 - 0.5) + 0.16 * (eN4 - 0.5) * eSmall, eW = max(fwidth(eInk), 0.04);
-      if (uEstocType) eTh = mix(.5, eTh, .42);
-      sCut = smoothstep(eTh - eW, eTh + eW, eInk) * eIn;
-      // Just outside the cut (the blurred ink reaches past the sharp): the burr, or a relief's cut-away ground.
-      eHalo = clamp(min(1.0, (1.0 - eBlur.r) * 1.8) - eInk, 0.0, 1.0) * eIn;
-      float eDepth = 0.7 + 0.3 * eN1;
+      // Metres inside the cut (x) and the enamel's field (y), and the way into the cut across the face.
+      vec2 eDist = (texture2D(uEngMap, eUv).rg - .5) * .125 * eUnit;
+      bool eGlassed = uEngOn.x > 1.5 && uEngA.y > .5;
+      vec2 eHi = vec2(eStep.x, 0.), eUp = vec2(0., eStep.y);
+      vec4 eAround = eGlassed
+        ? vec4(texture2D(uEngMap, eUv + eHi).g, texture2D(uEngMap, eUv - eHi).g, texture2D(uEngMap, eUv + eUp).g, texture2D(uEngMap, eUv - eUp).g)
+        : vec4(texture2D(uEngMap, eUv + eHi).r, texture2D(uEngMap, eUv - eHi).r, texture2D(uEngMap, eUv + eUp).r, texture2D(uEngMap, eUv - eUp).r);
+      vec2 eWay = (eAround.xz - eAround.yw) * (uEngOn.x < 1.5 ? 8. : 16.);
+      // How far one pixel reaches across the edge.
+      vec2 eRun = vec2(dot(dFdx(eQ), eWay), dot(dFdy(eQ), eWay));
+      float ePixel = max(length(eRun), .00001);
+      // The map knows distances up to 1/16 of the motif: whatever fades beside a cut must end before that, or the whole
+      // box would take the tint (a motif a few pixels tall, a relief's wide ground).
+      float eFar = .055 * eUnit, eBand = min(.75 * ePixel, eFar);
+      float eInk = smoothstep(-eBand, eBand, eDist.x);
+      // The wall of the cut: a quarter of a millimetre, less on a small motif.
+      float eWallW = clamp(.026 * eUnit, .00012, .0003) * (uEngOn.x > 1.5 ? 1. : uEstocType || uGreat ? 1.7 : 1.);
+      float eSoft = max(eWallW, eBand);
+      sCut = eInk * eIn;
+      // A narrow band just outside the cut: the burnished lip, or a relief's cut-away ground.
+      float eReach = min((eRel > .5 ? 3.5 : 1.6) * eSoft, eFar);
+      eHalo = smoothstep(-eReach, -.3 * eSoft, eDist.x) * (1. - eInk) * eIn;
+      float eDepth = 0.85 + 0.15 * eN1;
+      // The height either side of the pixel gives the wall's slope, averaged over the pixel.
+      float eA = max(.5 * ePixel, .12 * eWallW);
+      vec2 eEnds = (eGlassed ? eDist.y : eDist.x) + vec2(-eA, eA);
+      // (relief: the figure over its sunk ground; otherwise the raised lip, then the groove)
+      vec2 eHeights = eRel > .5
+        ? smoothstep(-eWallW, .6 * eWallW, eEnds) - .4 * smoothstep(-eFar, -.8 * eWallW, eEnds)
+        : .2 * smoothstep(-min(1.5 * eWallW, eFar), -.2 * eWallW, eEnds) - 1.2 * smoothstep(-.2 * eWallW, eWallW, eEnds);
+      eSlope = eRun * (eHeights.y - eHeights.x) / (2. * eA) * eIn * eDepth * (1. - .6 * aRust) * (eGlassed ? .4 : ${recipe.falchion ? '.6' : 'uEstocType || uGreat ? .6 : 1.'});
+      // No wall leans past 45 degrees or so: one narrower than a pixel would throw back stray sparks.
+      float eSteep = .00022 * length(eSlope) / ePixel;
+      eSlope /= sqrt(1. + eSteep * eSteep);
       if (uEngOn.x > 1.5) {
-        #ifdef SURF_NORTH
-        // Glass is ground flush with the surrounding metal. A sliver
-        // of shadow follows the cell wall under the polished surface.
-        float glass = texture2D(uEngMap, eUv, .68).g;
-        sField = uEngA.y * glass * eIn;
-        eHalo *= 1. - uEngA.y;
-        eWall = max(0., glass - eBlur.g) * uEngA.y * eIn;
-        #else
-        sField = uEngA.y * clamp((eTex.g - 0.25) * 2.0, 0.0, 1.0) * eIn;
-        if (uEstocType) sField = uEngA.y * smoothstep(.03, .97, mix(eTex.g, eBlur.g, .22)) * eIn;
-        eWall = clamp(eTex.g - eBlur.g, 0.0, 1.0) * uEngA.y * eIn;   // the enamel's edge against its cell wall
-        #endif
-        if (uEngA.y > 0.5) sCut = 0.0;   // enamelled: the device stays metal
+        sField = uEngA.y * smoothstep(-eBand, eBand, eDist.y) * eIn;
+        eWall = .4 * (1. - smoothstep(0., 2.5 * eSoft, eDist.y)) * sField;   // the enamel's edge against its cell wall
+        if (uEngA.y > 0.5) { sCut = 0.0; eHalo = 0.; }   // enamelled: the device stays metal
       }
       if (eRel > 0.5) {
         // Chiselled relief: the figure stands bright, its top burnished (on dark iron rubbed through to steel), its
@@ -1470,24 +1481,20 @@ function compile(recipe: Recipe) {
         vec3 eTop = mix(diffuseColor.rgb * 1.18, vec3(0.2, 0.2, 0.205) * (0.8 + 0.4 * eN2) * mix(1.0, 0.75, aTarnish), 0.6 * uEngOn.y);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(eTop, diffuseColor.rgb, aRust), sCut);
         diffuseColor.rgb *= 1.0 - mix(0.7, 0.5, uEngOn.y) * eHalo * (1.0 - 0.6 * aRust);
-        eH = (0.9 * sCut - 0.35 * eHalo) * (1.0 - 0.6 * aRust);
-        // A shallow shoulder under the narrow scrollwork keeps the glint
-        // continuous when the cut itself projects to a single pixel.
-        if (uGreat) eH = (.065 * eInk + .43 * (1. - eBlur.r)) * eIn * (1. - .6 * aRust);
       } else {
         // Niello, kept in the groove at the Forge but for a few slips, lost in places with use; where it is lost, the
         // bare groove, shadowed. On dark iron, the cut through the black: grey steel that dulls and gathers grime.
         // The graver's strokes show in the groove's floor as fine striations (the fittings' file map, already read).
-        float eStri = 1.0 + (uGreat ? .124 : 0.6) * clamp((hT.r - 0.5) * 3.0, -1.0, 1.0);
-        float eLoss = surfNoise(vSurfPos * 380.0 + 3.7) * 0.75 + 0.25 * eN4;
+        float eStri = 1.0 + (uGreat ? .124 : .22) * clamp((hT.r - 0.5) * 3.0, -1.0, 1.0);
+        float eLoss = surfNoise(vSurfPos * 380.0 + 3.7);
         // (None lost on a new sword: fresh work; losses open with use.)
         eKeep = (1.0 - smoothstep(1.15 - 0.6 * aWear - 0.25 * aPatina, 1.25 - 0.6 * aWear - 0.25 * aPatina, eLoss)) * (1.0 - uEngOn.y);
-        vec3 eNiello = vec3(0.04, 0.036, 0.032) * (0.4 + 1.4 * eN2) * (0.7 + 0.6 * eN4) * eStri;
+        vec3 eNiello = vec3(0.036, 0.032, 0.029) * (0.75 + 0.5 * eN2) * eStri;
         eGloss = 0.3 + 0.3 * eN3;   // the niello's gloss varies with how it was polished down
         vec3 eBare = diffuseColor.rgb * 0.42 * (1.15 - 0.3 * eDepth) * eStri;
-        // The cut through the black: a matt, stippled steel floor (the graver's bite at 0.4 mm), its tone varying with
-        // the stroke, dulled by Carried and grimed in patches by Heirloom.
-        vec3 eSteel = vec3(0.11, 0.11, 0.115) * (0.7 + 0.6 * eN2) * (0.65 + 0.7 * eN4) * eStri * mix(1.0, 0.8, aWear) * mix(1.0, 0.85, aTarnish);
+        // The cut through the black: a clean steel floor, darker under its walls, dulled by Carried and grimed in patches
+        // by Heirloom.
+        vec3 eSteel = vec3(0.25, 0.25, 0.258) * (0.88 + 0.24 * eN2) * mix(.62, 1., smoothstep(0., 2.2 * eSoft, eDist.x)) * eStri * mix(1.0, 0.8, aWear) * mix(1.0, 0.85, aTarnish);
         eSteel = mix(eSteel, diffuseColor.rgb * 0.8, 0.85 * aPatina * smoothstep(0.3, 0.65, eN3));
         vec3 eCol = mix(mix(eBare, eNiello, eKeep), eSteel, uEngOn.y);
         // Buried, the groove fills with the corrosion round it: only its walls are left to read.
@@ -1496,17 +1503,6 @@ function compile(recipe: Recipe) {
         diffuseColor.rgb = mix(diffuseColor.rgb, eCol, sCut);
         // The burr beside the cut, burnished by the cloth: a bright lip on bright metal, dull on dark iron.
         diffuseColor.rgb *= 1.0 + mix(0.45, 0.15, uEngOn.y) * eHalo * (1.0 - sCut);
-        eH = -eDepth * sCut + 0.3 * eHalo;
-        if (uGreat && uEngA.y < .5) eH = -eDepth * (.064 * eInk + .57 * (1. - eBlur.r)) * eIn;
-      }
-      #ifndef SURF_NORTH
-      eH -= 0.5 * sField;
-      #endif
-      // The ground is broader than the lip of the cut. Derive its slope
-      // from the wider footprint so a glancing light follows one edge.
-      if (uEstocType) {
-        float bed = uEngOn.x > 1.5 && uEngA.y > .5 ? -.14 * eBlur.g : -.64 * (1. - eBlur.r);
-        eH = mix(eH * .25, bed * eIn, .84);
       }
     }` : '';
   const engraveEnamel = eg ? `
@@ -1726,7 +1722,7 @@ function compile(recipe: Recipe) {
     ${recipe.wrap === 'cord' ? 'if (uLongsword || uBastardType) roughnessFactor = .88 - .13 * (1. - smoothstep(.015, .048, abs(vSurfPos.y - .008)));' : ''}
     ${recipe.wrap === 'cord' ? 'if (uArmingGrip) roughnessFactor -= .25 * (1. - smoothstep(.013, .048, abs(vSurfPos.y - .003)));' : ''}
     // The groove: niello satin, the bare floor and the cut steel rougher; a relief's ground matte. Enamel is glass.
-    ${eg ? 'roughnessFactor = mix(mix(roughnessFactor, mix(mix(0.6, eGloss, eKeep), 0.6, uEngOn.y), sCut * (1.0 - eRel)) + 0.3 * eHalo * eRel - 0.08 * sCut * eRel, (' + (recipe.falchion ? 'uEngOn.x > 2.5 ? .136' : 'uEstocType ? .206') + ' : .05) + 0.3 * aPatina + 0.5 * aRust, sField);' : ''}
+    ${eg ? 'roughnessFactor = mix(mix(roughnessFactor, mix(mix(0.6, eGloss, eKeep), 0.36, uEngOn.y), sCut * (1.0 - eRel)) + 0.3 * eHalo * eRel - 0.08 * sCut * eRel, (' + (recipe.falchion ? 'uEngOn.x > 2.5 ? .136' : 'uEstocType ? .206') + ' : .05) + 0.3 * aPatina + 0.5 * aRust, sField);' : ''}
     ${organic ? 'roughnessFactor = mix(roughnessFactor - 0.06 * aWear * (1.0 - aPatina), 0.72, aRust);' : 'roughnessFactor = mix(roughnessFactor + 0.18 * aPatina, 0.9, max(sRust, 0.5 * aRust));'}
     ${recipe.fitting && organic ? 'roughnessFactor = clamp(roughnessFactor - 0.112 * hand + 0.14 * cavity' + (recipe.great ? ' - .101 * vWire.w' : '') + ', 0.27, 0.98);' : ''}
     ${norse && organic ? 'roughnessFactor = clamp(roughnessFactor + .103 - .056 * hand + .097 * crown - .12 * grain - .038 * press - hide * .058 * hand - .18 * pores, .39 - .04 * hide, 1.0);' : ''}
@@ -1736,7 +1732,7 @@ function compile(recipe: Recipe) {
     ${inlay ? 'roughnessFactor = mix(mix(roughnessFactor, clamp(iRough, 0.04, 1.0), iMetal), iSilR, iRopeM);' : ''}
 `;
   // Enamel is glass: not a metal, and glossy.
-  const metal = (k === 'blade' ? 'metalnessFactor = mix(metalnessFactor, 0.35, fSkin);' : '') + (hiltMetal ? 'metalnessFactor = mix(metalnessFactor, 0.85, hScale);' : '') + (eg ? 'metalnessFactor = mix(mix(metalnessFactor, mix(mix(0.3, 1.0, 1.0 - eKeep), 0.5, uEngOn.y), sCut * (1.0 - eRel)), 0.0, sField);' : '') + (metalPart ? 'metalnessFactor = mix(metalnessFactor, 0.05, sRust);' : '') + (inlay ? 'metalnessFactor = mix(metalnessFactor, 1.0, max(iMetal, iRopeM));' : '');
+  const metal = (k === 'blade' ? 'metalnessFactor = mix(metalnessFactor, 0.35, fSkin);' : '') + (hiltMetal ? 'metalnessFactor = mix(metalnessFactor, 0.85, hScale);' : '') + (eg ? 'metalnessFactor = mix(mix(metalnessFactor, mix(mix(0.3, 1.0, 1.0 - eKeep), 0.9, uEngOn.y), sCut * (1.0 - eRel)), 0.0, sField);' : '') + (metalPart ? 'metalnessFactor = mix(metalnessFactor, 0.05, sRust);' : '') + (inlay ? 'metalnessFactor = mix(metalnessFactor, 1.0, max(iMetal, iRopeM));' : '');
   const relief = `${k !== 'blade' ? '' : recipe.estoc ? THIN_NORMAL : thinLand ? THIN_LAND_NORMAL + (recipe.falchion ? FALCHION_BRUSHING : '') : ''}
     #ifdef SURF_BAKED
       // MikkTSpace, stored with the mesh. The fine slopes use 3.25 times the usual range.
@@ -1865,17 +1861,18 @@ function compile(recipe: Recipe) {
         normal = normalize(normal + acrossWire * strandSlope.x - axis * strandSlope.y);
       }
     #endif
-    // The groove's walls and burr, or the relief's: from the mip-filtered cut, so they hold at every distance.
+    // The groove's walls and lip, or the relief's.
     ${k === 'blade' ? 'if (uLilyOn) normal = surfBump(normal, -stamp, .00016);' : ''}
     ${eg ? `
     // Glass pools over the file marks. Only its meniscus reflects the cut.
     if (uEstocType && sField > .0) normal = normalize(mix(normal, nonPerturbedNormal, .89 * sField));
-    ${recipe.falchion ? 'if (cutSlope) normal = cutNormal(normalize(mix(normal, nonPerturbedNormal, .94 * sField)), .00019 * eSlope); else ' : ''}if (uEngOn.x > 0.5) normal = surfBump(normal, eH, ${recipe.north ? '0.00012' : '0.00022'});` : ''}`;
-  return (shader: THREE.WebGLProgramParametersWithUniforms) => {
+    ${recipe.falchion ? 'if (cutSlope) normal = cutNormal(normalize(mix(normal, nonPerturbedNormal, .94 * sField)), .00019 * eSlope); else ' : ''}if (uEngOn.x > 0.5) normal = cutNormal(normal, ${recipe.north ? '0.00014' : '0.00022'} * eSlope);` : ''}`;
+  return (shader: THREE.WebGLProgramParametersWithUniforms, material: THREE.Material) => {
     shader.uniforms.uSurfMap = { value: MAP };
     shader.uniforms.uSurfTarnish = { value: TARNISH };
     shader.uniforms.uSurfReady = READY;
     shader.uniforms.uSurfAge = AGE;
+    if (metalPart) shader.uniforms.uHeat = heatOf(material);
     if (lens || (recipe.hero && k === 'blade')) shader.uniforms.uBladeScratches = { value: bladeScratches(recipe.viking, recipe.hero && !recipe.great) };
     if ((recipe.hero || recipe.fitting || lens) && metalPart) Object.assign(shader.uniforms, { uHeroMap: HERO_MAP, uHeroReady: HERO_READY });
     if (hiltMetal || k === 'leather') Object.assign(shader.uniforms, FIN_HILT, { uHiltMap: { value: HILT_MAP }, uHiltReady: HILT_READY });
@@ -1889,11 +1886,12 @@ function compile(recipe: Recipe) {
       .replace('#include <common>', `#include <common>\n${GLSL_VERTEX}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurfPos = position;\nvSurfNormal = normal;\nvSurfEdge = surfEdge;\nvSurfRecess = surfRecess;\nvSurfZone = surfZone;\n#ifdef SURF_THIN_LAND\nvAcross = surfZone.x;\nvFace = surfFace;\n#ifdef SURF_FALCHION\nvAcross = surfFace.w;\n#endif\n#endif\nvEngraveUv = engraveUv;\nvSurfUv = uv;\n#if defined(SURF_ESTOC) && defined(SURF_BLADE)\nvBroad = surfBroad;\n#endif\n#ifdef SURF_BAKED\nvWire = _wire;\nvBarTangent = vec4(normalMatrix * tangent.xyz, tangent.w);\n#endif\n#if defined(SURF_HERO) || defined(SURF_LENS) || defined(SURF_WIRE)\nvSurfAxis = normalize(normalMatrix * vec3(0., 1., 0.));\n#endif');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${GLSL_FRAGMENT}${traces ? '\nuniform vec2 uGreatPart;' : ''}${northCopper ? '\nuniform bool uPaleBronze;' : ''}`)
+      .replace('#include <common>', `#include <common>\n${metalPart ? 'uniform float uHeat;\n' : ''}${GLSL_FRAGMENT}${traces ? '\nuniform vec2 uGreatPart;' : ''}${northCopper ? '\nuniform bool uPaleBronze;' : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${color}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${rough}`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${metal}${northernFitting ? 'metalnessFactor *= 1. - .31 * scatterFace' + (inlay ? ' * (1. - .48 * iSkin);' : ';') : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${relief}`)
+      .replace('#include <tonemapping_fragment>', `#include <tonemapping_fragment>\n${metalPart ? HOT_METAL : ''}`)
       // Dried, grimed leather, cord and wood lose their sheen: the room's cool reflection on them fades with age,
       // so an old grip goes black-brown rather than blue-grey.
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${organic ? 'reflectedLight.indirectSpecular *= mix(1.0, 0.3, max(aPatina, aRust) * (1.0 - 0.6 * vSurfEdge * (1.0 - aRust)));' : ''}${recipe.wrap === 'cord' ? CORD_RIM : ''}
@@ -2117,8 +2115,8 @@ export function surface(kind: Recipe['kind'], engrave?: EngraveUniforms, inlay?:
   const north = !!inlay || !!opts.north && (!!opts.fitting || kind === 'wood' || opts.wrap === 'cord' || opts.wrap === 'wire');
   const key = `surf-${kind}${inlay ? `-inlay-${inlay}` : ''}${opts.pattern ? '-pattern' : ''}${opts.quiet ? '-quiet' : ''}${opts.wrap ? `-wrap-${opts.wrap}` : ''}${opts.hero ? '-hero' : ''}${opts.swiss ? '-swiss' : opts.arming ? '-arming' : opts.viking ? '-viking' : ''}${isNorse(opts.fitting, north) ? '-norse' : opts.fitting ? '-fitted' : ''}${estoc ? '-estoc' : opts.bastard ? great ? '-great-stock' : '-bastard' : great ? '-great' : falchion ? '-falchion' : north ? '-north' : ''}`;
   const base = shaderFor(key, { mapping: kind === 'blade' ? 'blade' : 'triplanar', kind, inlay, ...opts, estoc, great, falchion, north });
-  const onBeforeCompile = engrave || opts.fitting ? (shader: THREE.WebGLProgramParametersWithUniforms) => {
-    base(shader);
+  const onBeforeCompile = engrave || opts.fitting ? function (this: THREE.Material, shader: THREE.WebGLProgramParametersWithUniforms) {
+    base(shader, this);
     if (engrave) Object.assign(shader.uniforms, engrave);
     if (opts.fitting) {
       shader.uniforms.uRelief = tooling[opts.fitting];
@@ -2155,6 +2153,6 @@ export function surface(kind: Recipe['kind'], engrave?: EngraveUniforms, inlay?:
       shader.uniforms.uEstocBurnish = part === 'plain' || part === 'hooked' ? ESTOC_SHAPED_BAR
         : { value: ['knob', 'finial', 'flared', 'quatrefoil', 'tail', 'three', 'five', 'estocPyramid', 'estocDisc'].includes(part) };
     }
-  } : base;
+  } : function (this: THREE.Material, shader: THREE.WebGLProgramParametersWithUniforms) { base(shader, this); };
   return { key, props: { onBeforeCompile, customProgramCacheKey: () => key } };
 }
