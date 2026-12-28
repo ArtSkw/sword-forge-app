@@ -523,12 +523,13 @@ const THIN_NORMAL = /* glsl */ `
 // The other blades' honed land, and the falchion's back. Below 0.67 px it takes the slope and the brushing of the face beside it.
 const THIN_LAND = /* glsl */ `
     float easing = smoothstep(1.5, 1.9, length(vec2(dFdx(vAcross), dFdy(vAcross))) * vFace.z);   // 0 off the land
-    float easedEdge = vSurfEdge * (1. - easing);
     vec3 beside = vec3(vFace.x, vSurfNormal.y, vFace.y);
     #ifdef SURF_FALCHION
-      // Both halves of the back follow the face that is turned to the eye.
+      // Both halves of the back follow the face that is turned to the eye, and neither when the back itself is.
       beside.z = abs(beside.z) * sign(dot(normalMatrix[2], vViewPosition));
+      easing *= smoothstep(.12, .35, dot(normalMatrix * beside, normalize(vViewPosition)));
     #endif
+    float easedEdge = vSurfEdge * (1. - easing);
     vec3 easedNormal = mix(vSurfNormal, beside, easing);
     #define vSurfEdge easedEdge
     #define vSurfNormal easedNormal`;
@@ -544,12 +545,14 @@ const THIN_LAND_NORMAL = /* glsl */ `
       #endif
     }`;
 // The falchion's edge sweeps across its columns and shears the cells, and each triangle brushed the light its own way.
+// falchionBlade.ts measures the grind's run instead (surfFace, off the back's strips).
 const FALCHION_BRUSHING = /* glsl */ `
     #ifdef USE_ANISOTROPY
     {
+      vec2 run = vFace.z > 0. ? vec2(0., .06) : vFace.xy;
       vec3 along = normalize(vSurfAxis - normal * dot(normal, vSurfAxis));
-      tbn[0] = cross(along, normal);
-      tbn[1] = .06 * along;
+      tbn[0] = normalize(cross(along, normal) - run.x * along);
+      tbn[1] = run.y * along;
     }
     #endif`;
 

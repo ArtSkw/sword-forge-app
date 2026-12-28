@@ -53,7 +53,9 @@ export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number
   const edge: number[] = [], recess: number[] = [], lean: number[] = [];
   // The strips of the back (its land, corner and flat), each measured 0 to 1 across, and the end of the table they
   // follow when they are thinner than a pixel (surface.ts, THIN_LAND).
-  const strip: number[] = [], follows: number[] = [];
+  const strip: number[] = [], follows: number[] = [], share: number[] = [];   // share: the flat is drawn in two halves
+  // Everywhere else, how the grind runs: its lean from the blade's axis as the edge sweeps, and its chart, length per width.
+  const grind: [number, number][] = [];
   if (s.backPoint) for (let i = 1; i < 9; i++) stations.push(1 - .02 * (i / 9) ** 2);
   // Towards the point the edge sweeps across the columns and shears every cell. Halve the rows there, or the light
   // breaks into teeth along the diagonals.
@@ -75,10 +77,13 @@ export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number
       let root = 0, mid = 0, left = 0, tableEnd = 0;
       const width = row.at(-1)!.x - row[0].x;
       const back = wear(t, true), nick = wear(t, false);
+      const lo = Math.max(0, t - .002), hi = Math.min(1, Math.max(0, t) + .002), before = halfWidths(s, lo), after = halfWidths(s, hi);
+      const run = (hi - lo) * s.length, sweep = (after.shift - after.edge - before.shift + before.edge) / run;
+      const widen = (after.spine + after.edge - before.spine - before.edge) / run;
       for (let i = 0; i < row.length; i++) {
         const p = row[i], u = width ? (p.x - row[0].x) / width : i / (row.length - 1);
         const x = p.x + nick * (1 - u) ** 4 - back * u ** 4;
-        const vertex = (land: number, slope: number, z = p.z, across = -1) => {
+        const vertex = (land: number, slope: number, z = p.z, across = -1, half = false) => {
           positions.push(x, (t - .5) * s.length, z);
           uv.push(u, t);
           zone.push(2 * u - 1, t, table);
@@ -86,7 +91,10 @@ export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number
           recess.push(p.recess);
           lean.push(slope);
           strip.push(across);
+          share.push(half ? .5 : 1);
           follows.push(tableEnd);
+          const along = MathUtils.clamp(sweep + u * widen, -3, 3);
+          grind.push([side * along, width / s.length / Math.hypot(1, along)]);
           return edge.length - 1;
         };
         if (t < 0) {
@@ -109,8 +117,8 @@ export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number
         if (i) points.push(a);
         if (i < row.length - 1) points.push(i && p.crease ? vertex(p.edge, i === 1 ? p.lean : 0, p.z, i > row.length - 4 ? 0 : -1) : a);
         else {
-          const back = vertex(0, 0, p.z, 0);
-          points.push(back, p.z ? vertex(0, 0, 0, 1) : back);
+          const back = vertex(0, 0, p.z, 0, true);
+          points.push(back, p.z ? vertex(0, 0, 0, 1, true) : back);
         }
       }
       if (last.length) for (let j = 0; j < last.length; j += 2) {
@@ -152,6 +160,6 @@ export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number
     }
   }
   geo.setAttribute('surfFace', new Float32BufferAttribute(strip.flatMap((across, i) =>
-    across < 0 ? [0, 0, 0, 0] : [normals.getX(follows[i]), normals.getZ(follows[i]), 1, across]), 4));
+    across < 0 ? [...grind[i], 0, 0] : [normals.getX(follows[i]), normals.getZ(follows[i]), share[i], across]), 4));
   return geo;
 }

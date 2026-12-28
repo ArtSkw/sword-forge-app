@@ -275,9 +275,11 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
     while (Math.abs(px(inner)) > .8 && !crease[inner % N]) inner -= dir;
     if (Math.abs(px(rim)) < 1 || !crease[inner % N]) return null;
     const far = inner - dir * steps;
-    return { from: Math.min(inner, far) % N, to: Math.max(inner, far) % N, land: 1 - Math.abs(px(inner)) };
+    return { from: Math.min(inner, far) % N, to: Math.max(inner, far) % N, rim: rim % N, inner: inner % N, land: 1 - Math.abs(px(inner)) };
   };
   const lands = estoc ? [] : plain.map((_, j) => [beside(j, false), beside(j, true)]);
+  // Where the bright edge fades in across the face, the face gives it up together with the land.
+  const fades = !narrowLand && !ground, landWidth = lands.flat().find(Boolean)?.land;
   const faceAttr: number[] = [];
   const chord = new THREE.Vector3(), point = (ring: THREE.Vector3[], q: number) => ring[Math.floor(q) % N].clone().lerp(ring[Math.ceil(q) % N], q % 1);
   const broadAttr: number[] = [];
@@ -353,13 +355,20 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
         recessAttr.push(recesses[i][j]); zoneAttr.push(cross, station, side);
         if (!estoc) {
           const land = lands[j][+after];
-          if (!land) faceAttr.push(0, 0, 0, 0);
-          else {
+          const chartOf = (width: number) => (great ? .08 : width * N) / s.length;
+          if (!land) {
+            const near = perimeter[(j + (after ? 1 : -1) + N) % N];
+            if (fades && landWidth && Math.abs(x) > .8) faceAttr.push(nrm.x, nrm.z, 1 / landWidth, chartOf(near.distanceTo(perimeter[j])));
+            else faceAttr.push(0, 0, 0, 0);
+          } else {
             chord.subVectors(perimeter[land.to], perimeter[land.from]);
-            const chart = (great ? .08 : chord.length() * N / steps) / s.length;
+            const chart = chartOf(chord.length() / steps);
+            // The ricasso is measured in the blade's own width, as `cross` is. Round the hooks the land turns away from it: left alone.
+            const hooked = edgePath && i >= hookStart && i <= hookEnd;
+            const share = THREE.MathUtils.lerp(land.land, Math.abs(ring[land.rim].x - ring[land.inner].x) / s.halfWidth, flat);
             facing(chord, v, cx, cz);
             if (planes) cant(n, Math.sign(x) * LONG_BEVEL);
-            faceAttr.push(n.x, n.z, 1 / land.land, chart);
+            faceAttr.push(n.x, n.z, hooked ? 0 : 1 / share, chart);
           }
           return;
         }
