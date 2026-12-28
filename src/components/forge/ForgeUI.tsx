@@ -1,18 +1,28 @@
-import { type ComponentType, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type ComponentType, type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react';
 import { ArrowLeft01Icon, ArrowReloadHorizontalIcon, ArrowRight01Icon, Download01Icon, InformationCircleIcon, MoreHorizontalIcon, ScrollTextIcon, VolumeHighIcon, VolumeMute02Icon } from '@hugeicons/core-free-icons';
 import './forge.css';
-import { typeConfig, useConfigStore, type ArchetypeKey } from '../../store/configStore';
+import { typeConfig, useConfigStore, type ArchetypeKey, type SwordConfig } from '../../store/configStore';
 import { SWORD_TYPES, SWORD_TYPE_ORDER } from '../../presets/swordTypes';
 import { ARCHETYPE_ERA, STATIONS, ageLabel, type StationId } from '../../presets/forge';
 import { currentForm, formsOf, matchesForm } from '../../lib/forms';
 import { anchors, interaction, onAnchors } from '../../lib/anchors';
 import { audioState, playCling, playStrike, type StrikeVoice } from '../../lib/audio';
+import { prefetchArchetype, prefetchForm, prefetchImages } from '../../lib/prefetch';
 import { sanitizeBladeName } from '../../lib/shareUrl';
 import { useStationChoices, type Choice, type StationChoices } from './choices';
+import { archetypePartArtUrls } from './partArtNames';
 import { HistoricalScroll } from './HistoricalScroll';
 import { loadClaim, preloadClaim } from '../../lib/keepsakeMeta';
 import { AgeSlider } from './AgeSlider';
+
+// Cached JSON of each type's opening config so ResetButton/MoreMenu never re-run typeConfig() on every Age tick.
+const DEFAULT_JSON: Partial<Record<ArchetypeKey, string>> = {};
+function isAtDefault(config: SwordConfig, bladeName: string) {
+  if (bladeName) return false;
+  const def = (DEFAULT_JSON[config.archetype] ??= JSON.stringify(typeConfig(config.archetype)));
+  return JSON.stringify(config) === def;
+}
 
 // Claim ("Keep this sword") loads on demand: preloadClaim fetches it as the pointer or the focus reaches its button,
 // or the More menu opens, so it is here by the click. openClaim opens it once its code is here (at once after a
@@ -51,7 +61,7 @@ const typeSound = (k: ArchetypeKey) =>
   playCling(`${BASE}sounds/type-${k}.mp3`, { playbackRate: 0.98 + Math.random() * 0.04, filterType: 'allpass', filterFreq: 1000, volume: 0.3 });
 const SHORT_NAMES: Record<ArchetypeKey, string> = { armingSword: 'Arming', longsword: 'Longsword', bastardSword: 'Bastard', vikingSword: 'Viking', falchion: 'Falchion', estoc: 'Estoc', greatsword: 'Greatsword' };
 const RING_REACH = 90;   // px from the sword's line within which the rings appear
-const RING_DWELL = 280;  // ms the pointer must rest near the sword before the rings appear
+const RING_DWELL = 160;  // ms the pointer must rest near the sword before the rings appear
 const RING_GRACE = 380;  // ms they linger after the pointer leaves, so brushing past doesn't flicker
 const TIP_DELAY = 450;
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -148,29 +158,37 @@ function Hotspots({ hidden, onOpen }: { hidden: boolean; onOpen: (id: StationId)
   const layer = useRef<HTMLDivElement>(null);
   const shown = useRef(false);
   const timing = useRef({ nearSince: 0, farSince: 0 });
-  useEffect(() => { const el = layer.current; const off = onAnchors(() => {
-    // Distance from the pointer to the sword's line (finish → pommel, extended to the tip side).
-    const a = anchors.finish, b = anchors.pommel, px = interaction.pointerX, py = interaction.pointerY;
-    const dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy || 1;
-    const t = Math.max(-0.25, Math.min(1.05, ((px - a.x) * dx + (py - a.y) * dy) / len2));
-    const near = Math.hypot(px - (a.x + t * dx), py - (a.y + t * dy)) < RING_REACH;
-    const now = performance.now(), tm = timing.current;
-    const allowed = !hidden && !interaction.dragging && now > interaction.zoomUntil && anchors.pommel.visible;
-    if (!allowed) tm.nearSince = 0;   // after a drag or zoom the dwell starts over
-    else if (near) { tm.farSince = 0; tm.nearSince ||= now; } else { tm.nearSince = 0; tm.farSince ||= now; }
-    const wants = now < interaction.touchUntil || (shown.current ? !tm.farSince || now - tm.farSince < RING_GRACE : near && now - tm.nearSince >= RING_DWELL);
-    const show = allowed && wants;
-    if (layer.current && show !== shown.current) { shown.current = show; interaction.rings = show; layer.current.dataset.show = String(show); }
-    for (const { id } of STATIONS) {
-      const ring = rings.current[id], p = anchors[id];
-      if (ring) ring.style.transform = `translate(${p.x}px, ${p.y}px)`;
+  useEffect(() => {
+    const el = layer.current;
+    if (hidden) {
+      shown.current = false; interaction.rings = false;
+      if (el) el.dataset.show = 'false';
+      return;
     }
-  });
-  return () => {
-    off();
-    shown.current = false; interaction.rings = false;
-    if (el) el.dataset.show = 'false';
-  }; }, [hidden]);
+    const off = onAnchors(() => {
+      // Distance from the pointer to the sword's line (finish → pommel, extended to the tip side).
+      const a = anchors.finish, b = anchors.pommel, px = interaction.pointerX, py = interaction.pointerY;
+      const dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy || 1;
+      const t = Math.max(-0.25, Math.min(1.05, ((px - a.x) * dx + (py - a.y) * dy) / len2));
+      const near = Math.hypot(px - (a.x + t * dx), py - (a.y + t * dy)) < RING_REACH;
+      const now = performance.now(), tm = timing.current;
+      const allowed = !interaction.dragging && now > interaction.zoomUntil && anchors.pommel.visible;
+      if (!allowed) tm.nearSince = 0;   // after a drag or zoom the dwell starts over
+      else if (near) { tm.farSince = 0; tm.nearSince ||= now; } else { tm.nearSince = 0; tm.farSince ||= now; }
+      const wants = now < interaction.touchUntil || (shown.current ? !tm.farSince || now - tm.farSince < RING_GRACE : near && now - tm.nearSince >= RING_DWELL);
+      const show = allowed && wants;
+      if (layer.current && show !== shown.current) { shown.current = show; interaction.rings = show; layer.current.dataset.show = String(show); }
+      for (const { id } of STATIONS) {
+        const ring = rings.current[id], p = anchors[id];
+        if (ring) ring.style.transform = `translate3d(${p.x}px, ${p.y}px, 0)`;
+      }
+    });
+    return () => {
+      off();
+      shown.current = false; interaction.rings = false;
+      if (el) el.dataset.show = 'false';
+    };
+  }, [hidden]);
   return (
     <div className="hots" ref={layer} data-show="false">
       {STATIONS.map((s) => (
@@ -202,22 +220,24 @@ function Chooser({ station, choices }: { station: StationId; choices: StationCho
     if (!row || reduceMotion()) return;
     const els = [...row.children] as HTMLElement[];
     els.forEach((el, k) => el.animate(view.flip
-      ? [{ opacity: 0, transform: 'translateX(14px)' }, { opacity: 1, transform: 'none' }]
-      : [{ opacity: 0, transform: 'translateY(18px) scale(.94)' }, { opacity: 1, transform: 'none' }],
-    { duration: view.flip ? 240 : 380, delay: (view.flip ? 0 : 140) + k * 30, easing: 'cubic-bezier(.2,.85,.25,1.04)', fill: 'backwards' }));
+      ? [{ opacity: 0, transform: 'translate3d(12px, 0, 0)' }, { opacity: 1, transform: 'none' }]
+      : [{ opacity: 0, transform: 'translate3d(0, 14px, 0) scale(.95)' }, { opacity: 1, transform: 'none' }],
+    { duration: view.flip ? 200 : 260, delay: (view.flip ? 0 : 60) + k * 20, easing: 'cubic-bezier(.2,.85,.25,1.04)', fill: 'backwards' }));
   }, [view]);
 
   // On a step to the next part the row it replaces fades out where it stood instead of vanishing (wide screens).
+  // The ghost drops backdrop-filter so the GPU never blurs two overlapping rows mid-camera-glide.
   useLayoutEffect(() => {
     const row = rowRef.current, born = performance.now();
     return () => {
       if (!row?.matches('.edit-layer > .chooser') || reduceMotion() || performance.now() - born < 200) return;   // (< 200 ms: StrictMode's trial unmount)
       if (getComputedStyle(row.parentElement!).opacity !== '1') return;   // the panels are only opening
       const ghost = row.cloneNode(true) as HTMLElement;
+      ghost.classList.add('ghost');
       ghost.inert = true; ghost.style.pointerEvents = 'none';
       row.parentElement!.append(ghost);
       const end = () => ghost.remove();
-      ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: 'ease-out', fill: 'forwards' }).finished.then(end, end);
+      ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease-out', fill: 'forwards' }).finished.then(end, end);
     };
   }, []);
 
@@ -256,17 +276,11 @@ function Chooser({ station, choices }: { station: StationId; choices: StationCho
 function Inspector({ station, choices, embedded = false }: { station: StationId; choices: StationChoices; embedded?: boolean }) {
   const sel = choices.cards.find((c) => c.selected);
   const name = STATIONS.find((s) => s.id === station)?.name ?? '';
-  // From one part to the next the pane stays: it takes the new height while the new text fades in.
-  const pane = useRef<HTMLElement>(null), height = useRef(0), part = useRef(station), glide = useRef<Animation>(undefined);
+  // Reset scroll cleanly on station switch without animating layout height during the 3D camera glide.
+  const pane = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    const el = pane.current; if (!el || embedded) return;
-    const moving = glide.current?.playState === 'running';
-    if (part.current === station) { if (!moving) height.current = el.offsetHeight; return; }
-    const from = moving ? el.offsetHeight : height.current;   // a quick second step starts from where the pane is
-    glide.current?.cancel(); height.current = el.offsetHeight;
-    part.current = station; el.scrollTop = 0;
-    if (from !== height.current && !reduceMotion()) glide.current = el.animate([{ height: `${from}px`, overflowY: 'hidden' }, { height: `${height.current}px`, overflowY: 'hidden' }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
-  });
+    if (pane.current && !embedded) pane.current.scrollTop = 0;
+  }, [station, embedded]);
   return (
     <aside ref={pane} className={embedded ? 'inspector embedded' : 'inspector glass pane'} aria-label={`${name} properties`}>
       <div key={station} className="insp-body">
@@ -309,31 +323,49 @@ const useNarrow = () => useMedia('(max-width: 1179px)');
 
 function PhoneSheet({ station, choices, onStep, opens }: { station: StationId; choices: StationChoices; onStep: (d: number) => void; opens: number }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null), drag = useRef<{ y: number; id: number } | null>(null);
+  const ref = useRef<HTMLDivElement>(null), topRef = useRef<HTMLDivElement>(null), moreInnerRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number; id: number } | null>(null);
   const setSheetPx = useConfigStore((s) => s.setSheetPx);
-  // Report the settled height (after the open/close transition), not every frame of it.
+  // Compute the settled target height synchronously when opening/closing or switching parts so the 3D camera
+  // starts gliding in the same frame as the sheet, instead of waiting for the CSS transition + debounce.
+  useLayoutEffect(() => {
+    const el = ref.current, top = topRef.current, inner = moreInnerRef.current;
+    if (!el || !top) return;
+    const folded = Math.round(top.offsetHeight);
+    if (!open || !inner) {
+      setSheetPx(folded);
+      return;
+    }
+    const maxH = Math.min(Math.round((el.parentElement?.clientHeight ?? innerHeight) * 0.66), 560);
+    setSheetPx(Math.min(maxH, Math.round(folded + inner.scrollHeight)));
+  }, [open, station, setSheetPx]);
+  // Keep ResizeObserver for viewport resizes / orientation changes.
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     let t: ReturnType<typeof setTimeout> | undefined;
-    const ro = new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => setSheetPx(Math.round(el.offsetHeight)), 140); });
+    const ro = new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => setSheetPx(Math.round(el.offsetHeight)), 180); });
     ro.observe(el);
-    setSheetPx(Math.round(el.offsetHeight));
     return () => { ro.disconnect(); clearTimeout(t); };
   }, [setSheetPx]);
   const i = STATIONS.findIndex((s) => s.id === station);
   const prev = STATIONS[(i + STATIONS.length - 1) % STATIONS.length], next = STATIONS[(i + 1) % STATIONS.length];
-  // Drag the top of the sheet (handle and name): up opens, down closes; a tap toggles. The steps keep their own taps.
+  // Drag the top of the sheet: up opens, down closes, horizontal swipe steps prev/next part, tap toggles.
   const onStepBtn = (e: React.SyntheticEvent) => e.target instanceof Element && !!e.target.closest('.step');
   // A drag that ends with no click (a finger moved far) must not swallow the next tap: each press starts clean.
-  const down = (e: React.PointerEvent) => { if (onStepBtn(e)) return; dragged.current = false; drag.current = { y: e.clientY, id: e.pointerId }; e.currentTarget.setPointerCapture(e.pointerId); };
+  const down = (e: React.PointerEvent) => { if (onStepBtn(e)) return; dragged.current = false; drag.current = { x: e.clientX, y: e.clientY, id: e.pointerId }; e.currentTarget.setPointerCapture(e.pointerId); };
   // A drag sets the state from its direction and swallows the click that follows; a plain tap, a key or a
   // screen reader's activation all arrive as the click, which toggles.
   const dragged = useRef(false);
   const up = (e: React.PointerEvent) => {
     const d = drag.current; drag.current = null;
     if (!d) return;
-    const dy = e.clientY - d.y;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (Math.abs(dx) >= 36 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      dragged.current = true;
+      onStep(dx < 0 ? 1 : -1);
+      return;
+    }
     dragged.current = Math.abs(dy) >= 8;
     if (dragged.current) setOpen(dy < 0);
   };
@@ -347,7 +379,7 @@ function PhoneSheet({ station, choices, onStep, opens }: { station: StationId; c
   // The handle is the keyboard and screen-reader control; the name beside it is a larger target for a finger.
   return (
     <div className="psheet glass pane" ref={ref} data-open={open}>
-      <div className="ps-top" onPointerDown={down} onPointerUp={up} onPointerCancel={() => { drag.current = null; }} onClick={click}>
+      <div className="ps-top" ref={topRef} onPointerDown={down} onPointerUp={up} onPointerCancel={() => { drag.current = null; }} onClick={click}>
         <button className="ps-handle" aria-expanded={open} aria-controls="forge-sheet-more" aria-label={open ? 'Hide the options' : 'Show the options'}>
           <i className="grab" />
         </button>
@@ -358,7 +390,7 @@ function PhoneSheet({ station, choices, onStep, opens }: { station: StationId; c
         </div>
       </div>
       <div className="ps-more" id="forge-sheet-more" inert={!open}>
-        <div>
+        <div ref={moreInnerRef}>
           <Chooser key={`${station}-${opens}`} station={station} choices={choices} />
           <div className="ps-scroll"><Inspector station={station} choices={choices} embedded /></div>
         </div>
@@ -419,7 +451,7 @@ function FormSwitcher() {
       {/* Always mounted, so it can unfold from the name and fold back into it; inert while closed. */}
       <div id="forge-forms" ref={listRef} className="fs-list glass pane" role="group" aria-label="Forms" data-open={open} inert={!open}>
           {forms.map((f, n) => (
-            <button key={f.id} aria-current={f.id === form.id} onClick={() => pick(f.id, true)} style={{ '--i': n } as React.CSSProperties}>
+            <button key={f.id} aria-current={f.id === form.id} onPointerEnter={() => prefetchForm(config, f.id)} onFocus={() => prefetchForm(config, f.id)} onClick={() => pick(f.id, true)} style={{ '--i': n } as React.CSSProperties}>
               <b>{f.name}</b><span className="fs-era">{f.era}</span>
               <span className="fs-note">{f.note}</span>
               <span className="fs-anchor">{f.anchor}</span>
@@ -436,7 +468,7 @@ function MoreMenu({ muted }: { muted: boolean }) {
   const config = useConfigStore((s) => s.config);
   const bladeName = useConfigStore((s) => s.bladeName);
   const resetSword = useConfigStore((s) => s.resetSword);
-  const atDefault = useMemo(() => !bladeName && JSON.stringify(config) === JSON.stringify(typeConfig(config.archetype)), [config, bladeName]);
+  const atDefault = useMemo(() => isAtDefault(config, bladeName), [config, bladeName]);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null), btn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -465,22 +497,29 @@ function ResetButton() {
   const config = useConfigStore((s) => s.config);
   const bladeName = useConfigStore((s) => s.bladeName);
   const resetSword = useConfigStore((s) => s.resetSword);
-  const atDefault = useMemo(() => !bladeName && JSON.stringify(config) === JSON.stringify(typeConfig(config.archetype)), [config, bladeName]);
+  const atDefault = useMemo(() => isAtDefault(config, bladeName), [config, bladeName]);
   return (
     <button className="btn icon" aria-label="Back to default" aria-disabled={atDefault} data-tip="Back to default" data-tip-body={atDefault ? 'Nothing to reset: this sword is as it first opens' : 'Undo every change to this sword and return to the first view'}
       onClick={() => { if (!atDefault) { resetSword(); forgeSound(); } }}>{ICONS.reset}</button>
   );
 }
 
-// ── Nav: previous · part · next (no text below it, so nothing can push it around) ──
-function Nav({ station, onStep }: { station: StationId | null; onStep: (d: number) => void }) {
+// ── Nav: previous · part · next (pips jump directly to any station) ──
+function Nav({ station, onStep, onOpen }: { station: StationId | null; onStep: (d: number) => void; onOpen: (id: StationId) => void }) {
   const i = station ? STATIONS.findIndex((s) => s.id === station) : 0;
   const prev = STATIONS[(i + STATIONS.length - 1) % STATIONS.length], next = STATIONS[(i + 1) % STATIONS.length];
   return (
     <div className="nav" inert={!station}>
       <div className="navbar glass">
         <button className="step" onClick={() => onStep(-1)} aria-label={`Previous part: ${prev.name}`}>{ICONS.prev}<span>{prev.name}</span></button>
-        <div className="cur"><b>{station ? STATIONS[i].name : ''}</b><div className="pips">{STATIONS.map((s, k) => <i key={s.id} className={k === i ? 'on' : ''} />)}</div></div>
+        <div className="cur">
+          <b>{station ? STATIONS[i].name : ''}</b>
+          <div className="pips" role="group" aria-label="Jump to part">
+            {STATIONS.map((s, k) => (
+              <button key={s.id} type="button" className={k === i ? 'on' : ''} aria-label={s.name} aria-current={k === i ? 'step' : undefined} data-tip={s.name} onClick={() => onOpen(s.id)} />
+            ))}
+          </div>
+        </div>
         <button className="step" onClick={() => onStep(1)} aria-label={`Next part: ${next.name}`}><span>{next.name}</span>{ICONS.next}</button>
       </div>
     </div>
@@ -565,6 +604,18 @@ export function ForgeUI() {
     return () => removeEventListener('keydown', onKey);
   }, []);
 
+  // Warm the active sword's part card pictures in idle so opening any station shows artwork immediately.
+  useEffect(() => {
+    const urls = archetypePartArtUrls(config);
+    if ('requestIdleCallback' in window) {
+      const id = requestIdleCallback(() => prefetchImages(urls), { timeout: 1200 });
+      return () => cancelIdleCallback(id);
+    }
+    const t = setTimeout(() => prefetchImages(urls), 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config.archetype, config.form]);
+
   const phone = usePhone(), narrow = useNarrow();
   const preset = SWORD_TYPES[config.archetype];
   const customTitle = sanitizeBladeName(bladeName);
@@ -572,7 +623,7 @@ export function ForgeUI() {
   const overviewOff = !!station || reading || claiming;
 
   return (
-    <div className={mode} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+    <div className={mode} style={{ position: 'absolute', inset: 0, pointerEvents: 'none', '--grain': `url(${BASE}textures/glass-grain.webp)` } as CSSProperties}>
       <div style={{ pointerEvents: 'auto' }}>
         <header className="title fade hide-focus hide-reading hide-claiming" inert={overviewOff}>
           <h1>{customTitle || preset.name}</h1>
@@ -589,12 +640,13 @@ export function ForgeUI() {
             </>
           )}
         </div>
-        {!phone && <Nav station={station} onStep={step} />}
+        {!phone && <Nav station={station} onStep={step} onOpen={open} />}
 
         <div className="arch fade hide-focus hide-reading hide-claiming" inert={overviewOff}>
           {SWORD_TYPE_ORDER.map((k) => (
             <button key={k} className="tcard glass" aria-pressed={config.archetype === k} aria-label={SWORD_TYPES[k].name}
               data-tip={SWORD_TYPES[k].name} data-tip-body={`${ARCHETYPE_ERA[k]} · ${SWORD_TYPES[k].description}`}
+              onPointerEnter={() => prefetchArchetype(k)} onFocus={() => prefetchArchetype(k)}
               onClick={() => { if (k !== config.archetype) setArchetype(k); typeSound(k); }}>
               <img src={`${BASE}type-cards/${k}.webp`} alt="" />
               <span className="plate">{SHORT_NAMES[k]}</span>

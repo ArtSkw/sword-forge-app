@@ -255,7 +255,7 @@ function SplitEnvironment({ fire, steady, resolution, gain, cover, setWorkshop, 
   }), [resolution]);
   const atlas = useRef<(THREE.WebGLRenderTarget | null)[]>([null, null, null]);
   const sum = useRef<THREE.WebGLRenderTarget | null>(null);
-  const dirty = useRef({ fire: true, steady: true, workshop: true, gain: new THREE.Color(-1, -1, -1), cover: -1 });
+  const dirty = useRef({ fire: true, steady: true, workshop: true, gain: new THREE.Color(-1, -1, -1), cover: -1, lastSum: 0 });
   useLayoutEffect(() => { const d = dirty.current; d.fire = d.steady = d.workshop = true; }, [captureKey, parts]);
   useEffect(() => () => {
     parts.forEach((p) => p.cube.dispose());
@@ -294,8 +294,14 @@ function SplitEnvironment({ fire, steady, resolution, gain, cover, setWorkshop, 
       sum.current.texture.name = 'forge.sum';
       d.gain.setRGB(-1, -1, -1);
     }
-    if (!captured && d.gain.equals(k) && d.cover === c) return;
-    d.gain.copy(k); d.cover = c;
+    // Pace steady-state firelight PMREM summing to ~30 Hz (and skip negligible changes) while still updating
+    // immediately whenever the environment recaptures or the workshop crossfade moves.
+    const now = performance.now();
+    const coverChanged = Math.abs(d.cover - c) > 0.002 || ((c === 0 || c === 1) && d.cover !== c);
+    const dr = d.gain.r - k.r, dg = d.gain.g - k.g, db = d.gain.b - k.b;
+    const gainChanged = (dr * dr + dg * dg + db * db) > 9e-6 && (now - d.lastSum >= 32);
+    if (!captured && !coverChanged && !gainChanged) return;
+    d.gain.copy(k); d.cover = c; d.lastSum = now;
     const m = SUM.material as THREE.ShaderMaterial;
     m.uniforms.steady.value = steadyAtlas.texture; m.uniforms.fire.value = fireAtlas.texture; m.uniforms.gain.value.copy(k);
     m.uniforms.workshop.value = (workshopAtlas ?? steadyAtlas).texture; m.uniforms.cover.value = c;

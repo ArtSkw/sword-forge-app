@@ -30,7 +30,7 @@ export function NoiseOverlay() {
         backgroundSize: '256px 256px',
         opacity: 0.02,
         pointerEvents: 'none',
-        zIndex: 1,
+        zIndex: -1,
       }}
     />
   );

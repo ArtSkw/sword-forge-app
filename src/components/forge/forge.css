@@ -26,12 +26,12 @@
 .forge .glass { position: relative; background: var(--glass); border: 1px solid var(--gold-line); box-shadow: var(--rim-in), 0 8px 24px rgba(0, 0, 0, .45); }
 
 /* Visibility by mode: overview, focus (edit a part), reading (historical account), claiming (keepsakes) */
-.forge .fade { transition: opacity 360ms var(--ease-out), transform 360ms var(--ease-out); }
+.forge .fade { transition: opacity 280ms var(--ease-out), transform 280ms var(--ease-out); }
 .forge.focus .hide-focus, .forge.reading .hide-reading, .forge.claiming .hide-claiming { opacity: 0; pointer-events: none; }
 /* Coming back from the account, the overview waits for the scroll to lift away. */
-.forge:not(.reading):not(.focus) .hide-reading { transition-delay: 280ms; }
+.forge:not(.reading):not(.focus) .hide-reading { transition-delay: 240ms; }
 .forge.reading .hide-reading { transition-delay: 0ms; }
-.forge .focus-only { opacity: 0; pointer-events: none; transform: translateY(8px); transition: opacity 360ms var(--ease-out) 120ms, transform 360ms var(--ease-out) 120ms; }
+.forge .focus-only { opacity: 0; pointer-events: none; transform: translateY(8px); transition: opacity 260ms var(--ease-out) 50ms, transform 260ms var(--ease-out) 50ms; }
 .forge.focus .focus-only { opacity: 1; pointer-events: auto; transform: none; }
 
 /* One button system: text, primary, icon, small */
@@ -93,10 +93,11 @@
 @keyframes forge-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
 
 /* Edit mode panels: variant row (bottom centre) and the inspector (right) */
-.forge .edit-layer { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 260ms var(--ease-out); }
-.forge.focus .edit-layer { opacity: 1; transition-delay: 120ms; }
+.forge .edit-layer { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 220ms var(--ease-out); }
+.forge.focus .edit-layer { opacity: 1; transition-delay: 50ms; }
 .forge.focus .edit-layer > * { pointer-events: auto; }
 .forge .chooser { position: absolute; z-index: 9; left: 50%; bottom: 94px; transform: translateX(-50%); display: flex; gap: 6px; align-items: flex-start; }
+.forge .chooser.ghost .card { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(24, 15, 8, .72); }
 .forge .item { min-width: 84px; padding: 0 2px; text-align: center; }
 .forge .item .card { position: relative; width: 72px; height: 72px; margin: 0 auto; border-radius: 6px; display: grid; place-items: center; transition: transform 160ms var(--ease-out), border-color 160ms, box-shadow 200ms; color: var(--gold-hi); }
 .forge .item .card svg { width: 64px; height: 64px; }
@@ -120,8 +121,8 @@
 .forge .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .forge .item .count { font: var(--type-heading); letter-spacing: var(--track-heading); color: var(--gold-hi); }
 
-.forge .inspector { position: absolute; z-index: 9; right: 24px; top: 24px; width: 268px; max-height: calc(100% - 112px); overflow-y: auto; overflow-x: hidden; touch-action: pan-y; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--gold-dim) transparent; padding: 18px 18px 6px; border-radius: 8px; animation: forge-panel 280ms var(--ease-out) backwards; }
-.forge .insp-body { animation: forge-fade 260ms ease-out backwards; }
+.forge .inspector { position: absolute; z-index: 9; right: 24px; top: 24px; width: 268px; max-height: calc(100% - 112px); overflow-y: auto; overflow-x: hidden; touch-action: pan-y; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--gold-dim) transparent; padding: 18px 18px 6px; border-radius: 8px; contain: layout style; animation: forge-panel 240ms var(--ease-out) backwards; }
+.forge .insp-body { animation: forge-fade 200ms var(--ease-out) backwards; }
 .forge .insp-kicker { display: block; font: var(--type-label-sm); letter-spacing: var(--track-label-sm); color: var(--gold-meta); }
 .forge .inspector h2 { margin: 6px 0 0; font: var(--type-subheading); letter-spacing: var(--track-heading); color: var(--gold-hi); }
 .forge .insp-era { display: block; margin-top: 2px; font: var(--type-meta); color: var(--gold); }
@@ -160,7 +161,7 @@
 @keyframes forge-tip-below { from { opacity: 0; transform: translate(-50%, -4px); } }
 
 /* Focus navigation */
-.forge .nav { position: absolute; z-index: 12; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(14px); opacity: 0; pointer-events: none; transition: opacity 360ms var(--ease-out) 120ms, transform 360ms var(--ease-out) 120ms; }
+.forge .nav { position: absolute; z-index: 12; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(14px); opacity: 0; pointer-events: none; transition: opacity 260ms var(--ease-out) 50ms, transform 260ms var(--ease-out) 50ms; }
 .forge.focus .nav { opacity: 1; pointer-events: auto; transform: translateX(-50%); }
 .forge .navbar { display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 6px; }
 .forge .step { height: 36px; padding: 0 12px; display: flex; align-items: center; gap: 8px; font: var(--type-label); letter-spacing: var(--track-label); color: var(--gold); border-radius: 6px; transition: color 160ms, background 160ms, transform 160ms var(--ease-out); }
@@ -169,9 +170,11 @@
 .forge .step svg { width: 14px; height: 14px; }
 .forge .cur { min-width: 170px; text-align: center; padding: 0 12px; border-left: 1px solid var(--gold-line); border-right: 1px solid var(--gold-line); }
 .forge .cur b { display: block; font: var(--type-subheading); letter-spacing: var(--track-label-lg); color: var(--gold-hi); }
-.forge .pips { display: flex; justify-content: center; gap: 6px; margin-top: 5px; }
-.forge .pips i { width: 5px; height: 5px; transform: rotate(45deg); background: var(--gold-dim); opacity: .5; }
-.forge .pips i.on { background: var(--gold-hi); opacity: 1; }
+.forge .pips { display: flex; justify-content: center; gap: 8px; margin-top: 5px; }
+.forge .pips button { position: relative; width: 6px; height: 6px; transform: rotate(45deg); background: var(--gold-dim); opacity: .5; transition: opacity 150ms, background 150ms, transform 150ms var(--ease-out); }
+.forge .pips button::after { content: ""; position: absolute; inset: -6px; }
+.forge .pips button:hover { opacity: .9; background: var(--gold); transform: rotate(45deg) scale(1.25); }
+.forge .pips button.on { background: var(--gold-hi); opacity: 1; }
 /* Age slider: a gold line with four stops; the thumb settles onto a stop when released near it */
 .forge .age { padding: 4px 22px 2px; }   /* inset, so the end names can centre on their stops */
 .forge .age-track { position: relative; height: 44px; margin: -8px 0; cursor: pointer; touch-action: none; outline: none; }
@@ -211,18 +214,23 @@
 .forge .tcard:focus-visible { outline: 2px solid var(--gold-hi); outline-offset: 4px; }
 
 /* History & use: a scroll that unrolls between two painted rollers. The roller image is
-   sliced in three (handles fixed, rolled vellum stretched), the vellum tiles, the side edges are deckled. */
-.forge .scroll { --roll-h: 52px; --cap: calc(var(--roll-h) * 216 / 128); position: absolute; z-index: 20; left: calc(14px + var(--cap)); top: 36px; width: min(480px, calc(40vw - var(--cap))); pointer-events: none; filter: drop-shadow(0 14px 22px rgba(0, 0, 0, .5)); }
+   sliced in three (handles fixed, rolled vellum stretched), the vellum tiles, the side edges are deckled.
+   Unrolling uses compositor-only transforms on .sheet-clip / .sheet / .rod / .scroll-shadow instead of
+   per-frame clip-path + drop-shadow repaints, and stays visibility: hidden while closed. */
+.forge .scroll { --roll-h: 52px; --cap: calc(var(--roll-h) * 216 / 128); position: absolute; z-index: 20; left: calc(14px + var(--cap)); top: 36px; width: min(480px, calc(40vw - var(--cap))); pointer-events: none; }
+.forge .scroll:not(.open) { visibility: hidden; }
 .forge .scroll.open { pointer-events: auto; }
-.forge .rod { position: relative; z-index: 2; height: var(--roll-h); margin: 0 calc(-1 * var(--cap)); border: solid transparent; border-width: 0 var(--cap); border-image: var(--roller) 0 216 fill / 0 var(--cap) stretch; filter: drop-shadow(0 6px 7px rgba(0, 0, 0, .55)) drop-shadow(0 1px 1px rgba(0, 0, 0, .4)); opacity: 0; transition: opacity 200ms; }
+.forge .scroll-shadow { position: absolute; z-index: 0; top: calc(var(--roll-h) * .5); bottom: calc(var(--roll-h) * .5); left: calc(12px - var(--cap) * .18); right: calc(12px - var(--cap) * .18); transform-origin: top center; transform: scaleY(0); box-shadow: 0 16px 34px rgba(0, 0, 0, .58); pointer-events: none; }
+.forge .rod { position: relative; z-index: 2; height: var(--roll-h); margin: 0 calc(-1 * var(--cap)); border: solid transparent; border-width: 0 var(--cap); border-image: var(--roller) 0 216 fill / 0 var(--cap) stretch; filter: drop-shadow(0 6px 7px rgba(0, 0, 0, .55)) drop-shadow(0 1px 1px rgba(0, 0, 0, .4)); opacity: 0; transition: opacity 180ms; }
 .forge .scroll.open .rod { opacity: 1; }
-.forge .sheet { position: relative; margin: calc(var(--roll-h) * -.5) calc(var(--cap) * -.18); padding: calc(var(--roll-h) * .5 + 30px) 38px calc(var(--roll-h) * .5 + 22px); color: var(--ink);
+.forge .sheet-clip { position: relative; z-index: 1; margin: calc(var(--roll-h) * -.5) calc(var(--cap) * -.18); overflow: hidden; }
+.forge .sheet { position: relative; padding: calc(var(--roll-h) * .5 + 30px) 38px calc(var(--roll-h) * .5 + 22px); color: var(--ink);
   background: linear-gradient(rgba(255, 246, 226, .14), rgba(255, 246, 226, .14)), linear-gradient(90deg, rgba(104, 66, 30, .30), rgba(104, 66, 30, 0) 8%, rgba(104, 66, 30, 0) 92%, rgba(104, 66, 30, .30)), var(--paper) center top / 384px repeat, #EBD7AE;
   background-attachment: local;
   box-shadow: inset 0 22px 18px -14px rgba(58, 34, 14, .55), inset 0 -22px 18px -14px rgba(58, 34, 14, .55);
   -webkit-mask: var(--edge-l) left top / 12px 180px repeat-y, var(--edge-r) right top / 12px 180px repeat-y, linear-gradient(#000, #000) center / calc(100% - 22px) 100% no-repeat;
   mask: var(--edge-l) left top / 12px 180px repeat-y, var(--edge-r) right top / 12px 180px repeat-y, linear-gradient(#000, #000) center / calc(100% - 22px) 100% no-repeat;
-  clip-path: inset(0 0 100% 0); max-height: calc(100vh - 196px); overflow-y: auto; scrollbar-width: none; }
+  max-height: calc(100vh - 196px); overflow-y: auto; scrollbar-width: none; contain: layout style paint; }
 /* No scrollbar: the text running under the lower roller shows there is more; wheel, touch and keys scroll it. */
 .forge .sheet h2 { margin: 0; font: var(--type-heading); letter-spacing: var(--track-heading); color: var(--ink); text-align: center; text-wrap: balance; }
 .forge .sheet .era { margin: 6px 0 14px; text-align: center; font: var(--type-body); font-style: italic; color: #5B4A33; }
@@ -252,7 +260,6 @@
   --g-blur: blur(16px) saturate(1.7) brightness(.92); --g-pane-blur: blur(26px) saturate(1.9) brightness(.88); --g-dense-blur: blur(18px) saturate(1.5) brightness(.9);
   --rim-in: inset 0 1px 0 rgba(255, 236, 200, .2), inset 0 -1px 0 rgba(0, 0, 0, .3);
   --ember: radial-gradient(140% 90% at 0% 100%, rgba(255, 120, 40, .06), transparent 60%);
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .9 0 0 0 0 .75 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 /* Touch devices and small screens: a lighter blur (the scene behind costs the GPU enough there). */
 @media (pointer: coarse), (max-width: 700px) {
@@ -394,8 +401,10 @@
   /* Phones: the scroll spans the whole screen like an open document. The rollers sit just off its top and
      bottom edges, so unrolling runs the lower roller down and out of sight, and rolling brings it back. */
   .forge .scroll { --roll-h: 40px; left: 0; top: calc(-1 * var(--roll-h)); width: 100vw; translate: none; }
+  .forge .scroll-shadow { display: none; }
   .forge .scroll .rod { margin: 0; border-width: 0; border-image: none; background: var(--roller) center / auto 100% no-repeat; }
-  .forge .sheet { margin: calc(var(--roll-h) * -.5) 0; height: calc(100dvh + var(--roll-h)); max-height: none;
+  .forge .sheet-clip { margin: calc(var(--roll-h) * -.5) 0; }
+  .forge .sheet { height: calc(100dvh + var(--roll-h)); max-height: none;
     padding: calc(var(--roll-h) * .5 + env(safe-area-inset-top) + 26px) 24px calc(var(--roll-h) * .5 + env(safe-area-inset-bottom) + 28px); }
   .forge .sheet .close.seal { top: calc(var(--roll-h) * .5 + env(safe-area-inset-top) + 16px); right: 16px; }
   .forge .sheet h2 { padding: 0 44px; }

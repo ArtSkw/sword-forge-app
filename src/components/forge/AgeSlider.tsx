@@ -14,6 +14,7 @@ const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 export function AgeSlider({ value, onChange }: { value: number; onChange: (v: number) => void }) {
   const track = useRef<HTMLDivElement>(null);
+  const trackRect = useRef<DOMRect | null>(null);
   const glide = useRef(0);
   const last = useRef(value);
   const [dragging, setDragging] = useState(false);
@@ -37,7 +38,7 @@ export function AgeSlider({ value, onChange }: { value: number; onChange: (v: nu
     };
     glide.current = requestAnimationFrame(frame);
   };
-  const atPointer = (x: number) => { const r = track.current!.getBoundingClientRect(); return clamp01((x - r.left) / r.width); };
+  const atPointer = (x: number) => { const r = trackRect.current ?? track.current!.getBoundingClientRect(); return clamp01((x - r.left) / r.width); };
   // Released: settle onto a nearby stop (its glide strikes), or strike where it was let go.
   const settle = (v: number) => { const near = AGE_STOPS.find((s) => Math.abs(s.at - v) < SNAP); if (near && Math.abs(near.at - v) > 0.001) glideTo(near.at); else playStrike('soft'); };
 
@@ -56,10 +57,10 @@ export function AgeSlider({ value, onChange }: { value: number; onChange: (v: nu
       <div className="age-track" ref={track}
         role="slider" tabIndex={0} aria-label="Age" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value * 100)} aria-valuetext={text}
         onKeyDown={onKey}
-        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); cancelAnimationFrame(glide.current); setDragging(true); set(atPointer(e.clientX)); }}
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); trackRect.current = track.current!.getBoundingClientRect(); cancelAnimationFrame(glide.current); setDragging(true); set(atPointer(e.clientX)); }}
         onPointerMove={(e) => { if (dragging) set(atPointer(e.clientX)); }}
-        onPointerUp={(e) => { if (!dragging) return; setDragging(false); settle(atPointer(e.clientX)); }}
-        onPointerCancel={() => setDragging(false)}>
+        onPointerUp={(e) => { if (!dragging) return; setDragging(false); const v = atPointer(e.clientX); trackRect.current = null; settle(v); }}
+        onPointerCancel={() => { setDragging(false); trackRect.current = null; }}>
         <i className="age-line" /><i className="age-fill" style={{ transform: `scaleX(${value})` }} />
         {AGE_STOPS.map((s) => <i key={s.id} className="age-stop" data-on={value >= s.at - 0.001} style={{ left: `${s.at * 100}%` }} />)}
         <i className="age-thumb" data-drag={dragging} style={{ left: `${value * 100}%` }} />

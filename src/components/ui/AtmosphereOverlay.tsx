@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { useConfigStore } from '../../store/configStore';
 
 const MOTES = [
   { left: 9, top: 18, size: 2, delay: 0.1, duration: 11, drift: 58, opacity: 0.16 },
@@ -14,8 +15,9 @@ const MOTES = [
 ];
 
 export function AtmosphereOverlay() {
+  const paused = useConfigStore((s) => s.reading || s.covered || s.exporting);
   return (
-    <div className="cc-atmosphere" aria-hidden="true">
+    <div className="cc-atmosphere" data-paused={paused || undefined} aria-hidden="true">
       {MOTES.map((mote, index) => (
         <span
           key={index}

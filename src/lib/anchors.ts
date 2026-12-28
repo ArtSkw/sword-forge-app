@@ -21,5 +21,6 @@ export const interaction = { dragging: false, zoomUntil: 0, touchUntil: 0, point
   gliding: false };
 
 const listeners = new Set<() => void>();
+export function hasAnchorListeners() { return listeners.size > 0; }
 export function publishAnchors() { listeners.forEach((fn) => fn()); }
 export function onAnchors(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; }

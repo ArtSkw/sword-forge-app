@@ -11,7 +11,7 @@ export function woodTexture() {
     woodMap = new THREE.TextureLoader().load(`${BASE}textures/wood${LOW_TIER ? '-512' : ''}.webp`);
     woodMap.wrapS = woodMap.wrapT = THREE.RepeatWrapping;
     woodMap.colorSpace = THREE.SRGBColorSpace;
-    woodMap.anisotropy = 16;
+    woodMap.anisotropy = LOW_TIER ? 4 : 8;
     woodMap.repeat.set(1, 1 / 0.09);
   }
   return woodMap;
