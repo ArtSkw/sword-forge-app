@@ -520,11 +520,16 @@ const THIN_NORMAL = /* glsl */ `
       #endif
     }`;
 
-// The other blades' honed land. Below 0.67 px it takes the slope and the brushing of the face beside it.
+// The other blades' honed land, and the falchion's back. Below 0.67 px it takes the slope and the brushing of the face beside it.
 const THIN_LAND = /* glsl */ `
-    float easing = smoothstep(1.5, 1.9, length(vec2(dFdx(vAcross), dFdy(vAcross))) * vFace.z) * vSurfEdge;   // a mesh without the attribute has none
-    float easedEdge = vSurfEdge - easing;
-    vec3 easedNormal = mix(vSurfNormal, vec3(vFace.x, vSurfNormal.y, vFace.y), easing);
+    float easing = smoothstep(1.5, 1.9, length(vec2(dFdx(vAcross), dFdy(vAcross))) * vFace.z);   // 0 off the land
+    float easedEdge = vSurfEdge * (1. - easing);
+    vec3 beside = vec3(vFace.x, vSurfNormal.y, vFace.y);
+    #ifdef SURF_FALCHION
+      // Both halves of the back follow the face that is turned to the eye.
+      beside.z = abs(beside.z) * sign(dot(normalMatrix[2], vViewPosition));
+    #endif
+    vec3 easedNormal = mix(vSurfNormal, beside, easing);
     #define vSurfEdge easedEdge
     #define vSurfNormal easedNormal`;
 const THIN_LAND_NORMAL = /* glsl */ `
@@ -1350,7 +1355,7 @@ function compile(recipe: Recipe) {
   if (baked === 'binding') defines.SURF_HIDE = '';
   const lens = recipe.arming || recipe.viking || recipe.swiss || (recipe.falchion && k === 'blade');
   if (lens) defines.SURF_LENS = '';
-  const thinLand = k === 'blade' && !recipe.estoc && !recipe.falchion;
+  const thinLand = k === 'blade' && !recipe.estoc;
   if (thinLand) defines.SURF_THIN_LAND = '';
   if (recipe.swiss) defines.SURF_SWISS = '';
   if (recipe.viking) defines.SURF_VIKING = '';
@@ -1729,7 +1734,7 @@ function compile(recipe: Recipe) {
 `;
   // Enamel is glass: not a metal, and glossy.
   const metal = (k === 'blade' ? 'metalnessFactor = mix(metalnessFactor, 0.35, fSkin);' : '') + (hiltMetal ? 'metalnessFactor = mix(metalnessFactor, 0.85, hScale);' : '') + (eg ? 'metalnessFactor = mix(mix(metalnessFactor, mix(mix(0.3, 1.0, 1.0 - eKeep), 0.5, uEngOn.y), sCut * (1.0 - eRel)), 0.0, sField);' : '') + (metalPart ? 'metalnessFactor = mix(metalnessFactor, 0.05, sRust);' : '') + (inlay ? 'metalnessFactor = mix(metalnessFactor, 1.0, max(iMetal, iRopeM));' : '');
-  const relief = `${k !== 'blade' ? '' : recipe.estoc ? THIN_NORMAL : recipe.falchion ? FALCHION_BRUSHING : thinLand ? THIN_LAND_NORMAL : ''}
+  const relief = `${k !== 'blade' ? '' : recipe.estoc ? THIN_NORMAL : thinLand ? THIN_LAND_NORMAL + (recipe.falchion ? FALCHION_BRUSHING : '') : ''}
     #ifdef SURF_BAKED
       // MikkTSpace, stored with the mesh. The fine slopes use 3.25 times the usual range.
       vec3 fileAxis = normalize(vBarTangent.xyz - normal * dot(normal, vBarTangent.xyz));
@@ -1879,7 +1884,7 @@ function compile(recipe: Recipe) {
     shader.defines = { ...shader.defines, ...defines };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${GLSL_VERTEX}`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurfPos = position;\nvSurfNormal = normal;\nvSurfEdge = surfEdge;\nvSurfRecess = surfRecess;\nvSurfZone = surfZone;\n#ifdef SURF_THIN_LAND\nvAcross = surfZone.x;\nvFace = surfFace;\n#endif\nvEngraveUv = engraveUv;\nvSurfUv = uv;\n#if defined(SURF_ESTOC) && defined(SURF_BLADE)\nvBroad = surfBroad;\n#endif\n#ifdef SURF_BAKED\nvWire = _wire;\nvBarTangent = vec4(normalMatrix * tangent.xyz, tangent.w);\n#endif\n#if defined(SURF_HERO) || defined(SURF_LENS) || defined(SURF_WIRE)\nvSurfAxis = normalize(normalMatrix * vec3(0., 1., 0.));\n#endif');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurfPos = position;\nvSurfNormal = normal;\nvSurfEdge = surfEdge;\nvSurfRecess = surfRecess;\nvSurfZone = surfZone;\n#ifdef SURF_THIN_LAND\nvAcross = surfZone.x;\nvFace = surfFace;\n#ifdef SURF_FALCHION\nvAcross = surfFace.w;\n#endif\n#endif\nvEngraveUv = engraveUv;\nvSurfUv = uv;\n#if defined(SURF_ESTOC) && defined(SURF_BLADE)\nvBroad = surfBroad;\n#endif\n#ifdef SURF_BAKED\nvWire = _wire;\nvBarTangent = vec4(normalMatrix * tangent.xyz, tangent.w);\n#endif\n#if defined(SURF_HERO) || defined(SURF_LENS) || defined(SURF_WIRE)\nvSurfAxis = normalize(normalMatrix * vec3(0., 1., 0.));\n#endif');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${GLSL_FRAGMENT}${traces ? '\nuniform vec2 uGreatPart;' : ''}${northCopper ? '\nuniform bool uPaleBronze;' : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${color}`)
