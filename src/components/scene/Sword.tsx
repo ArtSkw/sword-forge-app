@@ -11,7 +11,7 @@ import { getSwordMaterialRecipes } from '../../presets/materialRecipes';
 import { Blade } from './Blade';
 import { bladeSpec } from '../../lib/bladeSpec';
 import { armingBar, fittedCap, longswordBar, hiltSpec, silverWire } from '../../lib/hilt';
-import { greatShape, currentForm } from '../../lib/forms';
+import { greatShape, currentForm, woodIsHorn } from '../../lib/forms';
 import { DEFAULT_GRIP_SHAPE, inlayOffered } from '../../presets/forge';
 import { POMMEL_HALF_HEIGHTS, POMMEL_SCALE } from '../../presets/pommelProfiles';
 import { fitToBlade, guardDef } from '../../presets/guardShapes';
@@ -107,7 +107,7 @@ export function Sword({ only }: { only?: SwordPart } = {}) {
   const form = currentForm(config);
   const gripTint = config.finish.gripMaterial === 'wood' && form?.grip === 'wood' && form.gripColor
     && config.finish.gripColor.toLowerCase() === form.gripColor.toLowerCase() ? form.gripColor : undefined;
-  const horn = config.archetype === 'longsword' && form?.id === 'milanese' && !!gripTint;
+  const horn = !!gripTint && woodIsHorn(config);
   const materials = getSwordMaterialRecipes(config.archetype, config.finish, gripTint);
   // The drawn wire and the built stand-ins beside the pale castings.
   if (paleBronze(config)) materials.hardware.color = '#a27e55';

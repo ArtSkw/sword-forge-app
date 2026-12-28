@@ -64,6 +64,12 @@ export function greatShape(config: SwordConfig) {
 export const gripAsMade = ({ archetype, finish }: SwordConfig, form: Form) => finish.gripMaterial === form.grip
   && finish.gripColor.toLowerCase() === (form.gripColor ?? SWORD_TYPES[archetype].defaults.finish.gripColor).toLowerCase();
 
+/** The Milanese court sword's wood is black horn, until its grip is dyed another colour. */
+export function woodIsHorn(config: SwordConfig) {
+  const form = currentForm(config);
+  return form?.id === 'milanese' && config.finish.gripColor.toLowerCase() === form.gripColor?.toLowerCase();
+}
+
 /** True while every part the Form sets is still as the Form left it. */
 export function matchesForm(config: SwordConfig, form: Form): boolean {
   const b = config.blade;

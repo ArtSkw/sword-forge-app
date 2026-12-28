@@ -3,7 +3,7 @@ import { useConfigStore, type GripMaterial, type GuardStyle, type PommelStyle, t
 import { naturalGripColor } from '../../presets/materialRecipes';
 import { SWORD_TYPES } from '../../presets/swordTypes';
 import { ageLabel, DEFAULT_GRIP_SHAPE, ENAMEL_NOTE, INLAYS, inlayOffered, HILT_NOTE, FALCHION_NOTES, GREAT_ENDS, GREAT_NOTES, MESSER_CAPS, dyesFor, dyeSwatch, GRIP_SHAPES, GRIP_SHAPE_OFFERED, ECUSSON_NOTE, ECUSSON_YEARS, RING_CHOICES, TERMINALS, EDGE_CHOICES, FITTINGS, GRIPS, GUARDS, POMMELS, RICASSO_CHOICES, SECTIONS, SECTION_CHOICES, STEELS, type StationId } from '../../presets/forge';
-import { greatShape, currentForm, currentProfile, keepsGuard, overlaps, periodNote, profileBlade, profilesOf, type PeriodNote } from '../../lib/forms';
+import { greatShape, currentForm, woodIsHorn, currentProfile, keepsGuard, overlaps, periodNote, profileBlade, profilesOf, type PeriodNote } from '../../lib/forms';
 import { bladeSpec, profileSpec } from '../../lib/bladeSpec';
 import { POMMEL_FORM } from '../../presets/pommelProfiles';
 import { GUARDS_BY_TYPE } from '../../presets/guardShapes';
@@ -54,7 +54,8 @@ const vikingWords = (config: SwordConfig, station: StationId, id: string) => {
 };
 /** A part in its own words, where a type differs from the shared profile. */
 export const partWords = (config: SwordConfig, station: StationId, id: string): { name?: string; note: string } | undefined =>
-  greatWords(config, station, id) ?? falchionWords(config, station, id) ?? vikingWords(config, station, id);
+  greatWords(config, station, id) ?? falchionWords(config, station, id) ?? vikingWords(config, station, id)
+  ?? (station === 'grip' && id === 'wood' && woodIsHorn(config) ? { name: 'Horn', note: 'Two scales of black horn around the tang, shaped and polished; fine lines run along them.' } : undefined);
 
 function greatWords(config: SwordConfig, station: StationId, id: string): { name?: string; note: string } | undefined {
   if (config.archetype !== 'greatsword') return;
@@ -201,6 +202,7 @@ export function useStationChoices(station: StationId | null): StationChoices | n
   if (station === 'grip') {
     // A Messer's grip is wooden scales, bare or leather-covered.
     const gripArt = (material: typeof config.finish.gripMaterial) => {
+      if (material === 'wood' && woodIsHorn(config)) return 'grip-longsword-milanese';
       // These Forms have a grip colour of their own, unlike the type's picture of the material.
       if (form && material === form.grip && ['whittlesea', 'italianGothic', 'gothicStiff', 'earlyTwoHander'].includes(form.id)) return `grip-${arch}-${form.id}`;
       if (arch === 'armingSword') return material === 'leather' ? 'grip-leather' : `grip-armingSword-${material}`;

@@ -3,26 +3,35 @@ import { halfWidths, type BladeSpec } from '../../lib/bladeSpec';
 
 const smooth = MathUtils.smoothstep;
 
-// Distance across the grind is measured from the cutting edge. Keep the
-// groove at a measured distance from the back as the belly widens.
+// The groove keeps a measured distance from the back as the belly widens. Centre: from the cutting edge.
+function channelAt(s: BladeSpec, t: number, side: number) {
+  const { spine, edge } = halfWidths(s, t), width = t === 1 ? 0 : spine + edge, thorpe = s.outline === 'narrow';
+  // The Norwich cut holds its distance from the back. Its run-out
+  // before the clip is reconstructed. Only the depth dies away.
+  const runout = thorpe ? 1 - smooth(t, .47, .66) : 1 - smooth(t, s.fullerEnd - .102, s.fullerEnd);
+  const offset = s.backPoint ? spine * (1 - s.grooveAt!) : thorpe ? .0064 : .009;
+  return {
+    centre: width - Math.min(width * .55, offset),
+    radius: Math.min(.058 * width, thorpe ? .00108 : .00083),
+    cut: (s.fuller === 'none' || (thorpe && side > 0) ? 0 : runout) ** 1.53,
+    share: thorpe ? .19 : .127,   // of the blade's depth
+  };
+}
+const depthAt = (s: BladeSpec, t: number, width: number) => s.halfThick * (1 - .63 * t) * Math.tanh(width / .019);
+
+// Distance across the grind is measured from the cutting edge.
 export function wedgeFace(s: BladeSpec, t: number, side: number) {
   const { spine, edge, shift } = halfWidths(s, t);
   const width = t === 1 ? 0 : spine + edge;
   const thorpe = s.outline === 'narrow';
   const messer = s.outline === 'messer';
-  // The Norwich cut holds its distance from the back. Its run-out
-  // before the clip is reconstructed. Only the depth dies away.
-  const runout = thorpe ? 1 - smooth(t, .47, .66) : 1 - smooth(t, s.fullerEnd - .102, s.fullerEnd);
-  const offset = s.backPoint ? spine * (1 - s.grooveAt!) : thorpe ? .0064 : .009;
-  const centre = width - Math.min(width * .55, offset);
-  const radius = Math.min(.058 * width, thorpe ? .00108 : .00083);
-  const channel = s.fuller === 'none' || (thorpe && side > 0) ? 0 : runout;
+  const { centre, radius, cut: channel, share } = channelAt(s, t, side);
   const clip = s.backPoint ? 0 : thorpe && !s.legacy ? smooth(t, .68, .84) : smooth(t, s.clipT - .028, s.clipT + .036);
   const land = Math.min(.0019, .044 * width);
   const corner = Math.min(.00032, .012 * width);
   const grind = messer ? .0061 : .0034;
   const bevel = grind * Math.tanh(.205 * width / grind);
-  const depth = s.halfThick * (1 - .63 * t) * Math.tanh(width / .019);
+  const depth = depthAt(s, t, width);
   const face: { x: number; z: number; recess: number; edge: number; crease: boolean; lean: number }[] = [];
   function add(d: number, h: number, crease = false, land = 0, lean = 0, recess = 0) {
     face.push({ x: shift - edge + d, z: side * depth * h, recess, edge: land, crease, lean });
@@ -35,12 +44,12 @@ export function wedgeFace(s: BladeSpec, t: number, side: number) {
     const u = (d - bevel) / (width - land - bevel || 1);
     const h = shoulder + (1 - shoulder) * u + hollow * u * (1 - u);
     const roll = (s.backPoint ? .117 : messer ? -.012 : -.062) * (1 - 2 * u);
-    add(d, h - (thorpe ? .19 : .127) * cut, crease, 0, roll * smooth(width, .002, .033), cut * .52);
+    add(d, h - share * cut, crease, 0, roll * smooth(width, .002, .033), cut * .52);
   }
   table(bevel, 0, true);
   for (let i = 1; i < 20; i++) table(bevel + i * (centre - radius - bevel) / 20);
   for (const u of [-1, -.7, -.36, 0, .36, .7, 1]) {
-    table(centre + u * radius, channel ** 1.53 * (.5 + .5 * Math.cos(Math.PI * u)));
+    table(centre + u * radius, channel * (.5 + .5 * Math.cos(Math.PI * u)));
   }
   for (const u of [.25, .6, 1]) table(centre + radius + u * (width - centre - radius - land), 0, u === 1);
   add(width - corner, .974 - .78 * clip, true, clip);
@@ -56,6 +65,8 @@ export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number
   const strip: number[] = [], follows: number[] = [], share: number[] = [];   // share: the flat is drawn in two halves
   // Everywhere else, how the grind runs: its lean from the blade's axis as the edge sweeps, and its chart, length per width.
   const grind: [number, number][] = [];
+  // The groove as the shader draws it: how deep it is cut (0 to 1), and where across it the vertex lies (−1 to 1 inside).
+  const groove: [number, number][] = [];
   if (s.backPoint) for (let i = 1; i < 9; i++) stations.push(1 - .02 * (i / 9) ** 2);
   // Towards the point the edge sweeps across the columns and shears every cell. Halve the rows there, or the light
   // breaks into teeth along the diagonals.
@@ -63,10 +74,10 @@ export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number
   stations.sort((a, b) => a - b);
   // Seat the root inside even the shallow outer shoulders of a bowed cross.
   stations.unshift(-.0063 / s.length);
-  const grooves: [number, number, number][] = [], thorpe = s.outline === 'narrow';
+  const grooves: [number, number][] = [], thorpe = s.outline === 'narrow';
   for (const side of [1, -1]) {
     let last: number[] = [];
-    const grooved = s.fuller !== 'none' && !(thorpe && side > 0), table = grooved ? -1 : 0;
+    const grooved = s.fuller !== 'none' && !(thorpe && side > 0);
     function triangle(a: number, b: number, c: number) {
       if (side > 0) index.push(a, b, c);
       else index.push(a, c, b);
@@ -76,6 +87,9 @@ export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number
       const points: number[] = [];
       let root = 0, mid = 0, left = 0, tableEnd = 0;
       const width = row.at(-1)!.x - row[0].x;
+      const channel = channelAt(s, Math.max(0, t), side);
+      // The steepest its wall gets.
+      const wall = grooved && channel.radius ? channel.cut * channel.share * depthAt(s, Math.max(0, t), width) / channel.radius : 0;
       const back = wear(t, true), nick = wear(t, false);
       const lo = Math.max(0, t - .002), hi = Math.min(1, Math.max(0, t) + .002), before = halfWidths(s, lo), after = halfWidths(s, hi);
       const run = (hi - lo) * s.length, sweep = (after.shift - after.edge - before.shift + before.edge) / run;
@@ -86,12 +100,13 @@ export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number
         const vertex = (land: number, slope: number, z = p.z, across = -1, half = false) => {
           positions.push(x, (t - .5) * s.length, z);
           uv.push(u, t);
-          zone.push(2 * u - 1, t, table);
+          zone.push(2 * u - 1, t, grooved ? -1 - wall : 0);
           edge.push(land);
           recess.push(p.recess);
           lean.push(slope);
           strip.push(across);
           share.push(half ? .5 : 1);
+          groove.push([grooved ? channel.cut : 0, channel.radius ? (p.x - row[0].x - channel.centre) / channel.radius : 9]);
           follows.push(tableEnd);
           const along = MathUtils.clamp(sweep + u * widen, -3, 3);
           grind.push([side * along, width / s.length / Math.hypot(1, along)]);
@@ -110,7 +125,7 @@ export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number
         if (grooved) {
           if (p.recess && !row[i - 1].recess) left = a - 2;
           if (!p.recess && left) {
-            grooves.push([left, a + 1, side]);
+            grooves.push([left, a + 1]);
             left = 0;
           }
         }
@@ -146,20 +161,17 @@ export function falchionBlade(s: BladeSpec, stations: number[], wear: (t: number
     n.normalize();
     normals.setXYZ(i, n.x, n.y, n.z);
   }
-  // Interpolate the uncut table between the two shoulders of each
-  // seven-point channel. Store its normal correction for distant views.
-  const zones = geo.getAttribute('surfZone'), other = new Vector3();
-  for (const [left, right, side] of grooves) {
+  // The light takes the uncut table between the two shoulders of each seven-point channel; the shader adds the walls,
+  // averaged over a pixel (falchionSatin).
+  const other = new Vector3();
+  for (const [left, right] of grooves) {
     for (let i = left + 1; i < right; i++) {
       const t = (positions[3 * i] - positions[3 * left]) / (positions[3 * right] - positions[3 * left]);
-      const flat = MathUtils.lerp(normals.getX(left), normals.getX(right), t);
-      const wall = Math.asin(normals.getX(i)) - Math.asin(flat);
-      zones.setZ(i, zones.getZ(i) - side * Math.tan(wall));
       n.fromBufferAttribute(normals, left).lerp(other.fromBufferAttribute(normals, right), t).normalize();
       normals.setXYZ(i, n.x, n.y, n.z);
     }
   }
   geo.setAttribute('surfFace', new Float32BufferAttribute(strip.flatMap((across, i) =>
-    across < 0 ? [...grind[i], 0, 0] : [normals.getX(follows[i]), normals.getZ(follows[i]), share[i], across]), 4));
+    across < 0 ? [...grind[i], -groove[i][0], groove[i][1]] : [normals.getX(follows[i]), normals.getZ(follows[i]), share[i], across]), 4));
   return geo;
 }
