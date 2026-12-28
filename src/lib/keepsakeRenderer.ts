@@ -11,6 +11,7 @@ import { buildZip, type ZipEntry } from './zip';
 import { LOW_TIER } from './tier';
 import { plateShift } from './forgeFire';
 import { drawEraFrame, type EraId } from './eraFrame';
+import { paintBlurred } from './softBlur';
 import { SWORD_TYPES } from '../presets/swordTypes';
 import { useConfigStore, type ArchetypeKey, type SwordConfig } from '../store/configStore';
 import {
@@ -186,10 +187,7 @@ function drawForgeBackdrop(ctx: CanvasRenderingContext2D, W: number, H: number, 
     const scale = Math.max((W + pad * 2) / bg.width, (H + pad * 2) / bg.height);
     const drawW = bg.width * scale, drawH = bg.height * scale;
     const shift = portrait ? Math.min(plateShift(W, H) * 0.85, (drawW - W) / 2) : 0;
-    ctx.save();
-    ctx.filter = `blur(${blurPx}px)`;
-    ctx.drawImage(bg, (W - drawW) / 2 + shift, (H - drawH) / 2, drawW, drawH);
-    ctx.restore();
+    paintBlurred(ctx, W, H, blurPx, (g) => g.drawImage(bg, (W - drawW) / 2 + shift, (H - drawH) / 2, drawW, drawH));
   }
   ctx.save();
   const cx = W * 0.5, cy = H * (portrait ? 0.56 : 0.48), rx = W * 0.58, ry = H * 0.65;
@@ -262,31 +260,25 @@ function drawCineAtmosphere(ctx: CanvasRenderingContext2D, W: number, H: number,
   hctx.putImageData(img, 0, 0);
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.filter = `blur(${Math.round(Math.max(W, H) * 0.006)}px)`;
-  ctx.drawImage(c, 0, 0, W, H);
+  paintBlurred(ctx, W, H, Math.round(Math.max(W, H) * 0.006), (g) => g.drawImage(c, 0, 0, W, H));
   ctx.restore();
   release(c);
   // Two soft bands of window light from the upper right, 24° off vertical. A hint, not a beam.
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
-  ctx.filter = `blur(${Math.round(Math.max(W, H) * 0.012)}px)`;
-  for (const [cx, w, a] of [[0.70, 0.085, 0.068], [0.86, 0.05, 0.05]] as const) {
-    ctx.save();
-    ctx.translate(W * cx, -H * 0.1);
-    ctx.rotate((24 * Math.PI) / 180);
-    const g = ctx.createLinearGradient(0, 0, 0, H * 1.25);
-    g.addColorStop(0, `rgba(196, 210, 232, ${a})`);
-    g.addColorStop(0.55, `rgba(214, 196, 170, ${a * 0.55})`);
-    g.addColorStop(1, 'rgba(214, 196, 170, 0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.moveTo(-W * w * 0.5, 0); ctx.lineTo(W * w * 0.5, 0); ctx.lineTo(W * w * 1.1, H * 1.25); ctx.lineTo(-W * w * 1.1, H * 1.25);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
+  for (const [cx, w, a] of [[0.70, 0.085, 0.068], [0.86, 0.05, 0.05]] as const) paintBlurred(ctx, W, H, Math.round(Math.max(W, H) * 0.012), (g) => {
+    g.translate(W * cx, -H * 0.1);
+    g.rotate((24 * Math.PI) / 180);
+    const shaft = g.createLinearGradient(0, 0, 0, H * 1.25);
+    shaft.addColorStop(0, `rgba(196, 210, 232, ${a})`);
+    shaft.addColorStop(0.55, `rgba(214, 196, 170, ${a * 0.55})`);
+    shaft.addColorStop(1, 'rgba(214, 196, 170, 0)');
+    g.fillStyle = shaft;
+    g.beginPath();
+    g.moveTo(-W * w * 0.5, 0); g.lineTo(W * w * 0.5, 0); g.lineTo(W * w * 1.1, H * 1.25); g.lineTo(-W * w * 1.1, H * 1.25);
+    g.closePath();
+    g.fill();
+  });
   ctx.restore();
 }
 
@@ -1023,6 +1015,18 @@ function drawPlaque(ctx: CanvasRenderingContext2D, W: number, H: number, config:
 // ─── Rendering ────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
+ * One exposure on the whole canvas, in the shot's own light as seen from `eye`. Both are set every time: the forge can
+ * still draw a frame or two of its own after it is told to stop (R3F finishes the frames it was asked for; Firefox shows
+ * it most), and each puts back Claim's viewfinder clip and the live light.
+ */
+function expose(gl: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera, eye: THREE.Camera, mood: KeepsakeMood) {
+  gl.setScissorTest(false);
+  syncKeepsakeLighting(eye, mood);
+  gl.clear(true, true, true);
+  gl.render(scene, cam);
+}
+
+/**
  * Renders a shot with Vogel-disk depth of field: N jittered lens positions over an opaque backdrop, averaged in
  * buckets of four that fold into one running mean, so memory stays at three frames however many samples.
  */
@@ -1048,8 +1052,7 @@ async function renderAccumulatedShot(params: {
   cam.up.copy(shot.up);
   cam.position.copy(shot.camPos);
   cam.lookAt(shot.target);
-  cam.updateMatrixWorld(true);
-  syncKeepsakeLighting(cam, shot.mood);
+  const eye = cam.clone(); // the light stays with the middle of the lens
 
   const forward = new THREE.Vector3().subVectors(shot.target, shot.camPos).normalize();
   const lensRight = new THREE.Vector3().crossVectors(forward, shot.up).normalize();
@@ -1076,8 +1079,7 @@ async function renderAccumulatedShot(params: {
     cam.up.copy(shot.up);
     cam.lookAt(shot.target);
     cam.updateMatrixWorld(true);
-    gl.clear(true, true, true);
-    gl.render(scene, cam);
+    expose(gl, scene, cam, eye, shot.mood);
 
     // Opaque backdrop + the sword, so out-of-focus edges feather with no alpha halo
     sampleCtx.globalAlpha = 1;
@@ -1121,9 +1123,7 @@ async function renderTransparentSword(gl: THREE.WebGLRenderer, scene: THREE.Scen
   cam.position.copy(shot.camPos);
   cam.lookAt(shot.target);
   cam.updateMatrixWorld(true);
-  syncKeepsakeLighting(cam, shot.mood);
-  gl.clear(true, true, true);
-  gl.render(scene, cam);
+  expose(gl, scene, cam, cam, shot.mood);
   const [out, ctx] = makeCanvas(cW, cH);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
@@ -1283,10 +1283,9 @@ async function withForgeRenderer<T>(fn: () => Promise<T>): Promise<T> {
   useConfigStore.getState().setExporting(true);
   await nextFrame();
   if (shadowGroup) shadowGroup.visible = false;
-  // Claim's viewfinder clip is off for the shots and back for the frame that follows them.
+  // Claim's viewfinder clip is off for the shots (see expose) and back for the frame that follows them.
   const prevScissorTest = gl.getScissorTest();
   const prevScissor = gl.getScissor(new THREE.Vector4());
-  gl.setScissorTest(false);
   try {
     return await fn();
   } finally {
