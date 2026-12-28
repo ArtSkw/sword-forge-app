@@ -6,6 +6,7 @@ import { Sword } from './Sword';
 import { bastardParts } from '../../lib/bastardHilt';
 import { prepareBastardHilts, prepareEarlyHilts, prepareEstoc, prepareFalchion, prepareGreatHilts, prepareHandFittings, prepareLobes, prepareLongParts } from './fittings';
 import { warmPrograms } from './warmPrograms';
+import { useContextRestored } from './useContextRestored';
 import { setScreenshotSource } from '../../lib/screenshot';
 import { setKeepsakeScene } from '../../lib/keepsakeSource';
 import { claimCamera } from '../../lib/claimCamera';
@@ -58,6 +59,8 @@ const FIT_FILL_FINISH = 1.0, FIT_FILL_FINISH_PHONE = 0.88, FIT_FILL_BLADE = 0.94
 const BLADE_HILT = 0.7, BLADE_HILT_PHONE = 0.5;
 // Overview: the whole sword must fit at any turn of the orbit, between the title and the sword types.
 const OVERVIEW_FILL = 0.92;
+// The overview's distance counts as the user's own zoom once it is this far (a share) from the fitted one.
+const ZOOM_KEPT = 0.01;
 const REFIT_MS = 450;
 const FINISH_DROP = 36;          // px: Finish sits this much below the free area's centre
 const BLADE_NUDGE = { x: 96, y: 12 };   // px: Blade sits this much right of and above the centre (beside the inspector)
@@ -274,6 +277,7 @@ function SceneContents() {
   const autoRotateOn = useRef(false);
   useEffect(() => { autoRotateOn.current = autoRotate && station === null && !reading && !claiming && !motionReduced.current; });
   const lastFramed = useRef<{ station: StationId | null; reading: boolean; reframe: number; geo: string; sheet: number } | null>(null);
+  const fittedDist = useRef(OVERVIEW_DISTANCE);   // the overview's distance as last set by the fit, not by the user
   // Edit mode can be turned by hand; a double-click glides back to the part's shot.
   const [reframe, setReframe] = useState(0);
   // Re-frame triggers: double-click (edit mode) or Reset view. In the overview the reset effect below runs
@@ -329,7 +333,8 @@ function SceneContents() {
 
   // Glide to the chosen part (or back to the whole sword) whenever the station or reading changes.
   // Inside the same view, a change of size or of the sword's length re-fits it: target and distance
-  // settle, the direction the user is looking from is kept. The overview only ever backs off to fit.
+  // settle, the direction the user is looking from is kept. The overview only backs off to fit, unless the
+  // screen itself changed (a phone turned on its side and back) and the user has not zoomed: then it fits afresh.
   useEffect(() => {
     const controls = orbitRef.current, group = swordGroupRef.current;
     if (!controls || !group) return;
@@ -395,7 +400,9 @@ function SceneContents() {
     } else {
       m.toTarget.set(0, 0, 0);
       const fit = overviewFit(axisOf(layout.total), m.fromSph.phi, w, h);
-      m.toDist = refit ? Math.max(m.fromDist, fit) : Math.max(OVERVIEW_DISTANCE, fit);
+      const zoomed = !m.active && Math.abs(m.fromDist / fittedDist.current - 1) > ZOOM_KEPT;
+      m.toDist = refit && (zoomed || !resizeOnly) ? Math.max(m.fromDist, fit) : Math.max(OVERVIEW_DISTANCE, fit);
+      if (!refit || !zoomed) fittedDist.current = m.toDist;
       m.toShift = readingView ? READING_SHIFT : 0; m.toShiftY = 0;
     }
     // Zoom is free in every view, within a sensible range around the shot (close enough to inspect, far
@@ -501,9 +508,10 @@ function SceneContents() {
   const sword = useMemo(() => <Sword />, []);
   // The sword never moves under its shadow (only the camera does), so the shadow is drawn for a moment after the
   // sword changes (drei's ContactShadows counts its frames from its last render), not in every frame of a glide.
-  const shadow = useMemo(() => <ContactShadows position={[0, shadowY, 0]} blur={2} opacity={0.4} far={4} frames={SHADOW_FRAMES} />,
+  const restored = useContextRestored();
+  const shadow = useMemo(() => <ContactShadows key={restored} position={[0, shadowY, 0]} blur={2} opacity={0.4} far={4} frames={SHADOW_FRAMES} />,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [shadowY, config]);
+    [shadowY, config, restored]);
   return (
     <>
       <OrbitControls
