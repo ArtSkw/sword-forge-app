@@ -39,9 +39,12 @@ function materials(first: ArchetypeKey): THREE.Material[] {
     standard(surface('leather', undefined, undefined, { fitting: 'grip' })),
   ];
   const viking = () => [
-    standard(surface('iron', undefined, 'guard', { fitting: 'bar' })), standard(surface('iron', undefined, 'pommel', { fitting: 'lobed5' })),
-    standard(surface('leather', undefined, undefined, { fitting: 'binding' })),
-    standard(surface('iron', undefined, undefined, { fitting: 'lobed5' })), standard(surface('copper', undefined, undefined, { fitting: 'lobed5' })),
+    standard(surface('iron', undefined, undefined, { fitting: 'bar', north: true })), standard(surface('copper', undefined, undefined, { fitting: 'bar', north: true })),
+    standard(surface('leather', undefined, undefined, { fitting: 'binding', north: true })),
+    standard(surface('iron', undefined, 'guard', { fitting: 'bar', north: true })), standard(surface('iron', undefined, 'pommel', { fitting: 'pyramid', north: true })),
+    standard(surface('leather', undefined, undefined, { wrap: 'cord', hero: true, north: true })),
+    standard(surface('wood', undefined, undefined, { north: true }), { map: MAP_STAND_IN }),
+    standard(surface('iron', undefined, undefined, { wrap: 'wire', north: true })), standard(surface('copper', undefined, undefined, { wrap: 'wire', north: true })),
   ];
   const estoc = () => [
     standard(surface('iron', undefined, undefined, { fitting: 'hooks' })), standard(surface('copper', undefined, undefined, { fitting: 'hooks' })),
@@ -78,6 +81,8 @@ function materials(first: ArchetypeKey): THREE.Material[] {
     standard(surface('iron')), standard(surface('copper')),
     standard(surface('iron', undefined, undefined, { quiet: true })), standard(surface('copper', undefined, undefined, { quiet: true })),
     ...unmadeSteels(first), ...[long, fitted, viking, estoc, bastard, great, falchion].filter((set) => set !== own).flatMap((set) => set()),
+    // The five lobes of the Longsword and the Arming Sword.
+    standard(surface('iron', undefined, undefined, { fitting: 'lobed5' })), standard(surface('copper', undefined, undefined, { fitting: 'lobed5' })),
     standard(surface('leather', undefined, undefined, { wrap: 'strip' })), standard(surface('leather', undefined, undefined, { wrap: 'cord' })),
     standard(surface('wood'), { map: MAP_STAND_IN }),
     standard(surface('iron', undefined, undefined, { wrap: 'wire' })), standard(surface('copper', undefined, undefined, { wrap: 'wire' })),

@@ -110,7 +110,7 @@ export function KnifeHilt({ parts, top, bottom, guardY, metal, tooled, ...assemb
     {tooled ? <FalchionGrip part="scales" geo={parts.scales!} materials={assembly.materials} {...placement} />
       : grip.material === 'wood' ? <BareScales geo={parts.scales!} materials={assembly.materials} {...placement} />
       : <Grip archetype="bastardSword" length={length + .0009} shape="straight" position={[0, placement.y + .00045, 0]}
-          slimBar={false} footScale={1} smallNeck={false} slender={false} horn={false} narrowSeat={false} roundSeat material={grip.material} color={grip.color} roughness={grip.roughness}
+          slimBar={false} footScale={1} capInset={0} smallNeck={false} slender={false} horn={false} narrowSeat={false} roundSeat material={grip.material} color={grip.color} roughness={grip.roughness}
           metal={metal} />}
     {grip.material === 'wood' && <FalchionMetal part="tang" geo={parts.tang!} {...assembly} {...placement} />}
     <FalchionMetal part={cap} geo={parts[cap]!} {...assembly} y={bottom - .0131} />

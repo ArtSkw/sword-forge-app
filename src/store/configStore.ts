@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { SWORD_TYPES } from '../presets/swordTypes';
-import { applyForm, formsOf } from '../lib/forms';
+import { applyForm, currentForm, formsOf } from '../lib/forms';
 import { carryEngraving } from '../lib/falchion';
 import { decodeSwordFromUrl, encodeSwordUrl } from '../lib/shareUrl';
 import type { BladeShape, RicassoCover, StationId } from '../presets/forge';
@@ -139,6 +139,11 @@ export const useConfigStore = create<ConfigStore>((set) => ({
   update: (key, value) => set((state) => {
     const config = { ...state.config, [key]: { ...(state.config[key] as object), ...value } };
     if (key === 'finish' && Object.hasOwn(value, 'gripMaterial')) delete config.finish.legacyGoldWire;
+    // A Viking cross takes the span of its own pattern when the style changes.
+    if (config.archetype === 'vikingSword' && config.guard.style !== state.config.guard.style && !('cm' in value)) {
+      const form = currentForm(config);
+      config.guard.cm = form && form.guard === config.guard.style ? form.guardCm : undefined;
+    }
     return { config: carryEngraving(state.config, config) };
   }),
   viewResetTick: 0,

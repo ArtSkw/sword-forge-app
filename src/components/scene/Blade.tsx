@@ -26,6 +26,7 @@ const SPINE_NICK_POSITIONS = [0.31, 0.58, 0.76];
 // regular scallops along the edge).
 const nickDepth = (age: number) => (age <= 1 / 3 ? 0 : age <= 2 / 3 ? (age - 1 / 3) * 3 * 0.026 : 0.026 + (age - 2 / 3) * 3 * 0.016);
 const NICK_REACH = 0.03;
+const nickRadius = (index: number) => 0.010 + index * 0.0015;
 // How far to either side an estoc's facets run together where they are too thin for the screen (share of the half-width).
 const BROAD = 0.2;
 
@@ -34,7 +35,7 @@ function edgeWear(t: number, side: 'edge' | 'spine', depth: number): number {
   const positions = side === 'edge' ? EDGE_NICK_POSITIONS : SPINE_NICK_POSITIONS;
   const sideDepth = side === 'edge' ? depth : depth * 0.55;
   return positions.reduce((wear, center, index) => {
-    const d = Math.abs(t - center) / (0.010 + index * 0.0015);
+    const d = Math.abs(t - center) / nickRadius(index);
     return d >= 1 ? wear : wear + sideDepth * (0.5 + Math.cos(d * Math.PI) * 0.5);
   }, 0);
 }
@@ -112,13 +113,27 @@ function ringStations(s: BladeSpec, base: number, nicks: number): number[] {
       || (s.fuller !== 'none' && (Math.abs(t - s.fullerStart - .025) < .029 || Math.abs(t - s.fullerEnd + .062) < .059))
       || chips.some(c => Math.abs(t - c) < .016));
   }
+  // The final Viking rings converge in both width and depth. Sample the turn
+  // by radius on rounded blades and keep the apex of a straight taper sharp.
+  if (s.archetype === 'vikingSword') {
+    const n = s.shoulder > 0 ? 17 : 8;
+    ts.splice(ts.findIndex(t => t >= .98));
+    for (let i = n; i >= 0; i--) ts.push(1 - .02 * (i / n) ** 2);
+  }
   // Along the straight section of the broad blades the width and thickness
   // both taper linearly. Keep the dense rings at the fuller runout, point and nicks.
-  if (s.archetype === 'vikingSword' && s.shoulder > 0 && s.section === 'lenticular'
+  if (s.archetype === 'vikingSword' && s.section === 'lenticular'
       && s.fuller === 'single' && !s.ricasso && !s.flame) {
-    const end = Math.min(s.fullerEnd - 0.1, s.taperEnd - s.shoulder * 0.5 - 0.01);
-    const chips = nicks ? [...EDGE_NICK_POSITIONS, ...SPINE_NICK_POSITIONS] : [];
-    return ts.filter((t, i) => i % 8 === 0 || t >= end || chips.some((centre) => Math.abs(t - centre) < 0.026));
+    const end = Math.min(s.fullerEnd - 0.1, s.taperEnd - (s.shoulder > 0 ? s.shoulder * 0.5 + 0.01 : 0.13));
+    if (!nicks) return ts.filter((t, i) => i % 8 === 0 || t >= end);
+    // Sample the lip, flanks and floor of each nick, leaving the straight spans sparse.
+    const chips = [EDGE_NICK_POSITIONS, SPINE_NICK_POSITIONS].flatMap(side =>
+      side.map((centre, i) => ({ centre, radius: nickRadius(i) })));
+    const rings = ts.filter((t, i) => (i % 12 === 0 || t >= end) && !chips.some(c => Math.abs(t - c.centre) <= c.radius));
+    for (const { centre, radius } of chips) {
+      for (const u of [-1, -.5, 0, .5, 1]) rings.push(centre + u * radius);
+    }
+    return rings.sort((a, b) => a - b);
   }
   if (s.archetype === 'bastardSword') {
     // Reserve close stations for the fuller runout, chips and the last few mm of the point.
@@ -158,7 +173,8 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   const plainR = refine(bladeSection(s, false), hard, steps), fullerR = refine(bladeSection(s, true), hard, steps);
   const acute = s.archetype === 'bastardSword';
   const pointed = s.acutePoint || s.typeXX || acute;
-  const collapsedTip = pointed || s.longRunout || estoc;
+  const drawnPoint = s.archetype === 'vikingSword';
+  const collapsedTip = pointed || s.longRunout || estoc || drawnPoint;
   const plain = plainR.pts, fullered = fullerR.pts, crease = plainR.crease;
   const hiltPer = sectionAtHilt(s.section), hilt = hiltPer ? refine(hiltPer, hard, steps).pts : null;
   const N = plain.length;
@@ -248,6 +264,23 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
     return { from, to, width };
   };
   const broad = estoc ? plain.map((_, j) => [broadAt(j, false), broadAt(j, true)]) : [];
+  // Every other blade: for a point of the honed land, from the cutting edge in to the first crease, the stretch of the
+  // face beside it and the land's width (surface.ts, THIN_LAND).
+  const beside = (j: number, after: boolean) => {
+    const dir = (after ? 1 : -1) * Math.sign(Math.abs(px(j + N + (after ? 1 : -1))) - Math.abs(px(j)));   // outwards
+    if (!dir) return null;   // the flat of a blunt back
+    let rim = j + N, inner = j + N;
+    if (after !== dir > 0) inner -= dir; else rim += dir;
+    while (Math.abs(px(rim)) < 1 && !crease[rim % N]) rim += dir;
+    while (Math.abs(px(inner)) > .8 && !crease[inner % N]) inner -= dir;
+    if (Math.abs(px(rim)) < 1 || !crease[inner % N]) return null;
+    const far = inner - dir * steps;
+    return { from: Math.min(inner, far) % N, to: Math.max(inner, far) % N, rim: rim % N, inner: inner % N, land: 1 - Math.abs(px(inner)) };
+  };
+  const lands = estoc ? [] : plain.map((_, j) => [beside(j, false), beside(j, true)]);
+  // Where the bright edge fades in across the face, the face gives it up together with the land.
+  const fades = !narrowLand && !ground, landWidth = lands.flat().find(Boolean)?.land;
+  const faceAttr: number[] = [];
   const chord = new THREE.Vector3(), point = (ring: THREE.Vector3[], q: number) => ring[Math.floor(q) % N].clone().lerp(ring[Math.ceil(q) % N], q % 1);
   const broadAttr: number[] = [];
 
@@ -282,16 +315,17 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
       // The finish's zones: across the section (the back of a single edge at +1), along the blade, and which
       // side of the ridge a face lies on (+1 = the faces that sit in shade in the default view, 0 = no ridge).
       // `x`: where across the section the face this normal belongs to lies (a crease's two faces lie either side of it).
+      // A shallow crown on the central flat. The two broad planes
+      // take a slightly different cant with each pass of the stone.
+      const cant = (nrm: THREE.Vector3, x: number, table = false) => {
+        const t = stations[i], side = Math.sign(x);
+        const lean = table ? .42 * x : .098 * (x - .54 * side);
+        const drift = .061 * Math.sin(7.5 * t + (table ? .3 : side)) + .014 * Math.sin(17 * t);
+        nrm.setX(nrm.x + (lean + drift) * (1 - fullerAt[i])).normalize();
+      };
       const push = (nrm: THREE.Vector3, x: number, after = true) => {
         const table = planes && s.section === 'hexagonal' && Math.abs(x) < .253;
-        if (planes && Math.abs(x) < LONG_BEVEL) {
-          // A shallow crown on the central flat. The two broad planes
-          // take a slightly different cant with each pass of the stone.
-          const t = stations[i], side = Math.sign(x);
-          const lean = table ? .42 * x : .098 * (x - .54 * side);
-          const drift = .061 * Math.sin(7.5 * t + (table ? .3 : side)) + .014 * Math.sin(17 * t);
-          nrm.setX(nrm.x + (lean + drift) * (1 - fullerAt[i])).normalize();
-        }
+        if (planes && Math.abs(x) < LONG_BEVEL) cant(nrm, x, table);
         // The flats next to the central ridge run straight out onto the lugs.
         // Derive their normals from the distal taper, independent of the widening quads.
         if (great && flat && Math.abs(x) > (s.section === 'hexagonal' ? .56 : .44) && Math.abs(x) < .924) {
@@ -308,7 +342,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
         // normal from the last open ring so the arrises run right to the point.
         if (estoc && i === segments) nrm.fromArray(normals, normals.length - M * 3);
         const back = estoc && s.section === 'triangular' && nrm.z < 0;
-        const side = great && ground ? Math.sign(x*v.z) * (1-fullerAt[i]) * (crowned+.28*flat)
+        const side = drawnPoint ? -1 : great && ground ? Math.sign(x*v.z) * (1-fullerAt[i]) * (crowned+.28*flat)
           : !back && ridged && !table && Math.abs(nrm.x) > 0.02 ? Math.sign(nrm.x) * Math.sign(nrm.z) * (1 - fullerAt[i]) : 0;
         // Project the two-hander's grind in blade space so the anisotropy follows the steel
         // straight across the root of each spur, even as the perimeter doubles.
@@ -319,7 +353,25 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
         const edge = narrowLand ? +(Math.abs(x) > bevel) : ground ? +(Math.abs(x) > 0.93) : edgeness[j];
         edgeAttr.push(flat ? THREE.MathUtils.lerp(edge, +(Math.abs(x) > .91), flat) : edge);
         recessAttr.push(recesses[i][j]); zoneAttr.push(cross, station, side);
-        if (!estoc) return;
+        if (!estoc) {
+          const land = lands[j][+after];
+          const chartOf = (width: number) => (great ? .08 : width * N) / s.length;
+          if (!land) {
+            const near = perimeter[(j + (after ? 1 : -1) + N) % N];
+            if (fades && landWidth && Math.abs(x) > .8) faceAttr.push(nrm.x, nrm.z, 1 / landWidth, chartOf(near.distanceTo(perimeter[j])));
+            else faceAttr.push(0, 0, 0, 0);
+          } else {
+            chord.subVectors(perimeter[land.to], perimeter[land.from]);
+            const chart = chartOf(chord.length() / steps);
+            // The ricasso is measured in the blade's own width, as `cross` is. Round the hooks the land turns away from it: left alone.
+            const hooked = edgePath && i >= hookStart && i <= hookEnd;
+            const share = THREE.MathUtils.lerp(land.land, Math.abs(ring[land.rim].x - ring[land.inner].x) / s.halfWidth, flat);
+            facing(chord, v, cx, cz);
+            if (planes) cant(n, Math.sign(x) * LONG_BEVEL);
+            faceAttr.push(n.x, n.z, hooked ? 0 : 1 / share, chart);
+          }
+          return;
+        }
         const { from, to, width } = broad[j][+after];
         let depth = 0, across = 0;
         for (let k = Math.floor(from); k < to; k++) { const dx = Math.abs(px(k + 1) - px(k)); depth += dx * recesses[i][k % N]; across += dx; }
@@ -369,7 +421,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   geo.setAttribute('surfEdge', new THREE.Float32BufferAttribute(edgeAttr, 1));
   geo.setAttribute('surfRecess', new THREE.Float32BufferAttribute(recessAttr, 1));
   geo.setAttribute('surfZone', new THREE.Float32BufferAttribute(zoneAttr, 3));
-  if (estoc) geo.setAttribute('surfBroad', new THREE.Float32BufferAttribute([...broadAttr, 0, 0, 0, 0, 0, 0, 0, 0], 4));
+  geo.setAttribute(estoc ? 'surfBroad' : 'surfFace', new THREE.Float32BufferAttribute([...(estoc ? broadAttr : faceAttr), 0, 0, 0, 0, 0, 0, 0, 0], 4));
   geo.setIndex(index);
   geo.computeBoundingSphere();
   return geo;

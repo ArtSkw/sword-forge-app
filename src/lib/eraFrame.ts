@@ -4,6 +4,7 @@
 // leaf texture, wear and a lamp's soft light from the upper left (sensed, not seen).
 
 import { ERA_FRAME_GEO, eraWindow } from './keepsakeMeta';
+import { paintBlurred } from './softBlur';
 
 export type EraId = 'viking' | 'medieval' | 'gothic' | 'renaissance';
 type Ctx = CanvasRenderingContext2D;
@@ -174,7 +175,7 @@ function drawVellum(ctx: Ctx, W: number, H: number, seed: number) {
     id.data[i * 4] = id.data[i * 4 + 1] = v > 0.5 ? 60 : 0; id.data[i * 4 + 2] = v > 0.5 ? 46 : 0; id.data[i * 4 + 3] = Math.abs(v - 0.5) * 2 * 70;
   }
   mc.putImageData(id, 0, 0);
-  ctx.save(); ctx.filter = `blur(${14 * u}px)`; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(m, -20 * u, -20 * u, W + 40 * u, H + 40 * u); ctx.restore();
+  paintBlurred(ctx, W, H, 14 * u, (g) => g.drawImage(m, -20 * u, -20 * u, W + 40 * u, H + 40 * u));
   const [gr, gc] = canvas(256, 256), gd = gc.createImageData(256, 256);
   for (let i = 0; i < 65536; i++) {
     const v = r();

@@ -19,7 +19,7 @@ export const BLADE_PROFILES: Record<ArchetypeKey, BladeProfile[]> = {
     { id: 'hedeby', name: 'Broad', era: c('750–1000'), length: 'short', width: 'wide', cm: 76, widthCm: 5.6, fuller: 'single',
       note: 'Broad and near-parallel, with a wide fuller and a rounded point. Made for cutting.',
       story: 'The classic Viking blade (Geibig types 2 and 3): edges running almost parallel and a wide, shallow fuller down most of its length. Such blades were often pattern-welded, or carried an inlaid maker’s name.' },
-    { id: 'ulfberht', name: 'Ulfberht', era: '9th–11th c.', length: 'medium', width: 'wide', cm: 78, widthCm: 5.5, fuller: 'single', shape: { bodyTaperMidWidth: 0.7, tipShoulderRound: 0.04 },
+    { id: 'ulfberht', name: 'Ulfberht', era: '9th–11th c.', length: 'medium', width: 'wide', cm: 78, widthCm: 5.5, fuller: 'single', fullerSpan: [0, .978], shape: { bodyTaperMidWidth: 0.7, tipShoulderRound: 0.04 },
       note: 'The name +VLFBERH+T is inlaid down the fuller, and the blade narrows to a keener point.',
       story: 'About 170 blades carry the name +VLFBERH+T, inlaid near the hilt in letters of twisted steel rod, with a woven lattice on the reverse. Other smiths copied the name, sometimes garbled, as on a Finnish find that reads +VLEHRAHLDH+.' },
     { id: 'late', name: 'Late Viking', era: c('950–1100'), length: 'medium', width: 'standard', cm: 84, widthCm: 5.0, fuller: 'single', shape: { bodyTaperEnd: 0.86, bodyTaperMidWidth: 0.55, tipShoulderRound: 0 },
@@ -128,23 +128,23 @@ export const FORMS: Record<ArchetypeKey, Form[]> = {
       anchor: 'After Wallace Collection A456',
       anchorUrl: 'https://artsandculture.google.com/asset/sword-detail-unknown/SgEJJIhsBWl9YA',
       gripNote: GRIP_LOST,
-      note: 'Five even lobes over a short square upper guard, on a short guard of almost square section.',
+      note: 'Five rounded lobes, tallest in the middle, over a short upper guard, on a short guard of almost square section.',
       story: 'Probably Frankish, of the ninth or tenth century: a two-layer pommel with a five-lobed top (Petersen’s type K), a short straight guard of almost square section with “HLI” incised on its face, and a broad blade with a shallow fuller running almost to the point. The blade is 76.5 cm and the whole sword 90.2 cm. Such hilts were overlaid with a silver-rich copper alloy, shown here by bronze.',
       blade: 'hedeby', guard: 'vikingBar', pommel: 'lobed5', grip: 'leather', steel: 'satin', fittings: 'bronze' },
     { id: 'jarlThree', name: 'Jarl’s three-lobe', era: 'late 9th–10th c.', years: [870, 1000],
       anchor: 'After Portable Antiquities Scheme KENT-328AD5',
       anchorUrl: 'https://finds.org.uk/database/artefacts/record/id/237370',
       gripNote: 'Only the pommel survives; the rest of the sword here, its grip included, is a reconstruction.',
-      note: 'A great round central lobe between two smaller ones, sheathed in silver.',
-      story: 'Petersen’s type S, the big three-lobed pommel with a dominant round centre, often covered with thick silver sheet over a cross-hatched iron surface and engraved. This form follows a silver-sheeted iron pommel found in Kent, decorated with acanthus leaves and measuring 78.8 × 39.9 × 36.5 mm. Its silver is shown here by bright steel fittings.',
+      note: 'A rounded crown flanked by two low, tapering wings, all sheathed in silver.',
+      story: 'On the iron pommel found at Hollingbourne in Kent, acanthus leaves curl down from the crown. The surviving silver sheet bears a double border on each side lobe. The pommel measures 78.8 × 39.9 × 36.5 mm. Its shape suggests Petersen’s type S, though the leaves may point to a Continental workshop. Here the silver and its engraved leaves continue onto the reconstructed guards.',
       blade: 'hedeby', guard: 'vikingBar', pommel: 'lobed3', grip: 'leather', steel: 'satin', fittings: 'steel' },
     { id: 'gicelin', name: 'Gicelin', era: c('1050–1250'), years: [1050, 1250],
       anchor: 'After Finnish Heritage Agency KM 3631:1',
       anchorUrl: 'https://museovirasto.finna.fi/Record/museovirasto.453FB6C8D87044003B391646E7A082C4',
       gripNote: GRIP_LOST,
-      note: 'A disc pommel and a blade signed GICELIN ME FECIT: the step to the knightly sword.',
-      story: 'A disc replaces the nut-shaped pommel, and the guard ends are round and slightly drooped. The blade reads +INNOMINEDOMINI+ on one face and +GICELINMEFECIT+, Gicelin made me, on the other. Disc pommels in Finnish graves of about 1050 mark the bridge to the knightly sword.',
-      blade: 'late', guard: 'longBar', pommel: 'disc', grip: 'leather', steel: 'satin', fittings: 'darkIron' },
+      note: 'A broad bevel surrounds the small face of the iron disc. The slim cross turns towards the blade.',
+      story: 'The cross bows gently towards the point. Its span here is estimated from the museum photograph. A single disc replaces the earlier lobed pommel, a step towards the knightly sword. The original blade bears a prayer on one face and the smith’s name on the other. The words mean “In the name of the Lord” and “Gicelin made me”.',
+      blade: 'late', guard: 'longBar', guardCm: 16.5, pommel: 'disc', grip: 'leather', steel: 'satin', fittings: 'darkIron' },
   ],
   armingSword: [
     { id: 'whittlesea', name: 'Whittlesea Mere', era: c('1250–1300'), years: [1250, 1300],
@@ -299,8 +299,7 @@ export const FORMS: Record<ArchetypeKey, Form[]> = {
  *   Viking Type X (PAS PUBLIC-4221F3, a pommel only) and Ringerike (PAS NMS-CFA5A1, a pommel only);
  *   falchion Maciejowski (Morgan MS M.638, a manuscript painting, not a surviving sword).
  *
- * Viking (Hersir's type H, Frankish five-lobe and Jarl's three-lobe are now Forms; they still lack
- * the chequer wire inlay, the inscribed guard face and the engraved silver sheet — Step 4)
+ * Viking
  * - Wessex / Trewhiddle · Ashmolean AN1890.14, YORYM 1977.51 · curved upper and lower guards; lobed
  *   pommel with animal heads; silver and niello mounts; silver grip bands; pattern-welded steel.
  * - Crescent (type Z) · SHM 836967_HST · crescent upper guard that is the pommel; silver inlay.

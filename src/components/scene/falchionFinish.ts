@@ -169,11 +169,15 @@ export const falchionGrip = /* glsl */ `
 // keeps its pitch through the belly and the return to the point.
 export const falchionSatin = /* glsl */ `      float across = vSurfZone.x;
       float station = vSurfPos.y + uFinLen * .5;
-      // Below a pixel the walls and the floor of a groove become one even dark line, or it breaks into dots.
-      float resolveCut = vSurfZone.z < 0. ? 1. - smoothstep(.5, .9, fwidth(vSurfPos.x) * 1000.) : 1.;
-      float cutWall = vSurfZone.z < 0. ? vSurfZone.z + 1. : 0.;
-      float farCut = (1. - resolveCut) * smoothstep(0., .06, vSurfRecess);
-      float channelDepth = vSurfRecess * resolveCut + .3 * farCut;
+      // The groove, averaged over the pixel: its strips are thinner than one, and drawn by themselves they broke into dots.
+      // From afar the walls and the floor become one even dark line.
+      float cutDepth = max(-vFace.z, 0.), pixel = length(vec2(dFdx(vAcross), dFdy(vAcross))), reach = max(.05, 1.3 * pixel);
+      float farOff = smoothstep(.8, 1.7, pixel);
+      vec2 span = clamp(vAcross + vec2(-.5, .5) * reach, -1., 1.), swing = .5 + .5 * cos(PI * span);
+      float cover = (.5 * (span.y - span.x) + .5 / PI * (sin(PI * span.y) - sin(PI * span.x))) / reach;
+      float cutWall = cutDepth > 0. ? (vSurfPos.z > 0. ? 1. : -1.) * (vSurfZone.z + 1.) * (swing.y - swing.x) / reach * (1. - farOff) : 0.;
+      float farCut = farOff * smoothstep(0., .12, cutDepth) * max(0., 1. - abs(vAcross) / (1. + 1.1 * pixel));
+      float channelDepth = .52 * cutDepth * cover * (1. - farOff) + .3 * farCut;
       #define vSurfRecess channelDepth
       vec4 fT2 = texture2D(uFinMap, fp / vec2(.185, .071));
       vec3 tool = texture2D(uHeroMap, fp / vec2(.126, .023)).rgb;
@@ -183,17 +187,19 @@ export const falchionSatin = /* glsl */ `      float across = vSurfZone.x;
 
 export const falchionStone = /* glsl */ `      float figure = 0.;
       float pressure = .23 * (tool.b - .5);
-      float scuff = texture2D(uBladeScratches, vec2(station / .508, .5 + fp.y / .064)).r;
+      // Each length of blade, and each of its faces, wears its scuffs elsewhere.
+      float worn = fract(8.3 * uFinLen), face = vSurfPos.z > 0. ? 1. : -1.;
+      float scuff = texture2D(uBladeScratches, vec2(station / .508 - .6 * worn + .1 * face, .5 + face * (worn > .5 ? 1. : -1.) * fp.y / .064)).r;
       float fRough = (.014 - .046 * fGrind + .032 * floorMask - .05 * scuff + .04 * pressure) * finKeep + .1 * uFinD.w;
       diffuseColor.rgb *= (.81 - .17 * vSurfEdge + .19 * scuff + .08 * pressure) * (1. - .27 * floorMask) * (1. - .42 * farCut);`;
 
 export const falchionPolish = /* glsl */ `
-    // Resolve the groove into the table normal below a pixel.
+    // The groove's walls.
     #ifdef USE_ANISOTROPY
       // The brushed reflection leans with the wall.
-      tbn[0] += normal * dot(tbn[0], widthAxis) * resolveCut * cutWall;
+      tbn[0] += normal * dot(tbn[0], widthAxis) * cutWall;
     #endif
-    normal = normalize(normal - widthAxis * resolveCut * cutWall);
+    normal = normalize(normal - widthAxis * cutWall);
     rock = 0.;
     honing = .042 * honing + .012 * fGrind * (1. - .68 * vSurfEdge);`;
 

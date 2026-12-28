@@ -48,8 +48,8 @@ blade profile and the hilt parts. The first Form in the list is how the type ope
    `scene/Blade.tsx` (falchion: `scene/falchionBlade.ts`; two-hander ricasso and hooks: `lib/greatBlade.ts`).
 3. **Fittings.** Most are glTF models; the rest, and the stand-ins shown until a model arrives, are built in
    `Crossguard.tsx`, `Pommel.tsx`, `Grip.tsx`, `HiltDetails.tsx`. Which model a sword wears is decided in
-   `lib/hilt.ts` (arming, longsword), `bastardHilt.ts`, `estoc.ts`, `greatsword.ts`, `falchion.ts`; the Viking
-   sword's in `scene/Sword.tsx`. File names, grouping and preloading are in `scene/fittings.ts`.
+   `lib/hilt.ts` (arming, longsword), `bastardHilt.ts`, `estoc.ts`, `greatsword.ts`, `falchion.ts`,
+   `vikingHilt.ts`. File names, grouping and preloading are in `scene/fittings.ts`.
 4. **Materials.** `presets/finishCharacter.ts` (marks per type), `presets/materialRecipes.ts` (colour, roughness),
    `scene/steel.ts` (blade), `scene/surface.ts` (all wear and finish), `presets/engravings.ts`.
 5. **Words.** Part names, notes and years, `ARCHETYPE_ERA` and `ACCOUNT` in `presets/forge.ts`; blade and Form stories

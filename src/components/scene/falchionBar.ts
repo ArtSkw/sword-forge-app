@@ -160,21 +160,14 @@ export function shaveTimber(geo: BufferGeometry, depth: number, coarse = false) 
   return mesh.setAttribute('_wire', wrap);
 }
 
-// Keep the grip bearing and the lower band at their original stations.
+// The lobes already meet the bar and carry their own grooves.
+// Shorten the crowns to the Falchion profile without moving the joint.
 export function lobedCap(geo: BufferGeometry, five: boolean) {
-  const uv = geo.attributes.uv;
-  return fitSkin(geo, (p, i) => {
-    if (uv.getY(i) > .27) {
-      // Bed the roots of the lobes just inside the underside of the bar.
-      p.z *= 1 + .21 * smooth(p.y, -.0015, five ? .008 : .012);
-      p.y += .00215 * smooth(p.y, -.003, five ? .009 : .013);
-    }
+  return fitSkin(geo, p => {
     if (five) {
       const h = Math.max(0, .006 - p.y);
       p.y += h * (.14 + 8 * h);
     } else {
-      const valley = Math.exp(-(((Math.abs(p.x) - .015) / .0038) ** 2));
-      p.z *= 1 - .18 * valley * (1 - smooth(p.y, 0, .011));
       p.y += 8 * Math.max(0, -.006 - p.y) ** 2;
     }
   });

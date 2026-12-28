@@ -1,6 +1,6 @@
 # Gustav's Forge
 
-![A fifteenth-century Italian longsword turning in a medieval forge, the hearth glowing behind it, with the seven sword types along the bottom](.github/preview.jpg)
+![A thirteenth-century arming sword turning in a medieval forge, the hearth glowing behind it, with the seven sword types along the bottom](.github/preview.jpg)
 
 A 3D medieval sword configurator in the browser. Pick one of seven historical sword types and
 rework it part by part (blade, guard, grip, pommel and finish) in a forge lit by its own fire.

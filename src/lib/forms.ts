@@ -1,6 +1,7 @@
 import type { GripShape, SwordConfig } from '../store/configStore';
 import { SWORD_TYPES } from '../presets/swordTypes';
 import { hiltSpec } from './hilt';
+import { vikingGuard } from './vikingHilt';
 import { BLADE_PROFILES, FORMS } from '../presets/catalogue';
 import { colourDistance, DEFAULT_GRIP_SHAPE, DYES, dyesFor, GRIPS, GUARDS, POMMELS, STEELS, type BladeProfile, type Form } from '../presets/forge';
 
@@ -63,6 +64,12 @@ export function greatShape(config: SwordConfig) {
 export const gripAsMade = ({ archetype, finish }: SwordConfig, form: Form) => finish.gripMaterial === form.grip
   && finish.gripColor.toLowerCase() === (form.gripColor ?? SWORD_TYPES[archetype].defaults.finish.gripColor).toLowerCase();
 
+/** The Milanese court sword's wood is black horn, until its grip is dyed another colour. */
+export function woodIsHorn(config: SwordConfig) {
+  const form = currentForm(config);
+  return form?.id === 'milanese' && config.finish.gripColor.toLowerCase() === form.gripColor?.toLowerCase();
+}
+
 /** True while every part the Form sets is still as the Form left it. */
 export function matchesForm(config: SwordConfig, form: Form): boolean {
   const b = config.blade;
@@ -71,6 +78,7 @@ export function matchesForm(config: SwordConfig, form: Form): boolean {
     && (config.archetype !== 'falchion' || (!!config.guard.engraved === !!form.engravedGuard && (form.hilt || !!config.pommel.engraved === !!(form.enamel || form.engravedPommel))))
     && (config.archetype !== 'bastardSword' && config.archetype !== 'greatsword' && config.archetype !== 'falchion'
       || keepsGuard(config, form) && keepsGrip(config, form, greatShape(config) ?? DEFAULT_GRIP_SHAPE[config.archetype]))
+    && (form.id !== 'gicelin' || vikingGuard(config) === 'vikingGicelin')
     && sameHilt(config, form) && config.guard.wire === form.wire && config.pommel.enamel === form.enamel
     && config.grip.hilt === form.hilt && (config.grip.hilt !== 'messer' || (config.grip.cap ?? 'beak') === (form.cap ?? 'beak'))
     && (config.grip.hilt === 'messer' || config.pommel.style === form.pommel)

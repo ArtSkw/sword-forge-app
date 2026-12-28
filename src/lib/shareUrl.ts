@@ -11,6 +11,7 @@ import { bladeSpec, halfWidths, profileSpec } from './bladeSpec';
 import { carryEngraving, falchionParts } from './falchion';
 import { greatParts } from './greatsword';
 import { estocParts } from './estoc';
+import { vikingBinding, vikingCap, vikingGuard } from './vikingHilt';
 import { bastardParts } from './bastardHilt';
 import type { ArchetypeKey, SwordConfig } from '../store/configStore';
 
@@ -21,7 +22,7 @@ import type { ArchetypeKey, SwordConfig } from '../store/configStore';
 const HASH_PREFIX = 's=';
 const MAX_NAME_LEN = 40;
 // The version each type writes in its links, 3 where none is given. Bump it when a Form of the type changes.
-const LINK_VERSION: Partial<Record<ArchetypeKey, number>> = { armingSword: 4, longsword: 6, bastardSword: 4, estoc: 5, greatsword: 5, falchion: 4 };
+const LINK_VERSION: Partial<Record<ArchetypeKey, number>> = { armingSword: 4, longsword: 6, bastardSword: 4, estoc: 5, greatsword: 5, falchion: 4, vikingSword: 4 };
 // Forms given a grip colour of their own, and the version that did it: an earlier link that names no colour keeps the
 // type's natural one, as it was shown then.
 const GRIP_COLOUR_SINCE: Partial<Record<ArchetypeKey, Record<string, number>>> = {
@@ -262,6 +263,10 @@ export function decodeSwordHash(hashIn: string): { config: SwordConfig; bladeNam
     if (version < 3 && arch === 'armingSword' && config.form === 'imperial' && !(isRecord(data.p) && 'style' in data.p)) {
       config.pommel = { ...config.pommel, style: 'disc' };
     }
+    // The Gicelin cross was the stock long bar before it was measured.
+    if (version < 4 && arch === 'vikingSword' && config.form === 'gicelin' && !(isRecord(data.g) && 'cm' in data.g)) {
+      config.guard = { ...config.guard, cm: undefined };
+    }
     // The earlier Montante carried a single bow under its cross.
     if (version < 5 && arch === 'greatsword' && config.form === 'montante' && !(isRecord(data.g) && 'rings' in data.g)) {
       config.guard = { ...config.guard, rings: 1 };
@@ -321,6 +326,23 @@ if (import.meta.env.DEV) {
   for (const a of Object.keys(SWORD_TYPES) as ArchetypeKey[]) {
     for (const form of FORMS[a] ?? []) {
       const c = applyForm({ archetype: a, ...SWORD_TYPES[a].defaults }, form);
+      if (a === 'vikingSword') {
+        const parts = (s: SwordConfig) => [vikingGuard(s), vikingCap(s), vikingBinding(s)];
+        const original = parts(c);
+        const edits: [Partial<SwordConfig>, number][] = [
+          [{ finish: { ...c.finish, age: 1, gripColor: '#6b1e19', steelFinish: 'polished', hardwareTone: 'gilt' } }, -1],
+          [{ guard: { ...c.guard, wire: 'stripes', engraved: true }, pommel: { ...c.pommel, engraved: true } }, -1],
+          [{ blade: { ...c.blade, profile: 'late' } }, -1],
+          [{ guard: { ...c.guard, style: 'vikingCurved', cm: undefined } }, 0],
+          [{ pommel: { style: 'wheel' } }, 1],
+          [{ finish: { ...c.finish, gripMaterial: 'wire' } }, 2],
+        ];
+        for (const [edit, changed] of edits) {
+          const back = decodeSwordHash(encodeSwordHash({ ...c, ...edit }))?.config;
+          if (!back || parts(back).some((part, i) => (part !== original[i]) !== (i === changed)))
+            console.error('[shareUrl] the Viking sword lost a fitting', form.id, edit);
+        }
+      }
       if (a === 'falchion') {
         const original = falchionParts(c);
         const keys = ['cross', 'disc', 'handle'] as const;
@@ -417,6 +439,11 @@ if (import.meta.env.DEV) {
     const shared = sword && decodeSwordHash(encodeSwordHash(sword))?.config;
     if (!sword || !shared || silverWire(sword) !== (v >= 3) || silverWire(shared) !== (v >= 3)) console.error('[shareUrl] the Imperial changed its wire');
   }
+  const gicelin = (v: number, cm?: number) => decodeSwordHash('s=' + toBase64Url(JSON.stringify({
+    v, a: 'vikingSword', f: 'gicelin', g: { cm, engraved: true },
+  })))?.config.guard;
+  if (gicelin(3)?.cm !== undefined || !gicelin(3)?.engraved || gicelin(3, 18)?.cm !== 18 || gicelin(4)?.cm !== 16.5)
+    console.error('[shareUrl] the Gicelin cross changed span');
   for (const f of ['castillon', 'milanese']) {
     const earlier = decodeSwordHash('s=' + toBase64Url(JSON.stringify({ v: 3, a: 'longsword', f })))?.config;
     if (!earlier || earlier.grip.cm || earlier.guard.cm || earlier.pommel.style !== 'fishtail'
