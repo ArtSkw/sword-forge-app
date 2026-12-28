@@ -264,6 +264,21 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
     return { from, to, width };
   };
   const broad = estoc ? plain.map((_, j) => [broadAt(j, false), broadAt(j, true)]) : [];
+  // Every other blade: for a point of the honed land, from the cutting edge in to the first crease, the stretch of the
+  // face beside it and the land's width (surface.ts, THIN_LAND).
+  const beside = (j: number, after: boolean) => {
+    const dir = (after ? 1 : -1) * Math.sign(Math.abs(px(j + N + (after ? 1 : -1))) - Math.abs(px(j)));   // outwards
+    if (!dir) return null;   // the flat of a blunt back
+    let rim = j + N, inner = j + N;
+    if (after !== dir > 0) inner -= dir; else rim += dir;
+    while (Math.abs(px(rim)) < 1 && !crease[rim % N]) rim += dir;
+    while (Math.abs(px(inner)) > .8 && !crease[inner % N]) inner -= dir;
+    if (Math.abs(px(rim)) < 1 || !crease[inner % N]) return null;
+    const far = inner - dir * steps;
+    return { from: Math.min(inner, far) % N, to: Math.max(inner, far) % N, land: 1 - Math.abs(px(inner)) };
+  };
+  const lands = estoc ? [] : plain.map((_, j) => [beside(j, false), beside(j, true)]);
+  const faceAttr: number[] = [];
   const chord = new THREE.Vector3(), point = (ring: THREE.Vector3[], q: number) => ring[Math.floor(q) % N].clone().lerp(ring[Math.ceil(q) % N], q % 1);
   const broadAttr: number[] = [];
 
@@ -298,16 +313,17 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
       // The finish's zones: across the section (the back of a single edge at +1), along the blade, and which
       // side of the ridge a face lies on (+1 = the faces that sit in shade in the default view, 0 = no ridge).
       // `x`: where across the section the face this normal belongs to lies (a crease's two faces lie either side of it).
+      // A shallow crown on the central flat. The two broad planes
+      // take a slightly different cant with each pass of the stone.
+      const cant = (nrm: THREE.Vector3, x: number, table = false) => {
+        const t = stations[i], side = Math.sign(x);
+        const lean = table ? .42 * x : .098 * (x - .54 * side);
+        const drift = .061 * Math.sin(7.5 * t + (table ? .3 : side)) + .014 * Math.sin(17 * t);
+        nrm.setX(nrm.x + (lean + drift) * (1 - fullerAt[i])).normalize();
+      };
       const push = (nrm: THREE.Vector3, x: number, after = true) => {
         const table = planes && s.section === 'hexagonal' && Math.abs(x) < .253;
-        if (planes && Math.abs(x) < LONG_BEVEL) {
-          // A shallow crown on the central flat. The two broad planes
-          // take a slightly different cant with each pass of the stone.
-          const t = stations[i], side = Math.sign(x);
-          const lean = table ? .42 * x : .098 * (x - .54 * side);
-          const drift = .061 * Math.sin(7.5 * t + (table ? .3 : side)) + .014 * Math.sin(17 * t);
-          nrm.setX(nrm.x + (lean + drift) * (1 - fullerAt[i])).normalize();
-        }
+        if (planes && Math.abs(x) < LONG_BEVEL) cant(nrm, x, table);
         // The flats next to the central ridge run straight out onto the lugs.
         // Derive their normals from the distal taper, independent of the widening quads.
         if (great && flat && Math.abs(x) > (s.section === 'hexagonal' ? .56 : .44) && Math.abs(x) < .924) {
@@ -335,7 +351,18 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
         const edge = narrowLand ? +(Math.abs(x) > bevel) : ground ? +(Math.abs(x) > 0.93) : edgeness[j];
         edgeAttr.push(flat ? THREE.MathUtils.lerp(edge, +(Math.abs(x) > .91), flat) : edge);
         recessAttr.push(recesses[i][j]); zoneAttr.push(cross, station, side);
-        if (!estoc) return;
+        if (!estoc) {
+          const land = lands[j][+after];
+          if (!land) faceAttr.push(0, 0, 0, 0);
+          else {
+            chord.subVectors(perimeter[land.to], perimeter[land.from]);
+            const chart = (great ? .08 : chord.length() * N / steps) / s.length;
+            facing(chord, v, cx, cz);
+            if (planes) cant(n, Math.sign(x) * LONG_BEVEL);
+            faceAttr.push(n.x, n.z, 1 / land.land, chart);
+          }
+          return;
+        }
         const { from, to, width } = broad[j][+after];
         let depth = 0, across = 0;
         for (let k = Math.floor(from); k < to; k++) { const dx = Math.abs(px(k + 1) - px(k)); depth += dx * recesses[i][k % N]; across += dx; }
@@ -385,7 +412,7 @@ function buildBladeGeometry(s: BladeSpec, nicks: number): THREE.BufferGeometry {
   geo.setAttribute('surfEdge', new THREE.Float32BufferAttribute(edgeAttr, 1));
   geo.setAttribute('surfRecess', new THREE.Float32BufferAttribute(recessAttr, 1));
   geo.setAttribute('surfZone', new THREE.Float32BufferAttribute(zoneAttr, 3));
-  if (estoc) geo.setAttribute('surfBroad', new THREE.Float32BufferAttribute([...broadAttr, 0, 0, 0, 0, 0, 0, 0, 0], 4));
+  geo.setAttribute(estoc ? 'surfBroad' : 'surfFace', new THREE.Float32BufferAttribute([...(estoc ? broadAttr : faceAttr), 0, 0, 0, 0, 0, 0, 0, 0], 4));
   geo.setIndex(index);
   geo.computeBoundingSphere();
   return geo;
