@@ -277,7 +277,9 @@ attribute vec3 surfZone;
 attribute vec4 surfBroad;
 centroid varying vec4 vBroad;   // the section with its facets run together: its normal's x and z, the narrowest facets nearby to the half-width, the mean recess
 #endif
-#ifdef SURF_VIKING
+#ifdef SURF_THIN_LAND
+attribute vec4 surfFace;
+centroid varying vec4 vFace;    // the face beside the honed land: its normal's x and z, 1 / the land's share of the half-width, the face's chart (length along per width across)
 varying float vAcross;   // vSurfZone.x at the pixel's centre: at the outline a centroid jumps, and its derivative with it
 #endif
 attribute vec2 engraveUv;
@@ -340,10 +342,11 @@ varying vec4 vWire;
 #if defined(SURF_ESTOC) && defined(SURF_BLADE)
 centroid varying vec4 vBroad;
 #endif
-#if (defined(SURF_ESTOC) || defined(SURF_VIKING)) && defined(SURF_BLADE)
+#if (defined(SURF_ESTOC) && defined(SURF_BLADE)) || defined(SURF_THIN_LAND)
 uniform mat3 normalMatrix;
 #endif
-#ifdef SURF_VIKING
+#ifdef SURF_THIN_LAND
+centroid varying vec4 vFace;
 varying float vAcross;
 #endif
 uniform sampler2D uSurfMap;
@@ -517,12 +520,17 @@ const THIN_NORMAL = /* glsl */ `
       #endif
     }`;
 
-// The Viking blade's honed land is 0.034 of its half-width. Below 0.67 px it takes the slope of the face beside it.
+// The other blades' honed land, and the falchion's back. Below 0.67 px it takes the slope and the brushing of the face beside it.
 const THIN_LAND = /* glsl */ `
-    float thin = smoothstep(1.5, 1.9, length(vec2(dFdx(vAcross), dFdy(vAcross))) / .034);
-    float easing = thin * vSurfEdge;
-    float easedEdge = vSurfEdge - easing;
-    vec3 easedNormal = vSurfNormal * vec3(1. - .25 * easing, 1., 1.);
+    float easing = smoothstep(1.5, 1.9, length(vec2(dFdx(vAcross), dFdy(vAcross))) * vFace.z);   // 0 off the land
+    vec3 beside = vec3(vFace.x, vSurfNormal.y, vFace.y);
+    #ifdef SURF_FALCHION
+      // Both halves of the back follow the face that is turned to the eye, and neither when the back itself is.
+      beside.z = abs(beside.z) * sign(dot(normalMatrix[2], vViewPosition));
+      easing *= smoothstep(.12, .35, dot(normalMatrix * beside, normalize(vViewPosition)));
+    #endif
+    float easedEdge = vSurfEdge * (1. - easing);
+    vec3 easedNormal = mix(vSurfNormal, beside, easing);
     #define vSurfEdge easedEdge
     #define vSurfNormal easedNormal`;
 const THIN_LAND_NORMAL = /* glsl */ `
@@ -530,12 +538,23 @@ const THIN_LAND_NORMAL = /* glsl */ `
       normal = normalize(normalMatrix * vSurfNormal);
       nonPerturbedNormal = normal;
       #ifdef USE_ANISOTROPY
-        // The land's own chart is five times narrower and would stretch the brushed light further than the face does.
+        // The land's own chart is several times narrower and would stretch the brushed light further than the face does.
         vec3 along = normalize(vSurfAxis - normal * dot(normal, vSurfAxis));
         tbn[0] = mix(tbn[0], cross(along, normal), easing);
-        tbn[1] = mix(tbn[1], .18 * along, easing);
+        tbn[1] = mix(tbn[1], vFace.w * along, easing);
       #endif
     }`;
+// The falchion's edge sweeps across its columns and shears the cells, and each triangle brushed the light its own way.
+// falchionBlade.ts measures the grind's run instead (surfFace, off the back's strips).
+const FALCHION_BRUSHING = /* glsl */ `
+    #ifdef USE_ANISOTROPY
+    {
+      vec2 run = vFace.z > 0. ? vec2(0., .06) : vFace.xy;
+      vec3 along = normalize(vSurfAxis - normal * dot(normal, vSurfAxis));
+      tbn[0] = normalize(cross(along, normal) - run.x * along);
+      tbn[1] = run.y * along;
+    }
+    #endif`;
 
 // The blade's finish layer, composed before the age layers run. Tone: the grind, stone
 // and cloud marks around 1, then the zones (a darker fuller, a brighter edge bevel, facets each in their
@@ -1339,6 +1358,8 @@ function compile(recipe: Recipe) {
   if (baked === 'binding') defines.SURF_HIDE = '';
   const lens = recipe.arming || recipe.viking || recipe.swiss || (recipe.falchion && k === 'blade');
   if (lens) defines.SURF_LENS = '';
+  const thinLand = k === 'blade' && !recipe.estoc;
+  if (thinLand) defines.SURF_THIN_LAND = '';
   if (recipe.swiss) defines.SURF_SWISS = '';
   if (recipe.viking) defines.SURF_VIKING = '';
   if (recipe.hero) defines.SURF_HERO = '';
@@ -1507,7 +1528,7 @@ function compile(recipe: Recipe) {
   // from the grip side of the Kent sheet. Bare iron oxidises faster than the blade.
   // Stages of age, each easing in over its own span: scratches (Carried), a honed edge (Carried–Heirloom),
   // patina in recesses and softened polish (Heirloom), pits, rust and rot (Excavated).
-  const color = `${k !== 'blade' ? '' : recipe.estoc ? THIN_FACETS : recipe.viking ? THIN_LAND : ''}
+  const color = `${k !== 'blade' ? '' : recipe.estoc ? THIN_FACETS : thinLand ? THIN_LAND : ''}
     float aWear = smoothstep(0.08, 0.45, uSurfAge) * uSurfReady;
     float aHoned = smoothstep(0.15, 0.4, uSurfAge) * (1.0 - smoothstep(0.9, 1.0, uSurfAge));
     // Tarnish: a light bloom from Carried, a clear grey-brown mottling by Heirloom.
@@ -1716,7 +1737,7 @@ function compile(recipe: Recipe) {
 `;
   // Enamel is glass: not a metal, and glossy.
   const metal = (k === 'blade' ? 'metalnessFactor = mix(metalnessFactor, 0.35, fSkin);' : '') + (hiltMetal ? 'metalnessFactor = mix(metalnessFactor, 0.85, hScale);' : '') + (eg ? 'metalnessFactor = mix(mix(metalnessFactor, mix(mix(0.3, 1.0, 1.0 - eKeep), 0.5, uEngOn.y), sCut * (1.0 - eRel)), 0.0, sField);' : '') + (metalPart ? 'metalnessFactor = mix(metalnessFactor, 0.05, sRust);' : '') + (inlay ? 'metalnessFactor = mix(metalnessFactor, 1.0, max(iMetal, iRopeM));' : '');
-  const relief = `${k !== 'blade' ? '' : recipe.estoc ? THIN_NORMAL : recipe.viking ? THIN_LAND_NORMAL : ''}
+  const relief = `${k !== 'blade' ? '' : recipe.estoc ? THIN_NORMAL : thinLand ? THIN_LAND_NORMAL + (recipe.falchion ? FALCHION_BRUSHING : '') : ''}
     #ifdef SURF_BAKED
       // MikkTSpace, stored with the mesh. The fine slopes use 3.25 times the usual range.
       vec3 fileAxis = normalize(vBarTangent.xyz - normal * dot(normal, vBarTangent.xyz));
@@ -1866,7 +1887,7 @@ function compile(recipe: Recipe) {
     shader.defines = { ...shader.defines, ...defines };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${GLSL_VERTEX}`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurfPos = position;\nvSurfNormal = normal;\nvSurfEdge = surfEdge;\nvSurfRecess = surfRecess;\nvSurfZone = surfZone;\n#ifdef SURF_VIKING\nvAcross = surfZone.x;\n#endif\nvEngraveUv = engraveUv;\nvSurfUv = uv;\n#if defined(SURF_ESTOC) && defined(SURF_BLADE)\nvBroad = surfBroad;\n#endif\n#ifdef SURF_BAKED\nvWire = _wire;\nvBarTangent = vec4(normalMatrix * tangent.xyz, tangent.w);\n#endif\n#if defined(SURF_HERO) || defined(SURF_LENS) || defined(SURF_WIRE)\nvSurfAxis = normalize(normalMatrix * vec3(0., 1., 0.));\n#endif');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurfPos = position;\nvSurfNormal = normal;\nvSurfEdge = surfEdge;\nvSurfRecess = surfRecess;\nvSurfZone = surfZone;\n#ifdef SURF_THIN_LAND\nvAcross = surfZone.x;\nvFace = surfFace;\n#ifdef SURF_FALCHION\nvAcross = surfFace.w;\n#endif\n#endif\nvEngraveUv = engraveUv;\nvSurfUv = uv;\n#if defined(SURF_ESTOC) && defined(SURF_BLADE)\nvBroad = surfBroad;\n#endif\n#ifdef SURF_BAKED\nvWire = _wire;\nvBarTangent = vec4(normalMatrix * tangent.xyz, tangent.w);\n#endif\n#if defined(SURF_HERO) || defined(SURF_LENS) || defined(SURF_WIRE)\nvSurfAxis = normalize(normalMatrix * vec3(0., 1., 0.));\n#endif');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${GLSL_FRAGMENT}${traces ? '\nuniform vec2 uGreatPart;' : ''}${northCopper ? '\nuniform bool uPaleBronze;' : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${color}`)

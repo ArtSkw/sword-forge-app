@@ -183,7 +183,9 @@ export const falchionSatin = /* glsl */ `      float across = vSurfZone.x;
 
 export const falchionStone = /* glsl */ `      float figure = 0.;
       float pressure = .23 * (tool.b - .5);
-      float scuff = texture2D(uBladeScratches, vec2(station / .508, .5 + fp.y / .064)).r;
+      // Each length of blade, and each of its faces, wears its scuffs elsewhere.
+      float worn = fract(8.3 * uFinLen), face = vSurfPos.z > 0. ? 1. : -1.;
+      float scuff = texture2D(uBladeScratches, vec2(station / .508 - .6 * worn + .1 * face, .5 + face * (worn > .5 ? 1. : -1.) * fp.y / .064)).r;
       float fRough = (.014 - .046 * fGrind + .032 * floorMask - .05 * scuff + .04 * pressure) * finKeep + .1 * uFinD.w;
       diffuseColor.rgb *= (.81 - .17 * vSurfEdge + .19 * scuff + .08 * pressure) * (1. - .27 * floorMask) * (1. - .42 * farCut);`;
 
