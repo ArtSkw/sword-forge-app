@@ -806,12 +806,12 @@ const finishHilt = (traces: boolean, falchion?: boolean) => /* glsl */ `
         if (uGreat && abs(vWire.w-.53)<.005) relief = mix(vec3(.5),relief,smoothstep(.008,.0105,length(vSurfPos.xy)));
       #endif
       #ifdef SURF_NORSE
-        // At the summit of the pyramid the chart converges to a point.
-        // Round the last millimetre with the smooth mesh normal alone.
+        // The polar chart closes at the summit of the lowered pyramid.
         #ifdef SURF_NORTH
-        if (uNorse == 0)
-        #endif
+        if (uNorse == 0) relief = mix(vec3(.5), relief, smoothstep(-.014, -.010, vSurfPos.y));
+        #else
         relief = mix(vec3(.5, .5, .71), relief, smoothstep(-.02345, -.021, vSurfPos.y));
+        #endif
       #endif
       #if defined(SURF_ENGRAVE) && defined(SURF_FITTED)
         // Optional chasing occupies the reserve in place of its sprig.
@@ -825,6 +825,12 @@ const finishHilt = (traces: boolean, falchion?: boolean) => /* glsl */ `
       #ifdef SURF_NORSE
         cavity *= .66;
         vec2 plane = vSurfPos.xy + vSurfPos.z * vec2(.37, -.42);
+        #ifdef SURF_NORTH
+          // On the cap the file travels along the ridge, even at the summit.
+          bool pyramid = uNorse == 0 && vWire.y * 56. + 1000. * vSurfPos.y > 20.;
+          if (pyramid) plane = vec2(vSurfPos.x, .68 * vSurfPos.z + .16 * vSurfPos.y);
+          if (uNorse == 13) cavity *= .43 + .57 * smoothstep(.001, .0026, vSurfPos.y);
+        #endif
         vec3 tool = texture2D(uHeroMap, plane / vec2(.038, .049)).rgb;
         float filing = (tool.r - .5) * uHeroReady;
         float bruise = (tool.b - .5) * uHeroReady;
@@ -1371,7 +1377,7 @@ function compile(recipe: Recipe) {
   const inlay = hiltMetal ? recipe.inlay : undefined;
   if (inlay) defines.SURF_INLAY = inlay === 'guard' ? '1' : '2';
   const inlayColor = inlay ? `
-    float iRopeM = 0., iMetal = 0., iSkin = 0., barSlope = 0., iRough = 0., iSilR = .274;
+    float iRopeM = 0., iMetal = 0., iSkin = 0., iRough = 0., iSilR = .274;
     ${northernInlay}
 ` : '';
   // Engraving, cut by hand into the faces that look at you, before any age: tarnish, patina, rust and pits take the
@@ -1768,7 +1774,6 @@ function compile(recipe: Recipe) {
       : recipe.falchion && hiltMetal ? falchionNormal : ''}${recipe.great && k === 'leather' && baked ? 'sDetail = .5 + (.31 + (vWire.w < .5 ? .52 * smoothstep(.87,.99,lift) : 0.)) * (sDetail - .5);' : ''}
     ${d.ch ? `normal = surfBump(normal, sDetail, ${f(norse && organic ? 0.000094 : baked && organic ? 0.00018 : (recipe.hero || baked) && hiltMetal ? 0.00002 : d.bump)} * ${k === 'leather' ? '(1.0 + 1.5 * aPatina - 0.8 * aRust)' : '1.0'} * surfFade(${f(d.tile)})${inlay ? ' * (1.0 - iSkin)' : ''});` : ''}
     ${norse && inlay ? `
-    normal = normalize(normal + fileAxis * vBarTangent.w * barSlope);
     normal = surfSlope(normal, wireSlope, .001);` : ''}
     ${lens ? `
     vec3 widthAxis = cross(vSurfAxis, normal);
